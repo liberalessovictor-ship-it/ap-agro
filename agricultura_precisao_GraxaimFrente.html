@@ -375,7 +375,6 @@ const badgeClass = c => c ? c.replace(/\s/g,'') : '';
 // Paletas para atributos sem classificação agronômica (ex.: Altitude, Argila,
 // Hidrogênio+Alumínio) — nada de vermelho/verde aqui, porque não existe
 // "bom" ou "ruim" nesses casos, só uma variação contínua de valor.
-const RAMP_RELEVO   = ['#2B6E3F','#6FA85B','#B7C77A','#D8B978','#8C6A4E']; // baixo (verde) -> alto (marrom)
 const RAMP_NEUTRO   = ['#2B4C6E','#4A7A9C','#8FB8C9','#C9D8B8','#D9C77A']; // escala neutra azul->areia
 function interpolarCor(paleta, t){
   t = Math.max(0, Math.min(1, t));
@@ -391,7 +390,7 @@ function interpolarCor(paleta, t){
 function corContinua(valor, min, max, elemento){
   if (valor===null || valor===undefined || isNaN(valor) || max===min) return '#C9C4AF';
   const t = (valor - min) / (max - min);
-  return interpolarCor(elemento === 'Altitude' ? RAMP_RELEVO : RAMP_NEUTRO, t);
+  return interpolarCor(RAMP_NEUTRO, t);
 }
 
 let ELEMENT_LIST = [];
@@ -423,6 +422,7 @@ const SECTIONS = [
   ]},
   {group:'Fertilidade', items:[
     {id:'mapa', label:'Mapa de Fertilidade'},
+    {id:'relevo', label:'Relevo'},
   ]},
   {group:'Recomendações', items:[
     {id:'calagem', label:'Calagem'},
@@ -461,6 +461,7 @@ function navHtml(){
 const TITLES = {
   dashboard:['Dashboard','Panorama geral do talhão e da amostragem.'],
   mapa:['Mapa de Fertilidade','Classificação por zona (Voronoi) segundo a tabela de referência carregada.'],
+  relevo:['Relevo','Modelo de elevação e curvas de nível do talhão.'],
   calagem:['Recomendação de Calagem','Método da saturação por bases (V%), ajustado por PRNT e profundidade.'],
   npk:['Recomendação de NPK','Dose por classe de fertilidade — tabela configurável.'],
   fertilizantes:['Conversão para Fertilizante','Converte a necessidade de nutriente em kg/ha de produto comercial.'],
@@ -595,7 +596,7 @@ function panelMapa(){
       ${temClasse ? legendRow(CLASS_ORDER) : `
         <div style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:11.5px;color:var(--ink-soft);">
           <span>${fmt(vmin,1)}</span>
-          <div style="flex:1;height:10px;border-radius:5px;background:linear-gradient(90deg, ${(state.mapElement==='Altitude'?RAMP_RELEVO:RAMP_NEUTRO).join(',')});"></div>
+          <div style="flex:1;height:10px;border-radius:5px;background:linear-gradient(90deg, ${RAMP_NEUTRO.join(',')});"></div>
           <span>${fmt(vmax,1)}</span>
         </div>`}
     </div>
@@ -607,12 +608,6 @@ function panelMapa(){
           ${ELEMENT_LIST.map(e=>`<option value="${e}" ${e===state.mapElement?'selected':''}>${e}</option>`).join('')}
         </select>
       </div>
-      ${!DATA.elements_meta['Altitude'] ? `
-      <div class="field" style="margin-top:12px;">
-        <button class="btn ghost" id="btnBuscarRelevo" style="width:100%;">Buscar dados de relevo (altitude)</button>
-        <div class="hint">Consulta uma API pública de elevação (SRTM) para cada ponto amostral e adiciona "Altitude" como atributo — só precisa fazer isso uma vez por talhão.</div>
-        <div id="relevoMsg" class="hint" style="margin-top:4px;"></div>
-      </div>` : ''}
       <table style="margin-top:12px;">
         <thead><tr><th>Amostra</th><th class="num">Valor</th><th>${temClasse ? 'Classe' : ''}</th></tr></thead>
         <tbody>
@@ -632,25 +627,216 @@ function afterMapa(){
     : corContinua(sampleValue(s,state.mapElement), vmin, vmax, state.mapElement));
   attachMapEvents(el, s=>`#${s.id}: ${fmt(sampleValue(s,state.mapElement),2)} ${DATA.elements_meta[state.mapElement].unidade}${temClasse ? ' · '+sampleClass(s,state.mapElement) : ''}`);
   document.getElementById('mapElemSelect').onchange = e=>{ state.mapElement=e.target.value; renderPanel(); };
+}
 
-  const btnRelevo = document.getElementById('btnBuscarRelevo');
-  if (btnRelevo) btnRelevo.onclick = async () => {
-    const msg = document.getElementById('relevoMsg');
-    btnRelevo.disabled = true;
-    msg.textContent = 'Buscando elevação (pode levar alguns segundos)…';
-    try {
-      const resp = await fetch(`${API_BASE}/talhoes/${CURRENT_TALHAO_ID}/relevo/atualizar`, {method:'POST'});
-      const j = await resp.json();
-      if (!resp.ok) { msg.textContent = 'Erro: ' + (j.detail || resp.status); btnRelevo.disabled = false; return; }
-      msg.textContent = `Pronto: ${j.atualizadas} amostra(s) atualizada(s). Recarregando…`;
-      await loadData(CURRENT_TALHAO_ID, CURRENT_SAFRA_ID);
-      state.mapElement = 'Altitude';
-      renderPanel();
-    } catch (e) {
-      msg.textContent = 'Falha: ' + e.message;
-      btnRelevo.disabled = false;
+/* ================= PANEL: RELEVO (modelo de elevação + curvas de nível) ================= */
+const RAMP_ELEV = ['#8E0B0B','#D7301F','#F28E2B','#F4D03F','#A6D854','#3FA34D','#0B6B2F']; // baixo -> alto
+let RELEVO_CACHE = {};   // talhão -> resposta da API
+
+function cubico(p0,p1,p2,p3,t){ // Catmull-Rom
+  return p1 + 0.5*t*(p2-p0 + t*(2*p0-5*p1+4*p2-p3 + t*(3*(p1-p2)+p3-p0)));
+}
+function amostrarRelevo(R,x,y){
+  const fi=(x-R.gx0)/R.gdx, fj=(y-R.gy0)/R.gdy;
+  const i=Math.floor(fi), j=Math.floor(fj), tx=fi-i, ty=fj-j;
+  const cl=(v,n)=>Math.max(0,Math.min(n-1,v));
+  const col=[];
+  for(let m=-1;m<=2;m++){
+    const row=R.z[cl(j+m,R.ny)];
+    col.push(cubico(row[cl(i-1,R.nx)],row[cl(i,R.nx)],row[cl(i+1,R.nx)],row[cl(i+2,R.nx)],tx));
+  }
+  return cubico(col[0],col[1],col[2],col[3],ty);
+}
+function pontoNoPoligono(x,y,poly){
+  let dentro=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const xi=poly[i][0],yi=poly[i][1],xj=poly[j][0],yj=poly[j][1];
+    if(((yi>y)!==(yj>y)) && (x<(xj-xi)*(y-yi)/(yj-yi)+xi)) dentro=!dentro;
+  }
+  return dentro;
+}
+function equidistanciaAuto(amp){
+  for(const e of [0.5,1,2,5,10,20,50]) if(amp/e<=25) return e;
+  return 100;
+}
+// marching squares: devolve os traços das curvas (finas e mestras) e posições candidatas de rótulo
+function gerarContornos(S,minZ,maxZ,eq){
+  const {campo,cols,rows,passo}=S;
+  let finas='', mestras=''; const rotulos=[];
+  for(let n=Math.ceil(minZ/eq-1e-9); n<=Math.floor(maxZ/eq+1e-9); n++){
+    const L=n*eq, mestra=(n%5===0); let d='', nRot=0;
+    for(let r=0;r<rows-1;r++) for(let c=0;c<cols-1;c++){
+      const tl=campo[r*cols+c], tr=campo[r*cols+c+1], bl=campo[(r+1)*cols+c], br=campo[(r+1)*cols+c+1];
+      const idx=(tl>=L?8:0)|(tr>=L?4:0)|(br>=L?2:0)|(bl>=L?1:0);
+      if(idx===0||idx===15) continue;
+      const x0=c*passo,y0=r*passo,x1=x0+passo,y1=y0+passo;
+      const T=()=>[x0+passo*(L-tl)/(tr-tl),y0], Rg=()=>[x1,y0+passo*(L-tr)/(br-tr)],
+            B=()=>[x0+passo*(L-bl)/(br-bl),y1], Lf=()=>[x0,y0+passo*(L-tl)/(bl-tl)];
+      let segs;
+      switch(idx){
+        case 1: case 14: segs=[[Lf(),B()]]; break;
+        case 2: case 13: segs=[[B(),Rg()]]; break;
+        case 3: case 12: segs=[[Lf(),Rg()]]; break;
+        case 4: case 11: segs=[[T(),Rg()]]; break;
+        case 5: segs=[[T(),Lf()],[B(),Rg()]]; break;
+        case 6: case 9: segs=[[T(),B()]]; break;
+        case 7: case 8: segs=[[Lf(),T()]]; break;
+        case 10: segs=[[T(),Rg()],[Lf(),B()]]; break;
+      }
+      for(const [a,b] of segs){
+        d+=`M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+        if(mestra && nRot<3){
+          const mx=(a[0]+b[0])/2, my=(a[1]+b[1])/2;
+          if(!rotulos.some(q=>Math.hypot(q.x-mx,q.y-my)<140) && pontoNoPoligono(mx,my,GEO.field)
+             && pontoNoPoligono(mx-24,my,GEO.field) && pontoNoPoligono(mx+24,my,GEO.field)
+             && pontoNoPoligono(mx,my-12,GEO.field) && pontoNoPoligono(mx,my+12,GEO.field)){
+            rotulos.push({x:mx,y:my,txt:String(Math.round(L*10)/10)}); nRot++;
+          }
+        }
+      }
     }
-  };
+    if(mestra) mestras+=d; else finas+=d;
+  }
+  return {finas,mestras,rotulos};
+}
+
+function panelRelevo(){
+  return `
+  <div class="grid map-layout">
+    <div class="card">
+      <h3>Superfície de elevação <span class="tag">m</span></h3>
+      <div id="relevoMap"><div class="hint" style="padding:30px 0;">Carregando…</div></div>
+      <div id="relevoLegenda"></div>
+    </div>
+    <div class="card">
+      <h3>Modelo digital de elevação</h3>
+      <div id="relevoSide"></div>
+    </div>
+  </div>`;
+}
+
+function svgContornoTalhao(){
+  const vb=GEO.viewBox, d='M '+GEO.field.map(p=>p.join(',')).join(' L ')+' Z';
+  return `<svg class="fieldmap" viewBox="${vb.join(' ')}" xmlns="http://www.w3.org/2000/svg"><path class="field-outline" d="${d}" fill="#EFECE0"></path></svg>`;
+}
+
+async function afterRelevo(){
+  const side=document.getElementById('relevoSide'), mapa=document.getElementById('relevoMap');
+  if(!side||!mapa) return;
+  const tid=CURRENT_TALHAO_ID;
+  let R=RELEVO_CACHE[tid];
+  if(!R){
+    try{
+      const resp=await fetch(`${API_BASE}/talhoes/${tid}/relevo`);
+      const j=await resp.json();
+      if(!resp.ok){ mapa.innerHTML=''; side.innerHTML=`<div class="note">${j.detail||'Erro ao carregar o relevo.'}</div>`; return; }
+      R=j; if(R.disponivel) RELEVO_CACHE[tid]=R;
+    }catch(e){ mapa.innerHTML=''; side.innerHTML=`<div class="note">Falha ao carregar o relevo: ${e.message}</div>`; return; }
+  }
+  if(tid!==CURRENT_TALHAO_ID || state.tab!=='relevo' || !document.getElementById('relevoSide')) return;
+  if(!R.disponivel){
+    mapa.innerHTML=svgContornoTalhao();
+    document.getElementById('relevoLegenda').innerHTML='';
+    side.innerHTML=`
+      <p class="hint" style="margin-top:0;">Ainda não há modelo de elevação para este talhão. O sistema monta uma grade de pontos de ~30 m sobre a área, busca a altitude de cada um (dados SRTM) e constrói a superfície e as curvas de nível a partir dela — não só nos pontos de amostra.</p>
+      <button class="btn" id="btnGerarRelevo" style="width:100%;">Gerar modelo de elevação</button>
+      <div id="relevoMsg" class="hint" style="margin-top:8px;"></div>`;
+    document.getElementById('btnGerarRelevo').onclick=()=>gerarRelevo();
+    return;
+  }
+  desenharRelevo(R);
+}
+
+async function gerarRelevo(){
+  const btn=document.getElementById('btnGerarRelevo')||document.getElementById('btnAtualizarRelevo');
+  const msg=document.getElementById('relevoMsg');
+  if(btn) btn.disabled=true;
+  msg.textContent='Buscando altitudes na grade do talhão… pode levar até ~30 segundos.';
+  try{
+    const resp=await fetch(`${API_BASE}/talhoes/${CURRENT_TALHAO_ID}/relevo/gerar`,{method:'POST'});
+    const j=await resp.json();
+    if(!resp.ok){ msg.textContent='Erro: '+(j.detail||resp.status); if(btn) btn.disabled=false; return; }
+    delete RELEVO_CACHE[CURRENT_TALHAO_ID];
+    afterRelevo();
+  }catch(e){ msg.textContent='Falha: '+e.message; if(btn) btn.disabled=false; }
+}
+
+function desenharRelevo(R){
+  const W=GEO.viewBox[2], H=GEO.viewBox[3], passo=3;
+  const cols=Math.ceil(W/passo)+1, rows=Math.ceil(H/passo)+1;
+  const campo=new Float32Array(cols*rows);
+  for(let r=0;r<rows;r++) for(let c=0;c<cols;c++) campo[r*cols+c]=amostrarRelevo(R,c*passo,r*passo);
+  const minZ=R.zmin, maxZ=R.zmax, amp=Math.max(maxZ-minZ,0.1);
+
+  // superfície colorida (canvas -> imagem recortada no contorno do talhão)
+  const lut=[]; for(let k=0;k<256;k++){ const h=interpolarCor(RAMP_ELEV,k/255); lut.push([parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]); }
+  const cv=document.createElement('canvas'); cv.width=cols; cv.height=rows;
+  const ctx=cv.getContext('2d'), img=ctx.createImageData(cols,rows);
+  for(let k=0;k<campo.length;k++){
+    const t=Math.max(0,Math.min(1,(campo[k]-minZ)/amp)), c=lut[Math.round(t*255)];
+    img.data[k*4]=c[0]; img.data[k*4+1]=c[1]; img.data[k*4+2]=c[2]; img.data[k*4+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+
+  const sel=state.relevoInt||'auto';
+  const eq=sel==='auto'?equidistanciaAuto(amp):parseFloat(sel);
+  const cont=sel==='off'?{finas:'',mestras:'',rotulos:[]}:gerarContornos({campo,cols,rows,passo},minZ,maxZ,eq);
+
+  const fieldD='M '+GEO.field.map(p=>p.join(',')).join(' L ')+' Z';
+  const svg=`<svg class="fieldmap" id="relevoSvg" viewBox="${GEO.viewBox.join(' ')}" xmlns="http://www.w3.org/2000/svg">
+    <defs><clipPath id="clipRelevo"><path d="${fieldD}"></path></clipPath></defs>
+    <g clip-path="url(#clipRelevo)">
+      <image href="${cv.toDataURL('image/png')}" x="${-passo/2}" y="${-passo/2}" width="${cols*passo}" height="${rows*passo}" preserveAspectRatio="none"></image>
+      <path d="${cont.finas}" fill="none" stroke="rgba(30,20,10,.38)" stroke-width="1.2" stroke-linejoin="round"></path>
+      <path d="${cont.mestras}" fill="none" stroke="rgba(30,20,10,.78)" stroke-width="2.4" stroke-linejoin="round"></path>
+      ${cont.rotulos.map(l=>`<text x="${l.x.toFixed(1)}" y="${l.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-family="IBM Plex Mono, monospace" font-size="15" font-weight="600" fill="#1d1a14" stroke="#ffffff" stroke-width="4" paint-order="stroke">${l.txt}</text>`).join('')}
+    </g>
+    <path class="field-outline" d="${fieldD}"></path>
+  </svg>`;
+  document.getElementById('relevoMap').innerHTML=svg;
+
+  document.getElementById('relevoLegenda').innerHTML=`
+    <div style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:11.5px;color:var(--ink-soft);">
+      <span>${fmt(minZ,1)} m</span>
+      <div style="flex:1;height:10px;border-radius:5px;background:linear-gradient(90deg, ${RAMP_ELEV.join(',')});"></div>
+      <span>${fmt(maxZ,1)} m</span>
+    </div>`;
+
+  // altitude sob o cursor
+  const el=document.getElementById('relevoSvg'), tip=document.getElementById('zoneTooltip');
+  el.addEventListener('mousemove',e=>{
+    const pt=el.createSVGPoint(); pt.x=e.clientX; pt.y=e.clientY;
+    const p=pt.matrixTransform(el.getScreenCTM().inverse());
+    if(!pontoNoPoligono(p.x,p.y,GEO.field)){ tip.style.display='none'; return; }
+    tip.style.display='block'; tip.style.left=(e.pageX+14)+'px'; tip.style.top=(e.pageY+10)+'px';
+    tip.innerHTML=`${fmt(amostrarRelevo(R,p.x,p.y),1)} m`;
+  });
+  el.addEventListener('mouseleave',()=>{ tip.style.display='none'; });
+
+  const dt=R.gerado_em?new Date(R.gerado_em).toLocaleDateString('pt-BR'):'—';
+  document.getElementById('relevoSide').innerHTML=`
+    <table>
+      <tr><td>Altitude mínima</td><td class="num">${fmt(minZ,1)} m</td></tr>
+      <tr><td>Altitude máxima</td><td class="num">${fmt(maxZ,1)} m</td></tr>
+      <tr><td>Amplitude</td><td class="num">${fmt(maxZ-minZ,1)} m</td></tr>
+      <tr><td>Equidistância das curvas</td><td class="num">${sel==='off'?'—':fmt(eq,1)+' m'}</td></tr>
+      <tr><td>Resolução da grade</td><td class="num">${fmt(R.resolucao_m,0)} m</td></tr>
+      <tr><td>Fonte</td><td class="num" style="font-family:inherit;">${R.fonte}</td></tr>
+      <tr><td>Gerado em</td><td class="num">${dt}</td></tr>
+    </table>
+    <div class="field" style="margin-top:14px;">
+      <label>Curvas de nível</label>
+      <select id="relevoIntSel">
+        ${[['auto','Automática'],['0.5','A cada 0,5 m'],['1','A cada 1 m'],['2','A cada 2 m'],['5','A cada 5 m'],['10','A cada 10 m'],['off','Sem curvas']]
+          .map(([v,t])=>`<option value="${v}" ${v===sel?'selected':''}>${t}</option>`).join('')}
+      </select>
+      <div class="hint">Curvas mestras (mais grossas, com valor) a cada 5 intervalos.</div>
+    </div>
+    <button class="btn ghost" id="btnAtualizarRelevo" style="width:100%;">Atualizar modelo</button>
+    <div id="relevoMsg" class="hint" style="margin-top:8px;"></div>
+    <div class="note" style="margin-top:12px;">Modelo de superfície de ~${fmt(R.resolucao_m,0)} m: vegetação alta (como a mata ao redor) pode distorcer a altitude perto das bordas, e detalhes menores que a grade não aparecem. Para precisão de projeto de terraços ou drenagem, o ideal é um modelo de drone ou topografia.</div>`;
+  document.getElementById('relevoIntSel').onchange=e=>{ state.relevoInt=e.target.value; desenharRelevo(R); };
+  document.getElementById('btnAtualizarRelevo').onclick=()=>gerarRelevo();
 }
 
 /* ================= PANEL: CALAGEM ================= */
@@ -1429,6 +1615,7 @@ function afterSafras(){
 const PANEL_FN = {
   dashboard: {render:panelDashboard, after:afterDashboard},
   mapa: {render:panelMapa, after:afterMapa},
+  relevo: {render:panelRelevo, after:afterRelevo},
   calagem: {render:panelCalagem, after:afterCalagem},
   npk: {render:panelNpk, after:afterNpk},
   fertilizantes: {render:panelFertilizantes, after:afterFertilizantes},
