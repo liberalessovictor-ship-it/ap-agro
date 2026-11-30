@@ -835,13 +835,6 @@ def dados_completos_app(talhao_id: str, safra_id: str | None = None, usuario_id:
         """, params_amostras)
         elements_meta_rows = cur.fetchall()
 
-        # --- elevação (relevo), se já foi buscada — ver /relevo/atualizar ---
-        cur.execute(f"""
-            SELECT a.numero_ponto, a.elevacao_m
-            FROM amostras a WHERE a.talhao_id = %s {safra_filtro} AND a.elevacao_m IS NOT NULL;
-        """, params_amostras)
-        elevacoes_raw = cur.fetchall()
-
     # ---- montar "samples" (agrupando por amostra) ----
     samples_by_id = {}
     for r in rows:
@@ -854,18 +847,9 @@ def dados_completos_app(talhao_id: str, safra_id: str | None = None, usuario_id:
     for z in zonas_raw:
         if z["numero_ponto"] in samples_by_id:
             samples_by_id[z["numero_ponto"]]["area_ha"] = round(float(z["area_ha"]), 3)
-    tem_elevacao = False
-    for e in elevacoes_raw:
-        if e["numero_ponto"] in samples_by_id:
-            samples_by_id[e["numero_ponto"]]["values"]["Altitude"] = {
-                "v": round(float(e["elevacao_m"]), 1), "classe": None
-            }
-            tem_elevacao = True
     samples = [samples_by_id[k] for k in sorted(samples_by_id, key=lambda x: int(x))]
 
     elements_meta = {r["atributo"]: {"unidade": r["unidade"]} for r in elements_meta_rows}
-    if tem_elevacao:
-        elements_meta["Altitude"] = {"unidade": "m"}
 
     # ---- normalizar geometrias (lon/lat) para um viewBox SVG, igual ao protótipo ----
     field_coords = talhao["geometria"]["coordinates"][0]
@@ -1084,46 +1068,172 @@ def exportar_shapefile(talhao_id: str, body: ExportShapefileBody, usuario_id: st
 
 
 # ============================================================
-# Relevo (altitude) — busca elevação real de cada amostra numa API pública
+# Relevo — modelo digital de elevação (MDE) + curvas de nível
 # ============================================================
-import urllib.request, urllib.parse, json as _json_mod
+# Em vez de pegar a altitude só nos pontos de amostra, monta uma GRADE REGULAR
+# de pontos cobrindo o talhão (~30 m), busca a altitude de cada um e guarda a
+# grade no banco. O desenho da superfície suave e das curvas de nível é feito
+# no app a partir dessa grade.
+import math, time, urllib.request, urllib.parse, urllib.error, json as _json_mod
+import psycopg2.errors
+from psycopg2.extras import Json
+from shapely.geometry import Point
+from shapely.prepared import prep
+
+DEM_DATASET = "srtm30m"                      # Open Topo Data, dataset SRTM (~30 m)
+DEM_FONTE = "SRTM 30 m (Open Topo Data)"
+DEM_RESOLUCAO_BASE_M = 30.0
+DEM_MAX_PONTOS = 1200   # API pública: 100 pontos por chamada e 1 chamada por segundo
 
 
-@app.post("/talhoes/{talhao_id}/relevo/atualizar")
-def atualizar_relevo(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
+def _buscar_elevacoes(coords):
+    """coords: lista de (lat, lon). Devolve a altitude (float ou None) de cada ponto, na mesma ordem."""
+    out = []
+    for ini in range(0, len(coords), 100):
+        lote = coords[ini:ini + 100]
+        locs = "|".join(f"{lat:.6f},{lon:.6f}" for lat, lon in lote)
+        url = f"https://api.opentopodata.org/v1/{DEM_DATASET}?locations=" + urllib.parse.quote(locs, safe="|,.-")
+        req = urllib.request.Request(url, headers={"User-Agent": "ap-agro-precisao/1.0"})
+        dados = None
+        for tentativa in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=25) as resp:
+                    dados = _json_mod.loads(resp.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as e:
+                if e.code == 429 and tentativa < 2:
+                    time.sleep(3)
+                    continue
+                raise
+        if not dados or dados.get("status") != "OK":
+            raise RuntimeError(f"resposta inesperada do serviço: {dados}")
+        out.extend(r.get("elevation") for r in dados["results"])
+        if ini + 100 < len(coords):
+            time.sleep(1.1)
+    return out
+
+
+def _montar_grade(poly, esp_m):
+    """Grade regular (lon/lat) sobre o talhão + uma margem de 1,5 célula, pra suavização
+    funcionar também na borda. Devolve (definição da grade, lista de pontos (i,j,lat,lon,dentro))."""
+    lat0 = (poly.bounds[1] + poly.bounds[3]) / 2
+    m_lat = 111320.0
+    m_lon = 111320.0 * math.cos(math.radians(lat0))
+    buf = poly.buffer(1.5 * esp_m / m_lat)
+    pbuf, ppoly = prep(buf), prep(poly)
+    bx0, by0, bx1, by1 = buf.bounds
+    dlon, dlat = esp_m / m_lon, esp_m / m_lat
+    nx = int(math.ceil((bx1 - bx0) / dlon)) + 1
+    ny = int(math.ceil((by1 - by0) / dlat)) + 1
+    pontos = []
+    for j in range(ny):
+        lat = by0 + j * dlat
+        for i in range(nx):
+            lon = bx0 + i * dlon
+            pt = Point(lon, lat)
+            if pbuf.contains(pt):
+                pontos.append((i, j, lat, lon, ppoly.contains(pt)))
+    return {"lon0": bx0, "lat0": by0, "dlon": dlon, "dlat": dlat, "nx": nx, "ny": ny}, pontos
+
+
+def _preencher_vazios(z, nx, ny):
+    """Células sem dado (fora da margem do talhão) recebem a média dos vizinhos já conhecidos,
+    repetindo até cobrir a grade inteira — só pra suavização ter o que ler nas bordas."""
+    for _ in range(max(nx, ny)):
+        novos = []
+        for j in range(ny):
+            for i in range(nx):
+                if z[j][i] is None:
+                    viz = [z[jj][ii]
+                           for jj in range(max(0, j - 1), min(ny, j + 2))
+                           for ii in range(max(0, i - 1), min(nx, i + 2))
+                           if z[jj][ii] is not None]
+                    if viz:
+                        novos.append((j, i, sum(viz) / len(viz)))
+        if not novos:
+            break
+        for j, i, v in novos:
+            z[j][i] = round(v, 1)
+    return z
+
+
+@app.post("/talhoes/{talhao_id}/relevo/gerar")
+def gerar_relevo(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
     """
-    Busca a altitude de cada amostra do talhão que ainda não tem elevação
-    salva, usando a API pública Open Topo Data (dataset SRTM 30m, resolução
-    ~30m, cobertura global). Guarda o resultado no banco (coluna
-    amostras.elevacao_m) — assim só busca uma vez por amostra, não a cada
-    carregamento do mapa. É um endpoint separado do /app porque depende de
-    um serviço externo (mais lento, pode falhar se ele estiver fora do ar).
+    Gera (ou atualiza) o modelo de elevação do talhão: busca a altitude numa grade
+    de ~30 m e salva em talhoes.relevo. Talhões grandes usam células maiores pra
+    caber no limite da API pública. Leva de alguns segundos a ~30 s.
     """
     with get_cursor() as cur:
         if not _dono_talhao(cur, talhao_id, usuario_id):
             raise HTTPException(404, "Talhão não encontrado.")
-        cur.execute("""SELECT id, numero_ponto, ST_Y(geom) AS lat, ST_X(geom) AS lon
-                       FROM amostras WHERE talhao_id = %s AND elevacao_m IS NULL;""", (talhao_id,))
-        pendentes = cur.fetchall()
-        if not pendentes:
-            return {"atualizadas": 0, "ja_tinha": True, "mensagem": "Todas as amostras já têm elevação salva."}
+        cur.execute("SELECT ST_AsGeoJSON(geom)::json AS g FROM talhoes WHERE id = %s;", (talhao_id,))
+        poly = shp_shape(cur.fetchone()["g"])
+    # a conexão com o banco já foi fechada: a parte lenta (rede) roda sem segurá-la
 
-        locs = "|".join(f"{p['lat']},{p['lon']}" for p in pendentes)
-        url = "https://api.opentopodata.org/v1/srtm30m?locations=" + urllib.parse.quote(locs, safe="|,.-")
-        req = urllib.request.Request(url, headers={"User-Agent": "ap-agro-precisao/1.0 (+https://ap-agro.onrender.com)"})
+    esp = DEM_RESOLUCAO_BASE_M
+    while True:
+        grade, pontos = _montar_grade(poly, esp)
+        if len(pontos) <= DEM_MAX_PONTOS:
+            break
+        esp *= 1.25
+
+    try:
+        elevs = _buscar_elevacoes([(p[2], p[3]) for p in pontos])
+    except Exception as e:
+        raise HTTPException(502, f"Não consegui buscar as altitudes no serviço externo (Open Topo Data): {e}")
+
+    nx, ny = grade["nx"], grade["ny"]
+    z = [[None] * nx for _ in range(ny)]
+    dentro = []
+    for (i, j, lat, lon, dentro_poly), e in zip(pontos, elevs):
+        if e is None:
+            continue
+        z[j][i] = round(float(e), 1)
+        if dentro_poly:
+            dentro.append(z[j][i])
+    if not dentro:
+        raise HTTPException(502, "O serviço não devolveu altitudes para a área do talhão.")
+    z = _preencher_vazios(z, nx, ny)
+
+    relevo = {"fonte": DEM_FONTE, "resolucao_m": round(esp, 1),
+              "gerado_em": datetime.now(timezone.utc).isoformat(),
+              "zmin": min(dentro), "zmax": max(dentro), **grade, "z": z}
+    with get_cursor() as cur:
         try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                dados = _json_mod.loads(resp.read().decode("utf-8"))
-        except Exception as e:
-            raise HTTPException(502, f"Não consegui buscar elevação no serviço externo (Open Topo Data): {e}")
+            cur.execute("UPDATE talhoes SET relevo = %s WHERE id = %s;", (Json(relevo), talhao_id))
+        except psycopg2.errors.UndefinedColumn:
+            raise HTTPException(409, "A coluna 'relevo' ainda não existe no banco. Rode no SQL Editor do Supabase: "
+                                     "ALTER TABLE talhoes ADD COLUMN IF NOT EXISTS relevo JSONB;")
+    return {"pontos": len(pontos), "resolucao_m": relevo["resolucao_m"], "zmin": relevo["zmin"], "zmax": relevo["zmax"]}
 
-        if dados.get("status") != "OK":
-            raise HTTPException(502, f"Serviço de elevação retornou erro: {dados}")
 
-        n = 0
-        for p, r in zip(pendentes, dados.get("results", [])):
-            elev = r.get("elevation")
-            if elev is not None:
-                cur.execute("UPDATE amostras SET elevacao_m = %s WHERE id = %s;", (elev, p["id"]))
-                n += 1
-        return {"atualizadas": n, "total_pendentes": len(pendentes)}
+@app.get("/talhoes/{talhao_id}/relevo")
+def obter_relevo(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    """Devolve a grade de altitudes já nas mesmas coordenadas de tela (viewBox) dos mapas do app."""
+    with get_cursor() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        try:
+            cur.execute("SELECT relevo, ST_AsGeoJSON(geom)::json AS g FROM talhoes WHERE id = %s;", (talhao_id,))
+        except psycopg2.errors.UndefinedColumn:
+            raise HTTPException(409, "A coluna 'relevo' ainda não existe no banco. Rode no SQL Editor do Supabase: "
+                                     "ALTER TABLE talhoes ADD COLUMN IF NOT EXISTS relevo JSONB;")
+        row = cur.fetchone()
+    rel = row["relevo"]
+    if not rel:
+        return {"disponivel": False}
+
+    anel = row["g"]["coordinates"][0]
+    lons, lats = [c[0] for c in anel], [c[1] for c in anel]
+    minx, maxx, miny, maxy = min(lons), max(lons), min(lats), max(lats)
+    W = 1000.0
+    H = W * (maxy - miny) / (maxx - minx)
+    return {
+        "disponivel": True, "fonte": rel["fonte"], "resolucao_m": rel["resolucao_m"], "gerado_em": rel["gerado_em"],
+        "zmin": rel["zmin"], "zmax": rel["zmax"], "nx": rel["nx"], "ny": rel["ny"], "z": rel["z"],
+        "gx0": (rel["lon0"] - minx) / (maxx - minx) * W,
+        "gdx": rel["dlon"] / (maxx - minx) * W,
+        "gy0": H - (rel["lat0"] - miny) / (maxy - miny) * H,
+        "gdy": -rel["dlat"] / (maxy - miny) * H,
+    }
