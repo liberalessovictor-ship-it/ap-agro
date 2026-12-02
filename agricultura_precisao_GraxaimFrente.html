@@ -435,6 +435,7 @@ const SECTIONS = [
     {id:'exportacao', label:'Exportação'},
   ]},
   {group:'Propriedades', items:[
+    {id:'propriedade', label:'Mapa da Propriedade'},
     {id:'cadastro', label:'Cadastro'},
     {id:'safras', label:'Comparar Safras'},
   ]},
@@ -468,6 +469,7 @@ const TITLES = {
   taxavariavel:['Prescrição em Taxa Variável','Mapa de aplicação por zona, pronto para exportação.'],
   economico:['Simulação Econômica','Aplicação uniforme × taxa variável.'],
   exportacao:['Exportação','Gerar arquivos de prescrição (CSV / GeoJSON).'],
+  propriedade:['Mapa da Propriedade','Todos os talhões da propriedade juntos, na posição real.'],
   cadastro:['Cadastro','Propriedades, fazendas, talhões, safras e importação de amostras.'],
   safras:['Comparar Safras','Evolução de um atributo entre duas safras do mesmo talhão.'],
 };
@@ -837,6 +839,113 @@ function desenharRelevo(R){
     <div class="note" style="margin-top:12px;">Modelo de superfície de ~${fmt(R.resolucao_m,0)} m: vegetação alta (como a mata ao redor) pode distorcer a altitude perto das bordas, e detalhes menores que a grade não aparecem. Para precisão de projeto de terraços ou drenagem, o ideal é um modelo de drone ou topografia.</div>`;
   document.getElementById('relevoIntSel').onchange=e=>{ state.relevoInt=e.target.value; desenharRelevo(R); };
   document.getElementById('btnAtualizarRelevo').onclick=()=>gerarRelevo();
+}
+
+/* ================= PANEL: MAPA DA PROPRIEDADE (todos os talhões juntos) ================= */
+const CORES_TALHAO = ['#9CC5A1','#E6C98A','#A9C3D9','#D9A7A0','#C6B7DA','#B8D4C0','#E3B98F','#9FB7A1'];
+const escHtml = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ponto bom pra escrever o nome: centroide; se cair fora (talhão côncavo), o meio do maior trecho interno da horizontal
+function pontoDeRotulo(anel){
+  let A=0,cx=0,cy=0;
+  for(let i=0,j=anel.length-1;i<anel.length;j=i++){
+    const [x0,y0]=anel[j],[x1,y1]=anel[i], f=x0*y1-x1*y0; A+=f; cx+=(x0+x1)*f; cy+=(y0+y1)*f;
+  }
+  A/=2; cx/=(6*A); cy/=(6*A);
+  if(pontoNoPoligono(cx,cy,anel)) return [cx,cy];
+  const xs=[];
+  for(let i=0,j=anel.length-1;i<anel.length;j=i++){
+    const [xi,yi]=anel[i],[xj,yj]=anel[j];
+    if((yi>cy)!==(yj>cy)) xs.push(xj+(cy-yj)*(xi-xj)/(yi-yj));
+  }
+  xs.sort((a,b)=>a-b);
+  let melhor=null;
+  for(let k=0;k+1<xs.length;k+=2) if(!melhor||xs[k+1]-xs[k]>melhor[1]-melhor[0]) melhor=[xs[k],xs[k+1]];
+  return melhor?[(melhor[0]+melhor[1])/2,cy]:[cx,cy];
+}
+
+async function abrirTalhao(id){
+  document.getElementById('zoneTooltip').style.display='none';
+  state.tab='dashboard';
+  if(id===CURRENT_TALHAO_ID){ setTab('dashboard'); return; }
+  await switchTalhao(id);
+}
+
+function panelPropriedade(){
+  return `
+  <div class="grid map-layout">
+    <div class="card">
+      <h3 id="propTitulo">Mapa da propriedade</h3>
+      <div id="propMap"><div class="hint" style="padding:30px 0;">Carregando…</div></div>
+    </div>
+    <div class="card">
+      <h3>Talhões da propriedade</h3>
+      <div id="propSide"></div>
+    </div>
+  </div>`;
+}
+
+async function afterPropriedade(){
+  const mapa=document.getElementById('propMap'), side=document.getElementById('propSide');
+  if(!mapa||!side) return;
+  try{
+    const props=await (await fetch(`${API_BASE}/propriedades`)).json();
+    const propId=state.propId || (DATA&&DATA.talhao.propriedade_id) || (props[0]&&props[0].id);
+    if(!propId){ mapa.innerHTML=''; side.innerHTML='<div class="hint">Você ainda não tem propriedades cadastradas.</div>'; return; }
+    const resp=await fetch(`${API_BASE}/propriedades/${propId}/mapa`);
+    const M=await resp.json();
+    if(!resp.ok){ mapa.innerHTML=''; side.innerHTML=`<div class="note">${escHtml(M.detail||'Erro ao carregar o mapa.')}</div>`; return; }
+    if(state.tab!=='propriedade' || !document.getElementById('propMap')) return;
+    desenharPropriedade(M,props,propId);
+  }catch(e){ mapa.innerHTML=''; side.innerHTML=`<div class="note">Falha ao carregar o mapa: ${escHtml(e.message)}</div>`; }
+}
+
+function desenharPropriedade(M,props,propId){
+  const mapa=document.getElementById('propMap'), side=document.getElementById('propSide');
+  document.getElementById('propTitulo').textContent=M.propriedade.nome;
+  const selProp=props.length>1?`<div class="field"><label>Propriedade</label><select id="propSel">${props.map(p=>`<option value="${p.id}" ${p.id===propId?'selected':''}>${escHtml(p.nome)}</option>`).join('')}</select></div>`:'';
+  const ligarSel=()=>{ const el=document.getElementById('propSel'); if(el) el.onchange=e=>{ state.propId=e.target.value; renderPanel(); }; };
+
+  if(!M.talhoes.length){
+    mapa.innerHTML='<div class="hint" style="padding:30px 0;">Esta propriedade ainda não tem talhões cadastrados.</div>';
+    side.innerHTML=selProp; ligarSel(); return;
+  }
+  const W=M.viewBox[2], base=W/45;
+  let svg=`<svg class="fieldmap" id="propSvg" viewBox="${M.viewBox.join(' ')}" xmlns="http://www.w3.org/2000/svg">`;
+  M.talhoes.forEach((t,i)=>{
+    const d='M '+t.anel.map(p=>p.join(',')).join(' L ')+' Z', atual=t.id===CURRENT_TALHAO_ID;
+    svg+=`<path class="prop-talhao" data-id="${t.id}" d="${d}" fill="${CORES_TALHAO[i%CORES_TALHAO.length]}" stroke="${atual?'var(--moss-dark)':'var(--ink)'}" stroke-width="${atual?base*0.3:base*0.14}" stroke-linejoin="round" style="cursor:pointer;"></path>`;
+  });
+  M.talhoes.forEach(t=>{
+    const [x,y]=pontoDeRotulo(t.anel);
+    const halo='fill="#1d1a14" stroke="#ffffff" paint-order="stroke" text-anchor="middle" pointer-events="none"';
+    svg+=`<text x="${x.toFixed(1)}" y="${(y-base*0.1).toFixed(1)}" font-size="${base}" font-weight="600" stroke-width="${base*0.22}" ${halo}>${escHtml(t.nome)}</text>`;
+    svg+=`<text x="${x.toFixed(1)}" y="${(y+base*0.95).toFixed(1)}" font-size="${base*0.8}" stroke-width="${base*0.18}" ${halo}>${fmt(t.area_ha,1)} ha</text>`;
+  });
+  svg+='</svg>';
+  mapa.innerHTML=svg;
+
+  const tip=document.getElementById('zoneTooltip');
+  mapa.querySelectorAll('.prop-talhao').forEach(el=>{
+    const t=M.talhoes.find(x=>x.id===el.dataset.id);
+    el.addEventListener('mousemove',e=>{ tip.style.display='block'; tip.style.left=(e.pageX+14)+'px'; tip.style.top=(e.pageY+10)+'px';
+      tip.innerHTML=`${escHtml(t.nome)} · ${fmt(t.area_ha,1)} ha · ${t.n_amostras} amostras`; });
+    el.addEventListener('mouseleave',()=>{ tip.style.display='none'; });
+    el.addEventListener('click',()=>abrirTalhao(t.id));
+  });
+
+  side.innerHTML=`${selProp}
+    <table>
+      <thead><tr><th>Talhão</th><th>Fazenda</th><th class="num">ha</th><th class="num">Safras</th><th class="num">Amostras</th><th></th></tr></thead>
+      <tbody>${M.talhoes.map((t,i)=>`<tr>
+        <td><span class="swatch" style="background:${CORES_TALHAO[i%CORES_TALHAO.length]};margin-right:6px;"></span>${escHtml(t.nome)}</td>
+        <td>${escHtml(t.fazenda)}</td><td class="num">${fmt(t.area_ha,1)}</td><td class="num">${t.n_safras}</td><td class="num">${t.n_amostras}</td>
+        <td><button class="btn ghost" style="padding:4px 10px;font-size:11.5px;" data-abrir="${t.id}">Abrir</button></td></tr>`).join('')}</tbody>
+      <tfoot><tr style="font-weight:600;"><td colspan="2">Total (${M.talhoes.length} ${M.talhoes.length===1?'talhão':'talhões'})</td><td class="num">${fmt(M.area_total_ha,1)}</td><td colspan="3"></td></tr></tfoot>
+    </table>
+    <div class="note soft" style="margin-top:12px;">O mapa é montado sozinho a partir dos limites cadastrados e se atualiza a cada talhão novo (ou excluído). Clique num talhão, ou em "Abrir", para trabalhar nele.</div>`;
+  side.querySelectorAll('[data-abrir]').forEach(b=>{ b.onclick=()=>abrirTalhao(b.dataset.abrir); });
+  ligarSel();
 }
 
 /* ================= PANEL: CALAGEM ================= */
@@ -1343,6 +1452,13 @@ function afterCadastro(){
     const r = await fetch(`${API_BASE}/fazendas/${fazId}/talhoes`, {method:'POST', body:fd});
     const j = await r.json();
     document.getElementById('cadTalMsg').textContent = r.ok ? `Criado: ${j.nome} (${fmt(j.area_ha,1)} ha)` : `Erro: ${j.detail||r.status}`;
+    if (r.ok && j.n_talhoes_propriedade >= 2) {
+      const link = document.createElement('a'); link.href = '#';
+      link.textContent = ` — ver o mapa da propriedade (${j.n_talhoes_propriedade} talhões)`;
+      link.style.cssText = 'color:var(--moss-dark);font-weight:600;';
+      link.onclick = ev => { ev.preventDefault(); state.propId = j.propriedade_id; setTab('propriedade'); };
+      document.getElementById('cadTalMsg').appendChild(link);
+    }
     if (r.ok) {
       if (!DATA) { boot(); return; } // era o primeiro talhão do usuário — carrega o app do zero, direito
       await refreshCadastroSelects(); await loadTalhoesList(); renderContext(); refreshDelecaoListas();
@@ -1616,6 +1732,7 @@ const PANEL_FN = {
   dashboard: {render:panelDashboard, after:afterDashboard},
   mapa: {render:panelMapa, after:afterMapa},
   relevo: {render:panelRelevo, after:afterRelevo},
+  propriedade: {render:panelPropriedade, after:afterPropriedade},
   calagem: {render:panelCalagem, after:afterCalagem},
   npk: {render:panelNpk, after:afterNpk},
   fertilizantes: {render:panelFertilizantes, after:afterFertilizantes},
@@ -1626,8 +1743,17 @@ const PANEL_FN = {
   safras: {render:panelSafras, after:afterSafras},
 };
 
+const TABS_COM_AMOSTRAS = ['mapa','calagem','npk','fertilizantes','taxavariavel','economico','exportacao'];
 function renderPanel(){
   const p = PANEL_FN[state.tab];
+  if (DATA && DATA.samples.length === 0 && TABS_COM_AMOSTRAS.includes(state.tab)) {
+    // talhão recém-criado (ou safra sem dados): estas telas dependem das amostras de solo
+    document.getElementById('panels').innerHTML = `<div class="card" style="max-width:560px;">
+      <h3>Sem amostras de solo</h3>
+      <p class="hint" style="margin-top:0;">O talhão <b>${escHtml(DATA.talhao.nome)}</b> ainda não tem amostras de solo nesta safra, então não há o que mostrar aqui. Importe a planilha do laboratório na aba Cadastro (passo 5).</p>
+      <button class="btn" onclick="setTab('cadastro')">Ir para Cadastro</button></div>`;
+    return;
+  }
   document.getElementById('panels').innerHTML = `<div class="panel active">${p.render()}</div>`;
   p.after();
 }
