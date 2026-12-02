@@ -164,6 +164,73 @@
   .pt-dot{ fill:#fff; stroke:var(--ink); stroke-width:1.5; }
   .pt-label{ font-family:'IBM Plex Mono',monospace; font-size:16px; fill:var(--ink); }
   footer.credit{ margin-top:34px; font-size:11px; color:var(--ink-soft); border-top:1px solid var(--line); padding-top:14px; }
+  /* ================= TERRACEAMENTO ================= */
+  [hidden]{ display:none !important; }
+  .tr-head{ display:flex; align-items:center; gap:14px; margin-bottom:14px; flex-wrap:wrap; }
+  .tr-title{ display:flex; flex-direction:column; flex:1; min-width:0; }
+  .tr-title b{ font-family:'Space Grotesk',sans-serif; font-size:17px; }
+  .tr-title span{ font-size:12px; color:var(--ink-soft); }
+  .tr-save{ font-size:12px; color:var(--ink-soft); white-space:nowrap; }
+  .tr-save[data-s=err]{ color:#B42318; } .tr-save[data-s=ok]{ color:var(--moss); }
+  .tabs-sub button:disabled{ opacity:.45; cursor:not-allowed; }
+  .tr-work{ display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; align-items:start; }
+  .tr-side{ display:flex; flex-direction:column; gap:16px; min-width:0; }
+  .tr-mapw{ position:relative; background:#EFECE0; border:1px solid var(--line); border-radius:var(--radius); height:min(680px, calc(100vh - 200px)); min-height:440px; overflow:hidden; }
+  .tr-mapw canvas{ position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:grab; }
+  .tr-mapw canvas.tr-add{ cursor:crosshair; }
+  .tr-mlayers{ position:absolute; top:10px; left:10px; display:flex; gap:6px; flex-wrap:wrap; max-width:calc(100% - 70px); }
+  .tr-chip{ border:1px solid var(--line-strong); background:#fff; border-radius:999px; padding:5px 11px; cursor:pointer; font-size:12px; font-family:'IBM Plex Sans',sans-serif; }
+  .tr-chip[aria-pressed=true]{ background:var(--ink); color:#fff; border-color:var(--ink); }
+  .tr-mtools{ position:absolute; top:10px; right:10px; display:flex; flex-direction:column; gap:6px; }
+  .tr-mtools button{ width:36px; height:36px; border-radius:7px; border:1px solid var(--line-strong); background:#fff; font-size:17px; cursor:pointer; }
+  .tr-readout{ position:absolute; left:10px; bottom:10px; background:rgba(255,255,255,.93); border:1px solid var(--line); border-radius:7px; padding:5px 9px; font-size:12px; display:flex; gap:12px; flex-wrap:wrap; max-width:calc(100% - 20px); }
+  .tr-readout:empty, .tr-legend:empty{ display:none; }
+  .tr-legend{ position:absolute; right:10px; bottom:10px; background:rgba(255,255,255,.93); border:1px solid var(--line); border-radius:7px; padding:7px 9px; font-size:11.5px; display:grid; gap:3px; }
+  .tr-legend i{ display:inline-block; width:14px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  .tr-empty{ position:absolute; inset:0; display:grid; place-items:center; text-align:center; color:var(--ink-soft); padding:20px; }
+  .tr-empty div{ display:grid; gap:6px; max-width:36ch; }
+  .tr-busy{ position:absolute; inset:0; display:none; place-items:center; background:rgba(246,244,236,.8); font-weight:600; z-index:3; padding:20px; text-align:center; }
+  .tr-busy.on{ display:grid; }
+  .tr-drop{ border:1.5px dashed var(--line-strong); border-radius:8px; padding:14px; text-align:center; display:grid; gap:4px; cursor:pointer; }
+  .tr-drop.over{ border-color:var(--moss); background:#F1F4EC; }
+  .tr-kv{ display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 12px; font-size:12.5px; margin:0; }
+  .tr-kv dt{ color:var(--ink-soft); } .tr-kv dd{ margin:0; text-align:right; font-family:'IBM Plex Mono',monospace; }
+  .tr-bars{ display:grid; gap:4px; font-size:11.5px; }
+  .tr-bars div{ display:grid; grid-template-columns:56px minmax(0,1fr) 36px; align-items:center; gap:8px; }
+  .tr-bars .b{ height:10px; border-radius:3px; } .tr-bars em{ font-style:normal; text-align:right; }
+  .tr-types{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .tr-type{ border:1.5px solid var(--line-strong); border-radius:9px; background:#fff; padding:10px; cursor:pointer; display:grid; gap:4px; text-align:left; font-family:'IBM Plex Sans',sans-serif; color:var(--ink); }
+  .tr-type svg{ width:100%; height:40px; } .tr-type strong{ font-size:13px; } .tr-type small{ font-size:11px; color:var(--ink-soft); line-height:1.35; }
+  .tr-type[aria-checked=true]{ border-color:var(--moss); box-shadow:0 0 0 3px rgba(76,122,61,.18); }
+  .tr-pitem{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .tr-pitem small{ display:block; color:var(--ink-soft); font-size:11.5px; }
+  .tr-btns{ display:flex; gap:6px; flex-wrap:wrap; }
+  .tr-dan{ color:#B42318 !important; }
+  .tr-selcard{ border:1.5px solid var(--moss); border-radius:9px; padding:12px; display:grid; gap:10px; margin-top:12px; }
+  .tr-selcard .field{ margin-bottom:0; }
+  .tr-seg{ display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--line-strong); border-radius:7px; overflow:hidden; }
+  .tr-seg button{ border:0; background:#fff; padding:8px; cursor:pointer; font-family:'IBM Plex Sans',sans-serif; }
+  .tr-seg button[aria-pressed=true]{ background:var(--ink); color:#fff; }
+  .tr-step{ display:grid; grid-template-columns:38px minmax(0,1fr) 38px; gap:6px; }
+  .tr-step button{ border:1px solid var(--line-strong); background:#fff; border-radius:7px; cursor:pointer; font-size:16px; }
+  .tr-llist{ display:grid; gap:2px; max-height:300px; overflow-y:auto; border:1px solid var(--line); border-radius:8px; padding:4px; }
+  .tr-li{ display:grid; grid-template-columns:38px minmax(0,1fr) 18px; gap:8px; align-items:center; padding:6px 8px; border:0; background:none; border-radius:6px; cursor:pointer; text-align:left; font-size:12.5px; font-family:'IBM Plex Sans',sans-serif; color:var(--ink); }
+  .tr-li:hover{ background:#F0EEE3; } .tr-li[aria-selected=true]{ background:#E3EBDA; }
+  .tr-tag{ display:inline-block; border-radius:5px; padding:1px 6px; font-size:11px; font-weight:600; color:#fff; text-align:center; }
+  .tr-tag.nivel{ background:#2B6CB0; } .tr-tag.gradiente{ background:#B5651D; }
+  .tr-flag{ color:#A15C00; font-weight:600; } .tr-flag.e{ color:#B42318; }
+  .note.tr-err{ background:#FDECEA; border-color:#F2B8B5; color:#8A1C12; }
+  .tr-alerts{ display:grid; gap:8px; }
+  .tr-h2{ font-size:21px; margin:4px 0 14px; }
+  .tr-kpis{ display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; }
+  .tr-kpis div{ background:var(--panel); padding:12px 14px; }
+  .tr-kpis b{ display:block; font-family:'Space Grotesk',sans-serif; font-size:22px; white-space:nowrap; }
+  .tr-kpis span{ font-size:11.5px; color:var(--ink-soft); }
+  .tr-exp{ display:flex; gap:8px; flex-wrap:wrap; }
+  #trToast{ position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 16px; border-radius:8px; font-size:13px; z-index:60; max-width:90vw; opacity:0; transition:opacity .2s; pointer-events:none; }
+  #trToast.on{ opacity:1; }
+  @media (max-width:900px){ .tr-work{ grid-template-columns:minmax(0,1fr); } .tr-mapw{ height:60vh; min-height:340px; } }
+  @media (max-width:600px){ .tr-types{ grid-template-columns:minmax(0,1fr); } }
 </style>
 </head>
 <body>
@@ -216,6 +283,1119 @@
   </main>
 </div>
 <div id="zoneTooltip"></div>
+
+<!-- ===== Módulo de terraceamento (gerado por build/montar.py) ===== -->
+<script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+<script>
+/* ===== Núcleo de cálculo: MDT, declividade, curvas, terraços ===== */
+const TC = (() => {
+  const A = 6378137, F = 1 / 298.257222101, E2 = F * (2 - F), K0 = 0.9996, EP2 = E2 / (1 - E2);
+  const D2R = Math.PI / 180;
+
+  function utmInv(E, N, zone, south) {
+    const x = E - 500000, y = south ? N - 10000000 : N;
+    const M = y / K0;
+    const mu = M / (A * (1 - E2 / 4 - 3 * E2 * E2 / 64 - 5 * E2 ** 3 / 256));
+    const e1 = (1 - Math.sqrt(1 - E2)) / (1 + Math.sqrt(1 - E2));
+    const p1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 * e1 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu)
+      + (151 * e1 ** 3 / 96) * Math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * Math.sin(8 * mu);
+    const s = Math.sin(p1), c = Math.cos(p1), t = Math.tan(p1);
+    const C1 = EP2 * c * c, T1 = t * t, N1 = A / Math.sqrt(1 - E2 * s * s), R1 = A * (1 - E2) / Math.pow(1 - E2 * s * s, 1.5), D = x / (N1 * K0);
+    const lat = p1 - (N1 * t / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * EP2) * D ** 4 / 24
+      + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * EP2 - 3 * C1 * C1) * D ** 6 / 720);
+    const lon = (zone * 6 - 183) * D2R + (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * EP2 + 24 * T1 * T1) * D ** 5 / 120) / c;
+    return [lon / D2R, lat / D2R];
+  }
+  function utmFwd(lon, lat, zone) {
+    const phi = lat * D2R, lam = lon * D2R, lam0 = (zone * 6 - 183) * D2R;
+    const s = Math.sin(phi), c = Math.cos(phi), t = Math.tan(phi);
+    const N = A / Math.sqrt(1 - E2 * s * s), T = t * t, C = EP2 * c * c, Aa = c * (lam - lam0);
+    const M = A * ((1 - E2 / 4 - 3 * E2 * E2 / 64 - 5 * E2 ** 3 / 256) * phi - (3 * E2 / 8 + 3 * E2 * E2 / 32 + 45 * E2 ** 3 / 1024) * Math.sin(2 * phi)
+      + (15 * E2 * E2 / 256 + 45 * E2 ** 3 / 1024) * Math.sin(4 * phi) - (35 * E2 ** 3 / 3072) * Math.sin(6 * phi));
+    const x = K0 * N * (Aa + (1 - T + C) * Aa ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * EP2) * Aa ** 5 / 120) + 500000;
+    let y = K0 * (M + N * t * (Aa * Aa / 2 + (5 - T + 9 * C + 4 * C * C) * Aa ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * EP2) * Aa ** 6 / 720));
+    if (lat < 0) y += 10000000;
+    return [x, y];
+  }
+
+  /* ---------- MDT ---------- */
+  function finishDEM(dem) {
+    const { w, h, z } = dem;
+    if (dem.crs.kind === 'geo') {
+      const latc = dem.y0 - dem.dy * h / 2;
+      dem.dxm = dem.dx * 111320 * Math.cos(latc * D2R); dem.dym = dem.dy * 110574;
+    } else { dem.dxm = dem.dx; dem.dym = dem.dy; }
+    let zmin = Infinity, zmax = -Infinity, n = 0;
+    for (let k = 0; k < z.length; k++) { const v = z[k]; if (v === v) { n++; if (v < zmin) zmin = v; if (v > zmax) zmax = v; } }
+    dem.zmin = zmin; dem.zmax = zmax; dem.nValid = n;
+    dem.areaHa = n * dem.dxm * dem.dym / 10000;
+    dem.cell = Math.sqrt(dem.dxm * dem.dym);
+    // declividade (%) por diferenças centrais, com recurso unilateral nas bordas
+    const sl = new Float32Array(w * h).fill(NaN);
+    const at = (i, j) => (i < 0 || j < 0 || i >= w || j >= h) ? NaN : z[j * w + i];
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const c = z[j * w + i]; if (c !== c) continue;
+      const l = at(i - 1, j), r = at(i + 1, j), u = at(i, j - 1), d = at(i, j + 1);
+      let gx = (l === l && r === r) ? (r - l) / (2 * dem.dxm) : (r === r ? (r - c) / dem.dxm : (l === l ? (c - l) / dem.dxm : 0));
+      let gy = (u === u && d === d) ? (d - u) / (2 * dem.dym) : (d === d ? (d - c) / dem.dym : (u === u ? (c - u) / dem.dym : 0));
+      sl[j * w + i] = 100 * Math.hypot(gx, gy);
+    }
+    dem.slope = sl;
+    const arr = []; let sum = 0;
+    for (let k = 0; k < sl.length; k++) { const v = sl[k]; if (v === v) { arr.push(v); sum += v; } }
+    arr.sort((a, b) => a - b);
+    const q = p => arr.length ? arr[Math.min(arr.length - 1, Math.floor(p * arr.length))] : NaN;
+    dem.slopeMean = sum / arr.length; dem.slopeP10 = q(0.1); dem.slopeP50 = q(0.5); dem.slopeP90 = q(0.9);
+    const cls = [3, 6, 9, 12, 20, Infinity], cnt = cls.map(() => 0);
+    for (const v of arr) { let k = 0; while (v >= cls[k]) k++; cnt[k]++; }
+    dem.slopeClasses = cnt.map(c => c / arr.length);
+    return dem;
+  }
+
+  function synthDEM() {
+    const cell = 2, w = 420, h = 320, z = new Float32Array(w * h);
+    const poly = [[40, 30], [520, 10], [800, 60], [828, 380], [760, 626], [300, 634], [60, 560], [16, 250]];
+    const inside = (x, y) => { let c = false; for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) { const [xa, ya] = poly[a], [xb, yb] = poly[b]; if ((ya > y) !== (yb > y) && x < (xb - xa) * (y - ya) / (yb - ya) + xa) c = !c; } return c; };
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const x = i * cell, y = j * cell;
+      if (!inside(x, y)) { z[j * w + i] = NaN; continue; }
+      const s0 = 0.035 + 0.06 * (x / 840);
+      let v = 160 - s0 * y - 0.00003 * y * y - 0.015 * x;
+      const xc = 330 + 40 * Math.sin(y / 150);
+      v -= 2.5 * Math.exp(-((x - xc) ** 2) / (2 * 55 * 55)) * (0.3 + y / 640);
+      v += 1.5 * Math.exp(-((x - 650) ** 2) / (2 * 80 * 80));
+      v += 0.15 * Math.sin(x / 23) * Math.cos(y / 31) + 0.1 * Math.sin((x + y) / 17);
+      z[j * w + i] = v;
+    }
+    return finishDEM({ w, h, z, x0: 355000, y0: 6873000, dx: cell, dy: cell, src: 'sintetico', nome: 'MDT sintético de teste (2 m)',
+      crs: { kind: 'utm', zone: 22, south: true, datum: 'SIRGAS 2000', epsg: 31982, ok: true } });
+  }
+
+  function crsFromKeys(gk) {
+    const code = gk.ProjectedCSTypeGeoKey || gk.GeographicTypeGeoKey || 0;
+    if (code >= 31978 && code <= 31985) return { kind: 'utm', zone: code - 31960, south: true, datum: 'SIRGAS 2000', epsg: code, ok: true };
+    if (code >= 32701 && code <= 32760) return { kind: 'utm', zone: code - 32700, south: true, datum: 'WGS 84', epsg: code, ok: true };
+    if (code >= 32601 && code <= 32660) return { kind: 'utm', zone: code - 32600, south: false, datum: 'WGS 84', epsg: code, ok: true };
+    if (code >= 29188 && code <= 29195) return { kind: 'utm', zone: code - 29170, south: true, datum: 'SAD69', epsg: code, ok: true };
+    if (code === 4326 || code === 4674 || code === 4618) return { kind: 'geo', datum: code === 4326 ? 'WGS 84' : code === 4674 ? 'SIRGAS 2000' : 'SAD69', epsg: code, ok: true };
+    const cit = String(gk.GTCitationGeoKey || gk.PCSCitationGeoKey || '');
+    const m = cit.match(/UTM\s*zone\s*(\d{1,2})\s*([NS])/i);
+    if (m) return { kind: 'utm', zone: +m[1], south: m[2].toUpperCase() === 'S', datum: /SIRGAS/i.test(cit) ? 'SIRGAS 2000' : /SAD/i.test(cit) ? 'SAD69' : 'WGS 84', epsg: 0, ok: true };
+    return { kind: 'utm', zone: 22, south: true, datum: 'SIRGAS 2000', epsg: 0, ok: false };
+  }
+
+  async function readGeoTIFF(buf, name) {
+    if (!self.GeoTIFF) throw new Error('A biblioteca de leitura de GeoTIFF não carregou. Verifique a conexão e recarregue a página.');
+    const tiff = await GeoTIFF.fromArrayBuffer(buf);
+    const img = await tiff.getImage();
+    const w = img.getWidth(), h = img.getHeight();
+    const [ox, oy] = img.getOrigin(), [rx, ry] = img.getResolution();
+    const nd = img.getGDALNoData();
+    const gk = img.getGeoKeys() || {};
+    const MAX = 2.5e6, f = w * h > MAX ? Math.sqrt(w * h / MAX) : 1;
+    const W = Math.round(w / f), H = Math.round(h / f);
+    const r = await img.readRasters({ samples: [0], width: W, height: H, resampleMethod: 'nearest' });
+    const src = r[0], z = new Float32Array(W * H);
+    for (let k = 0; k < z.length; k++) { const v = src[k]; z[k] = (nd !== null && v === nd) || !Number.isFinite(v) || v < -1000 || v > 9000 ? NaN : v; }
+    const dx = Math.abs(rx) * w / W, dy = Math.abs(ry) * h / H;
+    let y0 = oy - dy / 2;
+    if (ry > 0) { // norte para baixo: inverte linhas
+      for (let j = 0; j < H / 2 | 0; j++) for (let i = 0; i < W; i++) { const a = j * W + i, b = (H - 1 - j) * W + i, t = z[a]; z[a] = z[b]; z[b] = t; }
+      y0 = oy + Math.abs(ry) * h - dy / 2;
+    }
+    return finishDEM({ w: W, h: H, z, x0: ox + dx / 2, y0, dx, dy, src: 'geotiff', nome: name, reamostrado: f > 1 ? f : 0, crs: crsFromKeys(gk) });
+  }
+
+  /* ---------- amostragem ---------- */
+  function bil(dem, arr, u, v) {
+    const { w, h } = dem;
+    if (u < 0 || v < 0 || u > w - 1 || v > h - 1) return NaN;
+    let i = Math.floor(u), j = Math.floor(v); if (i === w - 1) i--; if (j === h - 1) j--;
+    const fu = u - i, fv = v - j, k = j * w + i;
+    const a = arr[k], b = arr[k + 1], c = arr[k + w + 1], d = arr[k + w];
+    if (fu < 1e-9 && fv < 1e-9) return a;
+    if (a !== a || b !== b || c !== c || d !== d) {
+      // aceita amostra se os vizinhos usados forem válidos (pontos sobre arestas)
+      if (fv < 1e-9 && a === a && b === b) return a + (b - a) * fu;
+      if (fu < 1e-9 && a === a && d === d) return a + (d - a) * fv;
+      if (fv > 1 - 1e-9 && d === d && c === c) return d + (c - d) * fu;
+      if (fu > 1 - 1e-9 && b === b && c === c) return b + (c - b) * fv;
+      return NaN;
+    }
+    return a * (1 - fu) * (1 - fv) + b * fu * (1 - fv) + c * fu * fv + d * (1 - fu) * fv;
+  }
+  const zAt = (dem, u, v) => bil(dem, dem.z, u, v);
+  const sAt = (dem, u, v) => bil(dem, dem.slope, u, v);
+
+  function lenM(dem, pts) { let s = 0; for (let k = 1; k < pts.length; k++) s += Math.hypot((pts[k][0] - pts[k - 1][0]) * dem.dxm, (pts[k][1] - pts[k - 1][1]) * dem.dym); return s; }
+
+  function simplify(dem, pts, tol) {
+    if (pts.length < 3) return pts.slice();
+    const sx = dem.dxm, sy = dem.dym, keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+    const st = [[0, pts.length - 1]];
+    while (st.length) {
+      const [a, b] = st.pop(); const ax = pts[a][0] * sx, ay = pts[a][1] * sy, bx = pts[b][0] * sx, by = pts[b][1] * sy;
+      const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1e-9; let md = -1, mi = -1;
+      for (let k = a + 1; k < b; k++) { const d = Math.abs((pts[k][0] * sx - ax) * dy - (pts[k][1] * sy - ay) * dx) / L; if (d > md) { md = d; mi = k; } }
+      if (md > tol) { keep[mi] = 1; st.push([a, mi], [mi, b]); }
+    }
+    return pts.filter((_, k) => keep[k]);
+  }
+
+  /* ---------- curvas de nível (marching squares) ---------- */
+  function contour(dem, level) {
+    const { w, h, z } = dem, segs = [], idx = new Map();
+    const add = (ka, pa, kb, pb) => { const s = segs.length; segs.push([ka, pa, kb, pb]); for (const k of [ka, kb]) { const l = idx.get(k); l ? l.push(s) : idx.set(k, [s]); } };
+    for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) {
+      const k0 = j * w + i, a = z[k0], b = z[k0 + 1], c = z[k0 + w + 1], d = z[k0 + w];
+      if (a !== a || b !== b || c !== c || d !== d) continue;
+      const id = (a >= level ? 8 : 0) | (b >= level ? 4 : 0) | (c >= level ? 2 : 0) | (d >= level ? 1 : 0);
+      if (id === 0 || id === 15) continue;
+      const T = () => [2 * k0, [i + (level - a) / (b - a), j]];
+      const R = () => [2 * (k0 + 1) + 1, [i + 1, j + (level - b) / (c - b)]];
+      const B = () => [2 * (k0 + w), [i + (level - d) / (c - d), j + 1]];
+      const L = () => [2 * k0 + 1, [i, j + (level - a) / (d - a)]];
+      const S = (e1, e2) => { const x = e1(), y = e2(); add(x[0], x[1], y[0], y[1]); };
+      const ctr = (a + b + c + d) / 4 >= level;
+      switch (id) {
+        case 1: case 14: S(L, B); break;
+        case 2: case 13: S(B, R); break;
+        case 3: case 12: S(L, R); break;
+        case 4: case 11: S(T, R); break;
+        case 6: case 9: S(T, B); break;
+        case 7: case 8: S(L, T); break;
+        case 5: if (ctr) { S(L, T); S(B, R); } else { S(T, R); S(L, B); } break;
+        case 10: if (ctr) { S(T, R); S(L, B); } else { S(L, T); S(B, R); } break;
+      }
+    }
+    const used = new Uint8Array(segs.length), out = [];
+    const walk = (key, list) => {
+      for (;;) {
+        const c = idx.get(key); let nx = -1;
+        if (c) for (const s of c) if (!used[s]) { nx = s; break; }
+        if (nx < 0) return key;
+        used[nx] = 1; const sg = segs[nx];
+        if (sg[0] === key) { list.push(sg[3]); key = sg[2]; } else { list.push(sg[1]); key = sg[0]; }
+      }
+    };
+    for (let s = 0; s < segs.length; s++) {
+      if (used[s]) continue; used[s] = 1;
+      const fw = [segs[s][1], segs[s][3]], bw = [];
+      const endK = walk(segs[s][2], fw);
+      const startK = walk(segs[s][0], bw);
+      const pts = bw.reverse().concat(fw);
+      out.push({ pts, closed: endK === segs[s][0] && bw.length === 0 && pts.length > 3, len: 0 });
+    }
+    for (const p of out) p.len = lenM(dem, p.pts);
+    return out.sort((x, y) => y.len - x.len);
+  }
+
+  /* ---------- espaçamento (IAC / Lombardi Neto et al., 1994) ---------- */
+  const evIAC = (D, K, u, m) => 0.4518 * K * Math.pow(Math.max(D, 0.5), 0.58) * (u + m) / 2;
+
+  function bandSlope(dem, lo, hi) {
+    const { z, slope } = dem; let s = 0, n = 0;
+    for (let k = 0; k < z.length; k++) { const v = z[k]; if (v >= lo && v <= hi) { const q = slope[k]; if (q === q) { s += q; n++; } } }
+    return n ? s / n : dem.slopeMean;
+  }
+
+  function computeLevels(dem, p) {
+    const out = []; let c = dem.zmax;
+    for (let n = 0; n < 300; n++) {
+      let ev, D;
+      if (p.metodo === 'manual') { ev = Math.max(0.1, +p.evManual || 1); D = dem.slopeMean; }
+      else if (p.metodo === 'fixo') { D = dem.slopeMean; ev = evIAC(D, p.K, p.u, p.m); }
+      else { D = dem.slopeMean; ev = evIAC(D, p.K, p.u, p.m); for (let it = 0; it < 3; it++) { D = bandSlope(dem, c - ev, c); ev = evIAC(D, p.K, p.u, p.m); } }
+      const nc = c - ev;
+      if (nc <= dem.zmin + 0.15 * ev) break;
+      out.push({ cota: Math.round(nc * 100) / 100, ev, D });
+      c = nc;
+    }
+    return out;
+  }
+
+  /* ---------- traçado em gradiente ---------- */
+  function trace(dem, u0, v0, z0, g, head, maxLen) {
+    const sx = dem.dxm, sy = dem.dym, step = Math.min(10, Math.max(1.5, 2 * dem.cell));
+    let X = u0 * sx, Y = v0 * sy, s = 0, hd = Math.atan2(head[1], head[0]);
+    const pts = [[u0, v0]], f = (x, y) => zAt(dem, x / sx, y / sy);
+    let reason = 'limite';
+    while (s < maxLen) {
+      const tz = z0 - g * (s + step), N = 48;
+      let best = null, pa = null, pf = null, sawNaN = false;
+      for (let k = 0; k <= N; k++) {
+        const a = hd - Math.PI / 2 + Math.PI * k / N, fv = f(X + step * Math.cos(a), Y + step * Math.sin(a)) - tz;
+        if (fv !== fv) { sawNaN = true; pf = null; continue; }
+        if (pf !== null && (pf <= 0) !== (fv <= 0)) {
+          let lo = pa, hi = a, flo = pf;
+          for (let it = 0; it < 22; it++) { const mid = (lo + hi) / 2, fm = f(X + step * Math.cos(mid), Y + step * Math.sin(mid)) - tz; if (fm !== fm) break; if ((fm <= 0) === (flo <= 0)) { lo = mid; flo = fm; } else hi = mid; }
+          const ang = (lo + hi) / 2, dev = Math.abs(ang - hd);
+          if (!best || dev < best.dev) best = { ang, dev };
+        }
+        pa = a; pf = fv;
+      }
+      if (!best) { reason = sawNaN ? 'borda' : 'sem_solucao'; break; }
+      X += step * Math.cos(best.ang); Y += step * Math.sin(best.ang); s += step; hd = best.ang;
+      pts.push([X / sx, Y / sy]);
+      if (s > 6 * step && Math.hypot(X - u0 * sx, Y - v0 * sy) < step) { reason = 'fechou'; break; }
+    }
+    return { pts, len: s, reason };
+  }
+
+  const DIRS = { leste: [1, 0], oeste: [-1, 0], norte: [0, -1], sul: [0, 1] };
+
+  function traceFromPiece(dem, pc, cota, gradPct, sentido, maxLen) {
+    const g = gradPct / 100, lim = Math.max(maxLen * 4, 4000);
+    let pts = pc.pts.slice();
+    const hdTo = (a, b) => [(b[0] - a[0]) * dem.dxm, (b[1] - a[1]) * dem.dym];
+    if (sentido === 'duplo') {
+      const L = lenM(dem, pts); let acc = 0, mi = 0;
+      for (let k = 1; k < pts.length; k++) { acc += Math.hypot((pts[k][0] - pts[k - 1][0]) * dem.dxm, (pts[k][1] - pts[k - 1][1]) * dem.dym); if (acc >= L / 2) { mi = k; break; } }
+      mi = Math.max(1, Math.min(pts.length - 2, mi));
+      const seed = pts[mi], kf = Math.min(pts.length - 1, mi + 3), kb = Math.max(0, mi - 3);
+      const f = trace(dem, seed[0], seed[1], cota, g, hdTo(seed, pts[kf]), lim), b = trace(dem, seed[0], seed[1], cota, g, hdTo(seed, pts[kb]), lim);
+      const all = b.pts.slice().reverse().concat(f.pts.slice(1));
+      return { pts: all, crest: b.pts.length - 1, seed, reason: [b.reason, f.reason], lens: [b.len, f.len] };
+    }
+    const d = DIRS[sentido] || DIRS.leste, pr = q => q[0] * d[0] * dem.dxm + q[1] * d[1] * dem.dym;
+    if (pc.closed) { let mi = 0; for (let k = 1; k < pts.length; k++) if (pr(pts[k]) < pr(pts[mi])) mi = k; pts = pts.slice(mi).concat(pts.slice(1, mi + 1)); }
+    else if (pr(pts[0]) > pr(pts[pts.length - 1])) pts.reverse();
+    const seed = pts[0], r = trace(dem, seed[0], seed[1], cota, g, hdTo(seed, pts[Math.min(4, pts.length - 1)]), lim);
+    return { pts: r.pts, crest: 0, seed, reason: [r.reason], lens: [r.len] };
+  }
+
+  /* ---------- geometria ---------- */
+  function distPtPoly(dem, p, pts) {
+    let best = Infinity; const sx = dem.dxm, sy = dem.dym, px = p[0] * sx, py = p[1] * sy;
+    for (let k = 1; k < pts.length; k++) {
+      const ax = pts[k - 1][0] * sx, ay = pts[k - 1][1] * sy, bx = pts[k][0] * sx, by = pts[k][1] * sy, dx = bx - ax, dy = by - ay;
+      const L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)) : 0;
+      const d = Math.hypot(px - ax - t * dx, py - ay - t * dy); if (d < best) best = d;
+    }
+    return best;
+  }
+  function bbox(pts) { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, y] of pts) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; } return [a, b, c, d]; }
+  function crosses(p, q) {
+    const A = bbox(p), B = bbox(q); if (A[2] < B[0] || B[2] < A[0] || A[3] < B[1] || B[3] < A[1]) return null;
+    const o = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1], b = p[i], minx = Math.min(a[0], b[0]), maxx = Math.max(a[0], b[0]), miny = Math.min(a[1], b[1]), maxy = Math.max(a[1], b[1]);
+      for (let j = 1; j < q.length; j++) {
+        const c = q[j - 1], d = q[j];
+        if (Math.max(c[0], d[0]) < minx || Math.min(c[0], d[0]) > maxx || Math.max(c[1], d[1]) < miny || Math.min(c[1], d[1]) > maxy) continue;
+        const d1 = o(a, b, c), d2 = o(a, b, d), d3 = o(c, d, a), d4 = o(c, d, b);
+        if (((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0)) && d1 && d2 && d3 && d4) return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      }
+    }
+    return null;
+  }
+
+  return { utmInv, utmFwd, finishDEM, synthDEM, readGeoTIFF, crsFromKeys, zAt, sAt, lenM, simplify, contour, evIAC, computeLevels, trace, traceFromPiece, distPtPoly, crosses, DIRS };
+})();
+if (typeof module !== 'undefined') module.exports = TC;
+
+</script>
+<script>
+/* ===== Exportação: KML, DXF (R12), Shapefile PolyLineZ, ZIP ===== */
+const EX = (() => {
+  const ascii = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7e]/g, '');
+  const xml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+
+  // feats: [{nome, tipo, attrs:{...}, ll:[[lon,lat,z]], xy:[[E,N,z]]}]
+  function kml(feats, meta) {
+    const st = `<Style id="nivel"><LineStyle><color>ffbf5f1f</color><width>3</width></LineStyle></Style>
+<Style id="gradiente"><LineStyle><color>ff0c41c2</color><width>3</width></LineStyle></Style>`;
+    const pm = f => `<Placemark><name>${xml(f.nome)}</name><styleUrl>#${f.tipo}</styleUrl>
+<ExtendedData>${Object.entries(f.attrs).map(([k, v]) => `<Data name="${xml(k)}"><value>${xml(v)}</value></Data>`).join('')}</ExtendedData>
+<LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>${f.ll.map(p => `${p[0].toFixed(8)},${p[1].toFixed(8)},${p[2].toFixed(2)}`).join(' ')}</coordinates></LineString></Placemark>`;
+    const folder = (t, n) => { const fs = feats.filter(f => f.tipo === t); return fs.length ? `<Folder><name>${n}</name>${fs.map(pm).join('\n')}</Folder>` : ''; };
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xml(meta.nome)}</name><description>${xml(meta.descricao)}</description>
+${st}
+${folder('nivel', 'Terraços em nível')}
+${folder('gradiente', 'Terraços em gradiente')}
+</Document></kml>`;
+  }
+
+  function dxf(feats, meta) {
+    const L = [], g = (c, v) => L.push(String(c), String(v));
+    const layers = [['TERRACO_NIVEL', 5], ['TERRACO_GRADIENTE', 30], ['ROTULOS', 7]];
+    g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009'); g(9, '$INSUNITS'); g(70, 6); g(0, 'ENDSEC');
+    g(0, 'SECTION'); g(2, 'TABLES');
+    g(0, 'TABLE'); g(2, 'LTYPE'); g(70, 1); g(0, 'LTYPE'); g(2, 'CONTINUOUS'); g(70, 0); g(3, 'Solid line'); g(72, 65); g(73, 0); g(40, '0.0'); g(0, 'ENDTAB');
+    g(0, 'TABLE'); g(2, 'LAYER'); g(70, layers.length);
+    for (const [n, c] of layers) { g(0, 'LAYER'); g(2, n); g(70, 0); g(62, c); g(6, 'CONTINUOUS'); }
+    g(0, 'ENDTAB'); g(0, 'ENDSEC');
+    g(0, 'SECTION'); g(2, 'ENTITIES');
+    const th = Math.max(1, meta.textH || 2);
+    for (const f of feats) {
+      const ly = f.tipo === 'nivel' ? 'TERRACO_NIVEL' : 'TERRACO_GRADIENTE';
+      g(0, 'POLYLINE'); g(8, ly); g(66, 1); g(10, '0.0'); g(20, '0.0'); g(30, '0.0'); g(70, 8);
+      for (const p of f.xy) { g(0, 'VERTEX'); g(8, ly); g(10, p[0].toFixed(3)); g(20, p[1].toFixed(3)); g(30, p[2].toFixed(3)); g(70, 32); }
+      g(0, 'SEQEND'); g(8, ly);
+      const m = f.xy[Math.floor(f.xy.length / 2)];
+      g(0, 'TEXT'); g(8, 'ROTULOS'); g(10, m[0].toFixed(3)); g(20, (m[1] + th * 0.6).toFixed(3)); g(30, m[2].toFixed(3)); g(40, th.toFixed(2)); g(1, ascii(f.rotulo));
+    }
+    g(0, 'ENDSEC'); g(0, 'EOF');
+    return L.join('\r\n') + '\r\n';
+  }
+
+  function prj(crs) {
+    const d = crs.datum === 'WGS 84' ? ['GCS_WGS_1984', 'D_WGS_1984', 'WGS_1984', 6378137, 298.257223563]
+      : crs.datum === 'SAD69' ? ['GCS_South_American_1969', 'D_South_American_1969', 'GRS_1967_Truncated', 6378160, 298.25]
+        : ['GCS_SIRGAS_2000', 'D_SIRGAS_2000', 'GRS_1980', 6378137, 298.257222101];
+    const geo = `GEOGCS["${d[0]}",DATUM["${d[1]}",SPHEROID["${d[2]}",${d[3]}.0,${d[4]}]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]`;
+    const nm = (crs.datum === 'WGS 84' ? 'WGS_1984' : crs.datum === 'SAD69' ? 'SAD_1969' : 'SIRGAS_2000') + `_UTM_Zone_${crs.zone}${crs.south ? 'S' : 'N'}`;
+    return `PROJCS["${nm}",${geo},PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],PARAMETER["False_Northing",${crs.south ? '10000000.0' : '0.0'}],PARAMETER["Central_Meridian",${crs.zone * 6 - 183}.0],PARAMETER["Scale_Factor",0.9996],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]`;
+  }
+
+  // fields: [{n, t:'C'|'N', len, dec}]
+  function shapefile(feats, fields, crs) {
+    const recs = feats.map(f => {
+      const n = f.xy.length, len = 4 + 32 + 4 + 4 + 4 + 16 * n + 16 + 8 * n + 16 + 8 * n;
+      return { f, n, len };
+    });
+    const shpLen = 100 + recs.reduce((s, r) => s + 8 + r.len, 0), shxLen = 100 + 8 * recs.length;
+    const shp = new DataView(new ArrayBuffer(shpLen)), shx = new DataView(new ArrayBuffer(shxLen));
+    let X0 = Infinity, Y0 = Infinity, X1 = -Infinity, Y1 = -Infinity, Z0 = Infinity, Z1 = -Infinity;
+    for (const { f } of recs) for (const [x, y, z] of f.xy) { X0 = Math.min(X0, x); X1 = Math.max(X1, x); Y0 = Math.min(Y0, y); Y1 = Math.max(Y1, y); Z0 = Math.min(Z0, z); Z1 = Math.max(Z1, z); }
+    if (!recs.length) X0 = Y0 = X1 = Y1 = Z0 = Z1 = 0;
+    const head = (dv, len) => {
+      dv.setInt32(0, 9994, false); dv.setInt32(24, len / 2, false); dv.setInt32(28, 1000, true); dv.setInt32(32, 13, true);
+      [X0, Y0, X1, Y1, Z0, Z1, 0, 0].forEach((v, k) => dv.setFloat64(36 + 8 * k, v, true));
+    };
+    head(shp, shpLen); head(shx, shxLen);
+    let o = 100;
+    recs.forEach((r, k) => {
+      shx.setInt32(100 + 8 * k, o / 2, false); shx.setInt32(104 + 8 * k, r.len / 2, false);
+      shp.setInt32(o, k + 1, false); shp.setInt32(o + 4, r.len / 2, false); o += 8;
+      const p = r.f.xy; let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity, zl = Infinity, zh = -Infinity;
+      for (const [x, y, z] of p) { a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); d = Math.max(d, y); zl = Math.min(zl, z); zh = Math.max(zh, z); }
+      shp.setInt32(o, 13, true); o += 4;
+      [a, b, c, d].forEach(v => { shp.setFloat64(o, v, true); o += 8; });
+      shp.setInt32(o, 1, true); shp.setInt32(o + 4, r.n, true); shp.setInt32(o + 8, 0, true); o += 12;
+      for (const [x, y] of p) { shp.setFloat64(o, x, true); shp.setFloat64(o + 8, y, true); o += 16; }
+      shp.setFloat64(o, zl, true); shp.setFloat64(o + 8, zh, true); o += 16;
+      for (const q of p) { shp.setFloat64(o, q[2], true); o += 8; }
+      shp.setFloat64(o, 0, true); shp.setFloat64(o + 8, 0, true); o += 16;
+      for (let i = 0; i < r.n; i++) { shp.setFloat64(o, 0, true); o += 8; }
+    });
+    // DBF
+    const recLen = 1 + fields.reduce((s, f) => s + f.len, 0), hdLen = 32 + 32 * fields.length + 1;
+    const dbf = new Uint8Array(hdLen + recLen * feats.length + 1), dv = new DataView(dbf.buffer), now = new Date();
+    dbf[0] = 3; dbf[1] = now.getFullYear() - 1900; dbf[2] = now.getMonth() + 1; dbf[3] = now.getDate();
+    dv.setInt32(4, feats.length, true); dv.setUint16(8, hdLen, true); dv.setUint16(10, recLen, true); dbf[29] = 0x57;
+    fields.forEach((f, k) => {
+      const b = 32 + 32 * k; for (let i = 0; i < Math.min(10, f.n.length); i++) dbf[b + i] = f.n.charCodeAt(i);
+      dbf[b + 11] = f.t.charCodeAt(0); dbf[b + 16] = f.len; dbf[b + 17] = f.dec || 0;
+    });
+    dbf[hdLen - 1] = 0x0d;
+    feats.forEach((ft, r) => {
+      let o2 = hdLen + r * recLen; dbf[o2++] = 0x20;
+      for (const f of fields) {
+        let v = ft.dbf[f.n]; let s;
+        if (f.t === 'N') { s = Number.isFinite(v) ? v.toFixed(f.dec || 0) : ''; s = s.slice(0, f.len).padStart(f.len, ' '); }
+        else { s = ascii(v ?? '').slice(0, f.len).padEnd(f.len, ' '); }
+        for (let i = 0; i < f.len; i++) dbf[o2++] = s.charCodeAt(i);
+      }
+    });
+    dbf[dbf.length - 1] = 0x1a;
+    return { shp: new Uint8Array(shp.buffer), shx: new Uint8Array(shx.buffer), dbf, prj: prj(crs), cpg: 'UTF-8' };
+  }
+
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = u => { let c = 0xffffffff; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+
+  function zip(files) { // [{name, data: string|Uint8Array}]
+    const enc = new TextEncoder(), parts = [], cd = []; let off = 0;
+    const d = new Date(), dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(), tm = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    for (const f of files) {
+      const data = typeof f.data === 'string' ? enc.encode(f.data) : f.data, name = enc.encode(f.name), crc = crc32(data);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, tm, true); h.setUint16(12, dt, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true);
+      h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+      parts.push(new Uint8Array(h.buffer), name, data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+      c.setUint16(12, tm, true); c.setUint16(14, dt, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true);
+      c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+      cd.push(new Uint8Array(c.buffer), name);
+      off += 30 + name.length + data.length;
+    }
+    const cdSize = cd.reduce((s, p) => s + p.length, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cdSize, true); e.setUint32(16, off, true);
+    const all = parts.concat(cd, [new Uint8Array(e.buffer)]), out = new Uint8Array(all.reduce((s, p) => s + p.length, 0));
+    let o = 0; for (const p of all) { out.set(p, o); o += p.length; }
+    return out;
+  }
+
+  return { kml, dxf, shapefile, zip, prj, ascii };
+})();
+if (typeof module !== 'undefined') module.exports = EX;
+
+</script>
+<script>
+/* ================= TERRACEAMENTO — interface integrada ao app =================
+   Usa TC (cálculo) e EX (exportação). Dados vêm da API: MDT do talhão, projetos e linhas. */
+(() => {
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = (n, d = 1) => Number.isFinite(n) ? n.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—';
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const $t = s => document.querySelector(s);
+async function api(path, opts = {}) {
+  const r = await fetch(API_BASE + path, opts);
+  let j = null; const ct = r.headers.get('content-type') || '';
+  if (ct.includes('json')) j = await r.json();
+  if (!r.ok) throw new Error((j && j.detail && (typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail))) || `Erro ${r.status}`);
+  return j;
+}
+const jsonOpts = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+const KS = [['1.25', 'A — alta resistência (ex.: Latossolo argiloso)'], ['1.10', 'B — moderada (ex.: Latossolo textura média, Nitossolo)'], ['0.90', 'C — baixa (ex.: Argissolo)'], ['0.75', 'D — muito baixa (ex.: Neossolo, Cambissolo raso)']];
+const US = [['0.75', 'Feijão, mandioca, mamona'], ['1.00', 'Amendoim, arroz, algodão, girassol, fumo'], ['1.25', 'Soja, batata, leguminosas'], ['1.50', 'Milho, sorgo, trigo, aveia, cana'], ['1.75', 'Café, citros, frutíferas'], ['2.00', 'Pastagem, capineira']];
+const MS = [['0.50', 'Grade pesada; restos queimados'], ['0.75', 'Arado; restos incorporados'], ['1.00', 'Grade leve ou escarificador; restos parcialmente incorporados'], ['1.50', 'Cultivo mínimo; restos na superfície'], ['2.00', 'Plantio direto']];
+const DEF = { metodo: 'adapt', K: 1.1, u: 1.5, m: 2.0, evManual: 1.5, grad: 0.3, sentido: 'leste', maxLen: 600, minLen: 60, regra: 'decliv', limiar: 8, limiarComp: 400 };
+const SENT = [['leste', 'Para leste'], ['oeste', 'Para oeste'], ['norte', 'Para norte'], ['sul', 'Para sul'], ['duplo', 'Duplo (do centro para as duas pontas)']];
+const TIPO_N = { nivel: 'Em nível', gradiente: 'Em gradiente', misto: 'Misto' };
+const SLC = [[0, 3, '#e3efd3'], [3, 6, '#b5d68a'], [6, 9, '#f0d26a'], [9, 12, '#f0a24c'], [12, 20, '#d9583b'], [20, Infinity, '#8c2a2a']];
+const SLN = ['0–3%', '3–6%', '6–9%', '9–12%', '12–20%', '> 20%'];
+const C_NIV = '#2B6CB0', C_GRA = '#B5651D';
+
+const T = { talhaoId: null, view: 'lista', step: 'terreno', proj: null, dem: null, demCache: {}, base: {}, cont: null, outline: null, ring: null,
+  sel: null, mode: 'sel', undo: [], redo: [], met: new Map(), alerts: [], map: null, mdts: [], saveT: null, saveState: 'ok', relevo: null, msg: '' };
+const P = () => T.proj.parametros;
+const L_ = () => T.proj.estado;
+
+/* ---------- coordenadas ---------- */
+const world = (u, v) => [T.dem.x0 + u * T.dem.dx, T.dem.y0 - v * T.dem.dy];
+function lonlat(u, v) { const [x, y] = world(u, v), c = T.dem.crs; return c.kind === 'geo' ? [x, y] : TC.utmInv(x, y, c.zone, c.south); }
+function exportCRS() { const c = T.dem.crs; if (c.kind === 'utm') return c; const [lo, la] = lonlat(T.dem.w / 2, T.dem.h / 2); return { kind: 'utm', zone: Math.floor((lo + 180) / 6) + 1, south: la < 0, datum: c.datum }; }
+function utmOf(u, v) { if (T.dem.crs.kind === 'utm') return world(u, v); const e = exportCRS(), [lo, la] = lonlat(u, v); return TC.utmFwd(lo, la, e.zone); }
+function toDemXY(dem, lon, lat) { return dem.crs.kind === 'geo' ? [lon, lat] : TC.utmFwd(lon, lat, dem.crs.zone); }
+function ringToGrid(dem, ring) { return ring.map(([lo, la]) => { const [x, y] = toDemXY(dem, lo, la); return [(x - dem.x0) / dem.dx, (dem.y0 - y) / dem.dy]; }); }
+
+/* ---------- recorte do MDT pelo talhão ---------- */
+function clipToRing(dem, ring) {
+  const g = ringToGrid(dem, ring);
+  let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+  for (const [u, v] of g) { u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+  const i0 = Math.max(0, Math.floor(u0) - 2), i1 = Math.min(dem.w - 1, Math.ceil(u1) + 2), j0 = Math.max(0, Math.floor(v0) - 2), j1 = Math.min(dem.h - 1, Math.ceil(v1) + 2);
+  if (i1 - i0 < 3 || j1 - j0 < 3) throw new Error('O MDT não cobre a área deste talhão. Confira se o arquivo e o sistema de coordenadas estão certos.');
+  const W = i1 - i0 + 1, H = j1 - j0 + 1, z = new Float32Array(W * H).fill(NaN);
+  let inside = 0, filled = 0;
+  for (let j = 0; j < H; j++) {
+    const vv = j + j0, xs = [];
+    for (let a = 0, b = g.length - 1; a < g.length; b = a++) { const [ua, va] = g[a], [ub, vb] = g[b]; if ((va > vv) !== (vb > vv)) xs.push(ua + (vv - va) * (ub - ua) / (vb - va)); }
+    xs.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      for (let i = Math.max(i0, Math.ceil(xs[k])); i <= Math.min(i1, Math.floor(xs[k + 1])); i++) {
+        inside++; const v = dem.z[vv * dem.w + i]; if (v === v) { z[j * W + (i - i0)] = v; filled++; }
+      }
+    }
+  }
+  if (!filled) throw new Error('O MDT não tem cotas dentro do talhão. Confira o arquivo e o sistema de coordenadas.');
+  const out = TC.finishDEM({ w: W, h: H, z, x0: dem.x0 + i0 * dem.dx, y0: dem.y0 - j0 * dem.dy, dx: dem.dx, dy: dem.dy, crs: dem.crs, nome: dem.nome, src: dem.src });
+  out.cobertura = inside ? filled / inside : 0;
+  return out;
+}
+
+/* ---------- mapa ---------- */
+function buildBase(dem, layer) {
+  const { w, h, z, slope } = dem, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d'), im = ctx.createImageData(w, h), d = im.data;
+  const ramp = [[0, [46, 104, 78]], [0.25, [112, 156, 84]], [0.5, [204, 198, 124]], [0.75, [216, 160, 90]], [1, [150, 96, 62]]];
+  const rng = dem.zmax - dem.zmin || 1, ex = 4, lx = -0.5, ly = 0.5, lz = 0.7071;
+  const at = (i, j) => (i < 0 || j < 0 || i >= w || j >= h) ? NaN : z[j * w + i];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i, v = z[k], o = k * 4;
+    if (v !== v) { d[o + 3] = 0; continue; }
+    let l = at(i - 1, j), r = at(i + 1, j), u = at(i, j - 1), dn = at(i, j + 1);
+    if (l !== l) l = v; if (r !== r) r = v; if (u !== u) u = v; if (dn !== dn) dn = v;
+    const gE = ex * (r - l) / (2 * dem.dxm), gN = ex * (u - dn) / (2 * dem.dym), nz = 1 / Math.hypot(gE, gN, 1);
+    const sh = Math.max(0, (-gE * lx - gN * ly + lz) * nz);
+    let c;
+    if (layer === 'decliv') { const s = slope[k]; let q = 0; while (q < 5 && s >= SLC[q][1]) q++; const hx = SLC[q][2]; c = [1, 3, 5].map(n => parseInt(hx.slice(n, n + 2), 16)); }
+    else { const t = (v - dem.zmin) / rng; let a = 0; while (a < ramp.length - 2 && t > ramp[a + 1][0]) a++; const f = (t - ramp[a][0]) / (ramp[a + 1][0] - ramp[a][0]); c = ramp[a][1].map((x, n) => x + (ramp[a + 1][1][n] - x) * f); }
+    const m = layer === 'decliv' ? 0.75 + 0.35 * sh : 0.5 + 0.65 * sh;
+    d[o] = Math.min(255, c[0] * m); d[o + 1] = Math.min(255, c[1] * m); d[o + 2] = Math.min(255, c[2] * m); d[o + 3] = 255;
+  }
+  ctx.putImageData(im, 0, 0); return cv;
+}
+const getBase = layer => T.base[layer] || (T.base[layer] = buildBase(T.dem, layer));
+function buildContours() {
+  const dem = T.dem, r = dem.zmax - dem.zmin, iv = [0.25, 0.5, 1, 2, 5, 10, 20, 50].find(x => r / x <= 60) || 100, out = [];
+  for (let c = Math.ceil(dem.zmin / iv) * iv; c <= dem.zmax; c += iv) {
+    const zc = Math.round(c * 100) / 100;
+    for (const pc of TC.contour(dem, zc)) if (pc.pts.length > 2) out.push({ z: zc, pts: TC.simplify(dem, pc.pts, 0.3), major: Math.abs(zc / (iv * 5) - Math.round(zc / (iv * 5))) < 1e-6 });
+  }
+  T.cont = { iv, list: out };
+}
+
+class MapView {
+  constructor(host, opts) {
+    this.host = host; this.o = opts; this.layer = 'hipso'; this.showCont = true; this.s = 1; this.ox = 0; this.oy = 0; this.fitted = false; this.touched = false;
+    this.c = document.createElement('canvas'); host.prepend(this.c); this.ctx = this.c.getContext('2d');
+    host.insertAdjacentHTML('beforeend', `<div class="tr-mlayers"><button class="tr-chip" data-l="hipso" aria-pressed="true">Altimetria</button><button class="tr-chip" data-l="decliv" aria-pressed="false">Declividade</button><button class="tr-chip" data-l="cont" aria-pressed="true">Curvas</button></div>
+      <div class="tr-mtools"><button data-z="in" aria-label="Aproximar">+</button><button data-z="out" aria-label="Afastar">−</button><button data-z="fit" aria-label="Ajustar ao talhão">⤢</button></div>
+      <div class="tr-readout"></div><div class="tr-legend"></div><div class="tr-empty" hidden></div>`);
+    this.ro = host.querySelector('.tr-readout'); this.lg = host.querySelector('.tr-legend'); this.em = host.querySelector('.tr-empty');
+    host.querySelector('.tr-mlayers').addEventListener('click', e => {
+      const b = e.target.closest('[data-l]'); if (!b) return;
+      if (b.dataset.l === 'cont') { this.showCont = !this.showCont; b.setAttribute('aria-pressed', this.showCont); }
+      else { this.layer = b.dataset.l; host.querySelectorAll('[data-l=hipso],[data-l=decliv]').forEach(x => x.setAttribute('aria-pressed', x === b)); }
+      this.legend(); this.draw();
+    });
+    host.querySelector('.tr-mtools').addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; if (b.dataset.z === 'fit') this.fit(); else this.zoomAt(this.W / 2, this.H / 2, b.dataset.z === 'in' ? 1.5 : 1 / 1.5); this.draw(); });
+    let down = null;
+    this.c.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, ox: this.ox, oy: this.oy, moved: false }; this.c.setPointerCapture(e.pointerId); });
+    this.c.addEventListener('pointermove', e => {
+      const r = this.c.getBoundingClientRect();
+      if (down) { const dx = e.clientX - down.x, dy = e.clientY - down.y; if (Math.hypot(dx, dy) > 4) down.moved = true; if (down.moved) { this.touched = true; this.ox = down.ox + dx; this.oy = down.oy + dy; this.draw(); } }
+      this.hover(e.clientX - r.left, e.clientY - r.top);
+    });
+    this.c.addEventListener('pointerup', e => { const r = this.c.getBoundingClientRect(); if (down && !down.moved && this.o.onClick && T.dem) { const x = e.clientX - r.left, y = e.clientY - r.top, [u, v] = this.toG(x, y); this.o.onClick(u, v, x, y); } down = null; });
+    this.c.addEventListener('pointerleave', () => { this.ro.textContent = ''; });
+    this.c.addEventListener('wheel', e => { e.preventDefault(); const r = this.c.getBoundingClientRect(); this.zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); this.draw(); }, { passive: false });
+    this.obs = new ResizeObserver(() => this.resize()); this.obs.observe(host);
+    this.legend();
+  }
+  resize() { const r = this.host.getBoundingClientRect(); if (!r.width || !r.height) return; const dpr = window.devicePixelRatio || 1; this.W = r.width; this.H = r.height; this.dpr = dpr; this.c.width = Math.round(r.width * dpr); this.c.height = Math.round(r.height * dpr); if (!this.fitted || !this.touched) this.fit(); this.draw(); }
+  fit() { const d = T.dem; if (!d || !this.W) return; this.touched = false; this.s = Math.min(this.W / (d.w * d.dxm), this.H / (d.h * d.dym)) * 0.92; this.ox = (this.W - d.w * d.dxm * this.s) / 2; this.oy = (this.H - d.h * d.dym * this.s) / 2; this.fitted = true; }
+  zoomAt(x, y, f) { this.touched = true; const ns = Math.max(0.02, Math.min(80, this.s * f)); f = ns / this.s; this.ox = x - (x - this.ox) * f; this.oy = y - (y - this.oy) * f; this.s = ns; }
+  toS(u, v) { return [this.ox + u * T.dem.dxm * this.s, this.oy + v * T.dem.dym * this.s]; }
+  toG(x, y) { return [(x - this.ox) / (T.dem.dxm * this.s), (y - this.oy) / (T.dem.dym * this.s)]; }
+  hover(x, y) {
+    if (!T.dem) return; const [u, v] = this.toG(x, y), z = TC.zAt(T.dem, u, v);
+    if (z !== z) { this.ro.textContent = ''; return; }
+    const [E, N] = world(u, v), sl = TC.sAt(T.dem, u, v);
+    this.ro.innerHTML = `<span>Cota <b>${nf(z, 2)} m</b></span><span>Declividade <b>${nf(sl, 1)}%</b></span><span>${T.dem.crs.kind === 'utm' ? `E ${nf(E, 1)} · N ${nf(N, 1)}` : `${nf(E, 6)}°, ${nf(N, 6)}°`}</span>`;
+  }
+  legend() {
+    if (this.layer === 'decliv') this.lg.innerHTML = SLC.map((c, k) => `<div><i style="background:${c[2]}"></i>${SLN[k]}</div>`).join('');
+    else if (T.dem) this.lg.innerHTML = `<div><i style="background:linear-gradient(90deg,#2e684e,#ccc67c,#96603e)"></i>${nf(T.dem.zmin, 0)}–${nf(T.dem.zmax, 0)} m</div>${this.o.lines ? `<div><i style="background:${C_NIV}"></i>Nível</div><div><i style="background:${C_GRA}"></i>Gradiente</div>` : ''}`;
+    else this.lg.innerHTML = '';
+  }
+  draw() {
+    const ctx = this.ctx; if (!this.W) return;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); ctx.clearRect(0, 0, this.W, this.H);
+    const d = T.dem; this.em.hidden = !!d;
+    if (!d) { this.em.innerHTML = this.o.empty || ''; return; }
+    const sx = d.dxm * this.s, sy = d.dym * this.s;
+    ctx.imageSmoothingEnabled = sx < 3;
+    ctx.drawImage(getBase(this.layer), this.ox - sx / 2, this.oy - sy / 2, d.w * sx, d.h * sy);
+    const path = (pts, close) => { ctx.beginPath(); pts.forEach((p, k) => { const x = this.ox + p[0] * sx, y = this.oy + p[1] * sy; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); if (close) ctx.closePath(); };
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (this.showCont && T.cont) for (const c of T.cont.list) { path(c.pts); ctx.strokeStyle = c.major ? 'rgba(30,24,18,.55)' : 'rgba(30,24,18,.22)'; ctx.lineWidth = c.major ? 1.1 : 0.6; ctx.stroke(); }
+    if (T.outline) { path(T.outline, true); ctx.strokeStyle = '#23291F'; ctx.lineWidth = 2; ctx.stroke(); }
+    if (this.o.lines && T.proj) {
+      const lines = sortedLines();
+      for (const L of lines) {
+        if (L.pts.length < 2) continue; const sel = this.o.edit && T.sel === L.id, col = L.tipo === 'nivel' ? C_NIV : C_GRA;
+        path(L.pts); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = sel ? 8 : 5; ctx.stroke();
+        path(L.pts); ctx.strokeStyle = col; ctx.lineWidth = sel ? 4.5 : 2.6; ctx.setLineDash(L.err ? [6, 5] : []); ctx.stroke(); ctx.setLineDash([]);
+        if (L.tipo === 'gradiente') this.arrows(L, col);
+      }
+      ctx.font = '600 12px "IBM Plex Sans",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const L of lines) {
+        if (L.pts.length < 2) continue; const sel = this.o.edit && T.sel === L.id, m = L.pts[Math.floor(L.pts.length / 2)], [x, y] = this.toS(m[0], m[1]), t = 'T' + L.n, w = ctx.measureText(t).width + 12;
+        ctx.fillStyle = sel ? '#23291F' : 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 10, w, 20, 10); ctx.fill();
+        ctx.fillStyle = sel ? '#fff' : '#23291F'; ctx.fillText(t, x, y + 0.5);
+      }
+    }
+    this.scalebar(ctx);
+  }
+  arrows(L, col) {
+    const ctx = this.ctx, d = T.dem; let acc = 0;
+    for (let k = 1; k < L.pts.length; k++) {
+      const a = L.pts[k - 1], b = L.pts[k]; acc += Math.hypot((b[0] - a[0]) * d.dxm, (b[1] - a[1]) * d.dym);
+      if (acc < 70) continue; acc = 0;
+      const [x1, y1] = this.toS(a[0], a[1]), [x2, y2] = this.toS(b[0], b[1]);
+      let ang = Math.atan2(y2 - y1, x2 - x1); if (L.crest > 0 && k <= L.crest) ang += Math.PI;
+      const x = (x1 + x2) / 2, y = (y1 + y2) / 2, s = 6;
+      ctx.beginPath(); ctx.moveTo(x - s * Math.cos(ang - 0.6), y - s * Math.sin(ang - 0.6)); ctx.lineTo(x, y); ctx.lineTo(x - s * Math.cos(ang + 0.6), y - s * Math.sin(ang + 0.6));
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+    }
+  }
+  scalebar(ctx) {
+    const mpp = 1 / this.s, target = 110 * mpp, p = Math.pow(10, Math.floor(Math.log10(target))), n = [1, 2, 5, 10].map(x => x * p).filter(x => x <= target).pop() || p, px = n / mpp;
+    const x = 14, y = this.H - (this.ro.textContent ? 52 : 18);
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(x - 6, y - 18, px + 64, 26);
+    ctx.strokeStyle = '#23291F'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + px, y); ctx.lineTo(x + px, y - 5); ctx.stroke();
+    ctx.fillStyle = '#23291F'; ctx.font = '12px "IBM Plex Sans",sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(`${n >= 1000 ? n / 1000 + ' km' : n + ' m'}   N↑`, x + px + 6, y);
+  }
+  hit(x, y) {
+    let best = null, bd = 10;
+    for (const L of L_()) for (let k = 1; k < L.pts.length; k++) {
+      const [ax, ay] = this.toS(...L.pts[k - 1]), [bx, by] = this.toS(...L.pts[k]), dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0, dd = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+      if (dd < bd) { bd = dd; best = L; }
+    }
+    return best;
+  }
+}
+function mountMap(id, opts) { const host = document.getElementById(id); if (!host) return; T.map = new MapView(host, opts); requestAnimationFrame(() => T.map && T.map.resize()); }
+const redraw = () => { if (T.map && T.map.host.isConnected) { T.map.legend(); T.map.draw(); } };
+
+/* ---------- linhas ---------- */
+const sortedLines = () => L_().slice().sort((a, b) => b.cota - a.cota || a.id.localeCompare(b.id));
+const renumber = () => sortedLines().forEach((L, k) => L.n = k + 1);
+const midPt = pts => pts[Math.floor(pts.length / 2)];
+function decideMisto(pc) {
+  const p = P(); if (p.regra === 'compr') return pc.len >= p.limiarComp ? 'gradiente' : 'nivel';
+  let s = 0, n = 0; for (let k = 0; k < pc.pts.length; k += 2) { const v = TC.sAt(T.dem, pc.pts[k][0], pc.pts[k][1]); if (v === v) { s += v; n++; } }
+  return n && s / n >= p.limiar ? 'gradiente' : 'nivel';
+}
+function shapeLine(L, pc) {
+  const d = T.dem; L.err = null;
+  if (L.tipo === 'nivel') { L.pts = TC.simplify(d, pc.pts, 0.15); L.crest = 0; L.reason = []; L.closed = pc.closed; return; }
+  const r = TC.traceFromPiece(d, pc, L.cota, L.grad, L.sentido, P().maxLen);
+  if (r.crest > 0) { const a = TC.simplify(d, r.pts.slice(0, r.crest + 1), 0.1), b = TC.simplify(d, r.pts.slice(r.crest), 0.1); L.pts = a.concat(b.slice(1)); L.crest = a.length - 1; }
+  else { L.pts = TC.simplify(d, r.pts, 0.1); L.crest = 0; }
+  L.reason = r.reason; L.closed = false;
+  if (L.pts.length < 2) L.err = 'Não foi possível traçar o gradiente a partir desta cota';
+}
+function newLine(tipo, cota, pc, ev) { const p = P(); const L = { id: uid(), tipo, cota, grad: p.grad, sentido: p.sentido, seed: midPt(pc.pts), ev: ev || null, pts: [], crest: 0, reason: [] }; shapeLine(L, pc); return L; }
+function regen(L) {
+  const pcs = TC.contour(T.dem, L.cota).filter(q => q.len >= 10);
+  if (!pcs.length) { L.pts = []; L.err = 'A cota está fora do terreno'; return; }
+  let best = pcs[0];
+  if (L.seed) { let bd = Infinity; for (const q of pcs) { const dd = TC.distPtPoly(T.dem, L.seed, q.pts); if (dd < bd) { bd = dd; best = q; } } }
+  L.seed = midPt(best.pts); shapeLine(L, best);
+}
+function pushUndo() { T.undo.push(JSON.stringify(L_())); if (T.undo.length > 40) T.undo.shift(); T.redo = []; }
+function undo() { if (!T.undo.length) return; T.redo.push(JSON.stringify(L_())); T.proj.estado = JSON.parse(T.undo.pop()); afterLines(); }
+function redo() { if (!T.redo.length) return; T.undo.push(JSON.stringify(L_())); T.proj.estado = JSON.parse(T.redo.pop()); afterLines(); }
+function generateAll() {
+  const d = T.dem, p = P(); pushUndo();
+  const out = [];
+  for (const lv of TC.computeLevels(d, p)) for (const pc of TC.contour(d, lv.cota)) {
+    if (pc.len < p.minLen) continue;
+    out.push(newLine(T.proj.tipo === 'misto' ? decideMisto(pc) : T.proj.tipo, lv.cota, pc, lv.ev));
+  }
+  T.proj.estado = out; T.sel = null; afterLines();
+}
+
+/* ---------- métricas e verificações ---------- */
+function computeMetrics() {
+  const d = T.dem, p = P(), lines = sortedLines(), met = new Map(), al = [];
+  for (const L of lines) {
+    const m = { len: TC.lenM(d, L.pts), gm: [], dev: 0, sl: NaN, eh: NaN, ehMin: NaN, flags: [] };
+    if (L.pts.length >= 2) {
+      let s = 0, n = 0; for (const q of L.pts) { const v = TC.sAt(d, q[0], q[1]); if (v === v) { s += v; n++; } }
+      m.sl = n ? s / n : NaN;
+      const zs = L.pts.map(q => TC.zAt(d, q[0], q[1]));
+      if (L.tipo === 'nivel') { for (const z of zs) if (z === z) m.dev = Math.max(m.dev, Math.abs(z - L.cota)); }
+      else if (L.crest > 0) { const l1 = TC.lenM(d, L.pts.slice(0, L.crest + 1)), l2 = TC.lenM(d, L.pts.slice(L.crest)); m.gm = [(zs[L.crest] - zs[0]) / l1 * 100, (zs[L.crest] - zs[zs.length - 1]) / l2 * 100]; m.lens = [l1, l2]; }
+      else m.gm = [(zs[0] - zs[zs.length - 1]) / m.len * 100];
+    }
+    met.set(L.id, m);
+  }
+  for (const L of lines) {
+    const m = met.get(L.id); if (L.pts.length < 2) continue;
+    const below = lines.filter(o => o !== L && o.pts.length > 1 && o.cota < L.cota && o.cota >= L.cota - 3 * (L.ev || 3));
+    if (!below.length) continue;
+    const N = Math.min(30, L.pts.length), ds = [];
+    for (let k = 0; k < N; k++) { const q = L.pts[Math.floor(k * (L.pts.length - 1) / Math.max(1, N - 1))]; let b = Infinity; for (const o of below) b = Math.min(b, TC.distPtPoly(d, q, o.pts)); if (b < 400) ds.push(b); }
+    if (ds.length) { m.eh = ds.reduce((a, b) => a + b, 0) / ds.length; m.ehMin = Math.min(...ds); }
+  }
+  if (d.cell > 5) al.push({ s: 'w', t: `Resolução do MDT de ${nf(d.cell, 1)} m: grossa para demarcar terraços. Use apenas para testar o fluxo.` });
+  if (d.crs.datum === 'SAD69') al.push({ s: 'w', t: 'MDT em SAD69: o KML pode ficar deslocado algumas dezenas de metros. Prefira reprojetar o MDT para SIRGAS 2000.' });
+  const add = (L, s, t) => { al.push({ s, id: L.id, t }); met.get(L.id).flags.push(s); };
+  lines.forEach((L, i) => {
+    const m = met.get(L.id), TT = 'T' + L.n;
+    if (L.err) { add(L, 'e', `${TT}: ${L.err}.`); return; }
+    if (L.tipo === 'gradiente') {
+      if (L.grad > 0.5) add(L, 'w', `${TT}: gradiente de ${nf(L.grad, 2)}% acima de 0,5%; risco de erosão no canal.`);
+      if (L.grad < 0.1) add(L, 'w', `${TT}: gradiente de ${nf(L.grad, 2)}% muito baixo; risco de empoçamento.`);
+      const half = L.crest > 0 ? Math.max(...(m.lens || [0])) : m.len;
+      if (half > p.maxLen) add(L, 'w', `${TT}: ${nf(half, 0)} m escoando para uma só saída (máximo ${nf(p.maxLen, 0)} m). Preveja saída intermediária ou use sentido duplo.`);
+      if (L.reason.includes('sem_solucao')) add(L, 'e', `${TT}: o traçado parou dentro do talhão; o relevo não permite manter ${nf(L.grad, 2)}% até a borda. Ajuste a cota, o gradiente ou o sentido.`);
+      if (L.reason.includes('fechou')) add(L, 'w', `${TT}: a linha fechou sobre si mesma; confira o escoadouro.`);
+    } else if (L.closed) al.push({ s: 'i', id: L.id, t: `${TT}: curva fechada (topo de elevação ou depressão); confirme se o terraço é necessário.` });
+    if (m.sl > 20) add(L, 'w', `${TT}: declividade média de ${nf(m.sl, 1)}% ao longo da linha; avalie outra prática conservacionista.`);
+    if (m.ehMin < 8) add(L, 'w', `${TT}: chega a ${nf(m.ehMin, 1)} m da linha de baixo; dificulta a mecanização.`);
+    for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
+      const o = lines[j]; if (L.pts.length < 2 || o.pts.length < 2) continue;
+      if (TC.crosses(L.pts, o.pts)) { add(L, 'e', `${TT} cruza T${o.n}. Ajuste a cota ou o gradiente de uma delas.`); met.get(o.id).flags.push('e'); }
+    }
+    if (T.proj.tipo === 'misto' && i + 1 < lines.length && lines[i + 1].tipo !== L.tipo) al.push({ s: 'i', id: L.id, t: `Transição ${TIPO_N[L.tipo].toLowerCase()} → ${TIPO_N[lines[i + 1].tipo].toLowerCase()} entre ${TT} e T${lines[i + 1].n}: confira para onde vai a água da linha em gradiente.` });
+  });
+  T.met = met; T.alerts = al;
+}
+function afterLines() { renumber(); computeMetrics(); scheduleSave(true); renderDyn(); redraw(); }
+
+/* ---------- salvar na API ---------- */
+function normLines() {
+  const d = T.dem;
+  return sortedLines().filter(L => L.pts.length > 1).map(L => {
+    const m = T.met.get(L.id);
+    return { numero: L.n, tipo: L.tipo, cota: L.cota, gradiente_pct: L.tipo === 'gradiente' ? L.grad : null, gradiente_medido: m.gm.length ? Math.max(...m.gm) : null,
+      sentido: L.tipo === 'gradiente' ? L.sentido : null, comprimento_m: m.len, declividade_media: Number.isFinite(m.sl) ? m.sl : null,
+      alertas: T.alerts.filter(a => a.id === L.id).map(a => a.t),
+      coords: L.pts.map(q => { const [lo, la] = lonlat(q[0], q[1]), z = TC.zAt(d, q[0], q[1]); return [lo, la, z === z ? z : L.cota]; }) };
+  });
+}
+function setSaveState(s) { T.saveState = s; const el = $t('#trSave'); if (el) el.textContent = { ok: 'Salvo', pend: 'Alterações não salvas…', saving: 'Salvando…', err: 'Erro ao salvar — tentando de novo' }[s]; if (el) el.dataset.s = s; }
+function scheduleSave(withLines) { if (!T.proj) return; T.pendLines = T.pendLines || withLines; setSaveState('pend'); clearTimeout(T.saveT); T.saveT = setTimeout(saveNow, 1200); }
+async function saveNow() {
+  if (!T.proj) return; clearTimeout(T.saveT);
+  const body = { nome: T.proj.nome, tipo: T.proj.tipo, responsavel: T.proj.responsavel, parametros: T.proj.parametros, estado: T.proj.estado, mdt_id: T.proj.mdt_id || null };
+  if (T.pendLines && T.dem) body.linhas = normLines();
+  setSaveState('saving');
+  try { await api(`/terraceamento/${T.proj.id}`, jsonOpts('PUT', body)); T.pendLines = false; setSaveState('ok'); }
+  catch (e) { setSaveState('err'); T.saveT = setTimeout(saveNow, 8000); }
+}
+
+/* ---------- carregar ---------- */
+async function loadMdtData(meta) {
+  if (T.demCache[meta.id]) return T.demCache[meta.id];
+  const r = await fetch(`${API_BASE}/mdts/${meta.id}/dados`);
+  if (!r.ok) throw new Error('Não consegui baixar o MDT.');
+  const z = new Float32Array(await r.arrayBuffer());
+  const dem = TC.finishDEM({ w: meta.largura, h: meta.altura, z, x0: meta.x0, y0: meta.y0, dx: meta.dx, dy: meta.dy, crs: meta.crs, nome: meta.nome, src: meta.origem, id: meta.id });
+  T.demCache[meta.id] = dem; return dem;
+}
+function useDEM(dem) {
+  T.dem = dem; T.base = {}; T.cont = null; T.outline = dem && T.ring ? ringToGrid(dem, T.ring) : null;
+  if (dem) buildContours();
+  if (T.map) { T.map.fitted = false; T.map.fit(); }
+}
+async function ensureRing() {
+  if (T.ring) return T.ring;
+  const t = await api(`/talhoes/${T.talhaoId}`);
+  const g = t.geometria; T.ring = g.type === 'Polygon' ? g.coordinates[0] : g.coordinates[0][0];
+  return T.ring;
+}
+async function openProject(pid) {
+  T.view = 'projeto'; T.msg = 'Carregando projeto…'; render();
+  try {
+    const [p] = await Promise.all([api(`/terraceamento/${pid}`), ensureRing()]);
+    p.parametros = { ...DEF, ...(p.parametros || {}) }; p.estado = Array.isArray(p.estado) ? p.estado : [];
+    T.proj = p; T.undo = []; T.redo = []; T.sel = null; T.mode = 'sel';
+    T.mdts = await api(`/talhoes/${T.talhaoId}/mdts`);
+    const meta = T.mdts.find(m => m.id === p.mdt_id);
+    useDEM(meta ? await loadMdtData(meta) : null);
+    if (T.dem && L_().length) { renumber(); computeMetrics(); }
+    T.step = T.dem ? (L_().length ? 'demarcacao' : 'terreno') : 'terreno'; T.msg = '';
+  } catch (e) { T.view = 'lista'; T.msg = e.message; }
+  render();
+}
+
+/* ---------- MDT: importar ---------- */
+async function uploadDEM(dem, origem) {
+  const meta = { nome: dem.nome, origem, largura: dem.w, altura: dem.h, x0: dem.x0, y0: dem.y0, dx: dem.dx, dy: dem.dy, crs: dem.crs, resolucao_m: Math.round(dem.cell * 100) / 100, area_ha: Math.round(dem.areaHa * 100) / 100 };
+  const fd = new FormData(); fd.append('meta', JSON.stringify(meta)); fd.append('arquivo', new Blob([dem.z.buffer]), 'mdt.bin');
+  const rec = await api(`/talhoes/${T.talhaoId}/mdts`, { method: 'POST', body: fd });
+  dem.id = rec.id; T.demCache[rec.id] = dem; T.mdts.unshift(rec); return rec;
+}
+const confirmTroca = () => !L_().length || confirm(`Trocar o MDT apaga as ${L_().length} linhas já demarcadas neste projeto (as cotas mudam de referência). Continuar?`);
+async function setProjectDEM(meta, dem) {
+  T.proj.estado = []; T.undo = []; T.redo = []; T.sel = null;
+  T.proj.mdt_id = meta.id; useDEM(dem); computeMetrics(); scheduleSave(true); await saveNow(); render();
+}
+async function importTif(file) {
+  if (!file || !confirmTroca()) return; busy(true, 'Lendo o GeoTIFF e recortando pelo talhão…');
+  try {
+    await ensureRing();
+    const full = await TC.readGeoTIFF(await file.arrayBuffer(), file.name);
+    if (!full.crs.ok) throw new Error('Não identifiquei o sistema de coordenadas do GeoTIFF. Exporte o MDT em SIRGAS 2000 / UTM (ex.: EPSG 31982) e tente de novo.');
+    const dem = clipToRing(full, T.ring);
+    busy(true, 'Enviando o MDT para o servidor…');
+    const rec = await uploadDEM(dem, 'geotiff');
+    await setProjectDEM(rec, dem);
+    toastT(dem.cobertura < 0.9 ? `MDT importado, mas cobre só ${nf(dem.cobertura * 100, 0)}% do talhão.` : 'MDT importado e recortado pelo talhão.');
+  } catch (e) { toastT('Não foi possível usar o GeoTIFF: ' + e.message); }
+  finally { busy(false); }
+}
+async function importSRTM() {
+  if (!confirmTroca()) return; busy(true, 'Convertendo o relevo SRTM do talhão…');
+  try {
+    await ensureRing();
+    const R = await api(`/talhoes/${T.talhaoId}/relevo`);
+    if (!R.disponivel) throw new Error('Este talhão ainda não tem relevo. Gere na aba Relevo primeiro.');
+    if (R.lon0 === undefined) throw new Error('Atualize o backend: a rota de relevo precisa devolver lon0/lat0.');
+    const w = R.nx, h = R.ny, z = new Float32Array(w * h);
+    for (let r = 0; r < h; r++) for (let i = 0; i < w; i++) { const v = R.z[h - 1 - r][i]; z[r * w + i] = v === null ? NaN : v; }
+    const full = TC.finishDEM({ w, h, z, x0: R.lon0, y0: R.lat0 + (h - 1) * R.dlat, dx: R.dlon, dy: R.dlat, crs: { kind: 'geo', datum: 'WGS 84', epsg: 4326, ok: true }, nome: 'Relevo SRTM ~30 m', src: 'srtm' });
+    const dem = clipToRing(full, T.ring);
+    const rec = await uploadDEM(dem, 'srtm');
+    await setProjectDEM(rec, dem);
+    toastT('Relevo SRTM carregado. Serve só para testar: 30 m é grosso para demarcar.');
+  } catch (e) { toastT(e.message); }
+  finally { busy(false); }
+}
+function busy(on, txt) { const b = $t('#trBusy'); if (!b) return; b.classList.toggle('on', on); if (txt) b.textContent = txt; }
+let toastTm; function toastT(m) { let t = $t('#trToast'); if (!t) { t = document.createElement('div'); t.id = 'trToast'; document.body.appendChild(t); } t.textContent = m; t.classList.add('on'); clearTimeout(toastTm); toastTm = setTimeout(() => t.classList.remove('on'), 4200); }
+
+/* ---------- telas ---------- */
+const opt = (arr, v) => arr.map(([k, t]) => `<option value="${k}" ${(Math.abs(+k - v) < 1e-9 || k === v) ? 'selected' : ''}>${esc(t)}</option>`).join('');
+const TYPES_HTML = sel => `<div class="tr-types" role="radiogroup">
+  <button type="button" class="tr-type" role="radio" data-t="nivel" aria-checked="${sel === 'nivel'}"><svg viewBox="0 0 120 48" aria-hidden="true"><path d="M4 10C34 4 80 18 116 9M4 24C34 18 80 32 116 23M4 38C34 32 80 46 116 37" fill="none" stroke="${C_NIV}" stroke-width="3" stroke-linecap="round"/></svg><strong>Em nível</strong><small>Linhas seguem a cota; a água infiltra no canal.</small></button>
+  <button type="button" class="tr-type" role="radio" data-t="gradiente" aria-checked="${sel === 'gradiente'}"><svg viewBox="0 0 120 48" aria-hidden="true"><path d="M4 8C34 3 80 17 116 16M4 22C34 17 80 31 116 30M4 36C34 31 80 45 116 44" fill="none" stroke="${C_GRA}" stroke-width="3" stroke-linecap="round"/></svg><strong>Em gradiente</strong><small>Declive planejado leva a água ao escoadouro.</small></button>
+  <button type="button" class="tr-type" role="radio" data-t="misto" aria-checked="${sel === 'misto'}"><svg viewBox="0 0 120 48" aria-hidden="true"><path d="M4 10C34 4 80 18 116 9M4 24C34 18 80 32 116 23" fill="none" stroke="${C_NIV}" stroke-width="3" stroke-linecap="round"/><path d="M4 36C34 31 80 45 116 44" fill="none" stroke="${C_GRA}" stroke-width="3" stroke-linecap="round"/></svg><strong>Misto</strong><small>Cada linha recebe o tipo compatível com o trecho.</small></button></div>`;
+
+function render() {
+  const host = $t('#trRoot'); if (!host) return;
+  if (T.map) { T.map.obs.disconnect(); T.map = null; }
+  if (T.view === 'lista') return renderLista(host);
+  if (!T.proj) { host.innerHTML = `<div class="card"><p class="hint">${esc(T.msg || 'Carregando…')}</p></div>`; return; }
+  const p = T.proj, st = T.step, has = !!T.dem;
+  host.innerHTML = `<div class="tr-head"><button class="btn ghost" data-a="voltar">← Projetos</button>
+    <div class="tr-title"><b>${esc(p.nome)}</b><span>${TIPO_N[p.tipo]}${p.responsavel ? ' · ' + esc(p.responsavel) : ''}</span></div>
+    <span class="tr-save" id="trSave" data-s="${T.saveState}"></span></div>
+    <div class="tabs-sub"><button data-step="terreno" class="${st === 'terreno' ? 'active' : ''}">1 · Terreno</button><button data-step="demarcacao" class="${st === 'demarcacao' ? 'active' : ''}" ${has ? '' : 'disabled'}>2 · Demarcação</button><button data-step="resultados" class="${st === 'resultados' ? 'active' : ''}" ${has ? '' : 'disabled'}>3 · Resultados</button></div>
+    <div id="trStep"></div>`;
+  setSaveState(T.saveState);
+  if (st === 'terreno') renderTerreno(); else if (st === 'demarcacao') renderDemarc(); else renderRes();
+}
+
+async function renderLista(host) {
+  host.innerHTML = `<div class="grid map-layout"><div class="card"><h3>Projetos deste talhão</h3><div id="trList"><p class="hint">Carregando…</p></div></div>
+    <div class="card"><h3>Novo projeto de terraceamento</h3>
+      <form id="trNovo" autocomplete="off"><div class="field"><label>Nome do projeto</label><input type="text" id="trNome" required placeholder="Ex.: Terraços safra 2027"></div>
+      <div class="field"><label>Tipo de terraceamento</label>${TYPES_HTML('nivel')}</div>
+      <div class="row"><div class="field"><label>Responsável técnico</label><input type="text" id="trResp"></div>
+      <div class="field"><label>Safra (opcional)</label><select id="trSafra"><option value="">—</option>${(typeof SAFRAS_LIST !== 'undefined' ? SAFRAS_LIST : []).map(s => `<option value="${esc(s.id)}">${esc(s.nome)}</option>`).join('')}</select></div></div>
+      <button class="btn" type="submit">Criar projeto</button></form>
+      <p class="hint" style="margin-top:12px">Depois de criar, você importa o MDT (GeoTIFF) do talhão, gera as linhas e exporta em KML, Shapefile e DXF.</p></div></div>
+    ${T.msg ? `<div class="note" style="margin-top:14px">${esc(T.msg)}</div>` : ''}`;
+  try {
+    const l = await api(`/talhoes/${T.talhaoId}/terraceamento`);
+    const el = $t('#trList'); if (!el) return;
+    el.innerHTML = l.length ? l.map(q => `<div class="tr-pitem"><div><b>${esc(q.nome)}</b><small>${TIPO_N[q.tipo] || ''} · ${q.n_linhas} linhas · ${nf(+q.comprimento_total_m, 0)} m · ${new Date(q.atualizado_em).toLocaleDateString('pt-BR')}</small></div>
+      <div class="tr-btns"><button class="btn" data-open="${esc(q.id)}">Abrir</button><button class="btn ghost tr-dan" data-del="${esc(q.id)}">Excluir</button></div></div>`).join('')
+      : '<p class="hint">Nenhum projeto ainda. Crie o primeiro ao lado.</p>';
+  } catch (e) { const el = $t('#trList'); if (el) el.innerHTML = `<div class="note">${esc(e.message)}</div>`; }
+}
+
+function renderTerreno() {
+  const el = $t('#trStep'), d = T.dem;
+  el.innerHTML = `<div class="tr-work"><div class="tr-mapw" id="trMap"><div class="tr-busy" id="trBusy"></div></div>
+  <div class="tr-side"><div class="card"><h3>Modelo digital do terreno</h3>
+    ${T.mdts.length ? `<div class="field"><label>MDT do projeto</label><select id="trMdtSel"><option value="">—</option>${T.mdts.map(m => `<option value="${esc(m.id)}" ${m.id === T.proj.mdt_id ? 'selected' : ''}>${esc(m.nome)} · ${nf(m.resolucao_m, 1)} m · ${new Date(m.criado_em).toLocaleDateString('pt-BR')}</option>`).join('')}</select></div>` : ''}
+    <div class="tr-drop" id="trDrop" tabindex="0" role="button"><b>Importar MDT (GeoTIFF)</b><span class="hint">Arraste o .tif aqui ou clique. Será recortado pelo contorno do talhão. Use MDT (terreno), não MDS.</span></div>
+    <input type="file" id="trTif" accept=".tif,.tiff,image/tiff" hidden>
+    <button class="btn ghost" data-a="srtm" style="width:100%;margin-top:10px">Usar relevo SRTM do talhão (30 m, só teste)</button>
+    <p class="hint">Para demarcar, use 0,5 a 1 m de resolução (drone com RTK/PPK ou LiDAR).</p></div>
+    ${d ? `<div class="card"><h3>${esc(d.nome)}</h3>${d.cell > 5 ? `<div class="note" style="margin-bottom:10px">Resolução de ${nf(d.cell, 1)} m: grossa para demarcar terraços. Serve para testar o fluxo.</div>` : ''}
+      <dl class="tr-kv"><dt>Resolução</dt><dd>${nf(d.dxm, 2)} × ${nf(d.dym, 2)} m</dd><dt>Área com dados</dt><dd>${nf(d.areaHa, 1)} ha</dd>
+      <dt>Cota mín. / máx.</dt><dd>${nf(d.zmin, 2)} / ${nf(d.zmax, 2)} m</dd><dt>Desnível</dt><dd>${nf(d.zmax - d.zmin, 2)} m</dd>
+      <dt>Declividade média</dt><dd>${nf(d.slopeMean, 1)}%</dd><dt>P10 / P50 / P90</dt><dd>${nf(d.slopeP10, 1)} / ${nf(d.slopeP50, 1)} / ${nf(d.slopeP90, 1)}%</dd>
+      <dt>Sistema</dt><dd>${d.crs.kind === 'utm' ? `${esc(d.crs.datum)} / UTM ${d.crs.zone}${d.crs.south ? 'S' : 'N'}` : `Geográficas ${esc(d.crs.datum)}`}</dd></dl>
+      <div class="tr-bars" style="margin-top:12px">${d.slopeClasses.map((v, k) => `<div><span>${SLN[k]}</span><span class="b" style="width:${Math.max(1, v * 100)}%;background:${SLC[k][2]}"></span><em>${nf(v * 100, 0)}%</em></div>`).join('')}</div>
+      <button class="btn" data-step="demarcacao" style="width:100%;margin-top:14px">Ir para a demarcação →</button></div>` : ''}
+  </div></div>`;
+  mountMap('trMap', { empty: '<div><b>Nenhum MDT neste projeto</b><span>Importe o GeoTIFF do talhão ao lado.</span></div>' });
+}
+
+let sideBuilt = false;
+function renderDemarc() {
+  const el = $t('#trStep'), p = P();
+  el.innerHTML = `<div class="tr-work"><div class="tr-mapw" id="trMap"></div>
+  <div class="tr-side" id="trSide"><div class="card">
+    <h3>Parâmetros</h3>
+    <div class="field"><label>Tipo do projeto</label><select id="q-tipo">${opt([['nivel', 'Em nível'], ['gradiente', 'Em gradiente'], ['misto', 'Projeto misto']], T.proj.tipo)}</select></div>
+    <div id="q-misto" class="row"></div>
+    <div class="field"><label>Espaçamento</label><select id="q-metodo">${opt([['adapt', 'IAC adaptativo (por faixa)'], ['fixo', 'IAC na declividade média'], ['manual', 'Espaçamento vertical manual']], p.metodo)}</select></div>
+    <div id="q-iac"><div class="field"><label>Solo (índice K)</label><select id="q-K">${opt(KS, p.K)}</select></div>
+      <div class="field"><label>Uso (u)</label><select id="q-u">${opt(US, p.u)}</select></div>
+      <div class="field"><label>Manejo (m)</label><select id="q-m">${opt(MS, p.m)}</select></div>
+      <p class="hint">EV = 0,4518 · K · D<sup>0,58</sup> · (u + m) / 2 — valores de referência de Lombardi Neto et al. (1994); confira com a sua tabela.</p></div>
+    <div class="field" id="q-evw"><label>Espaçamento vertical (m)</label><input type="number" id="q-evManual" step="0.05" min="0.1" value="${p.evManual}"></div>
+    <div class="note soft" id="q-evinfo" style="margin-bottom:12px"></div>
+    <div id="q-grad"><div class="row"><div class="field"><label>Gradiente (%)</label><input type="number" id="q-gradv" step="0.05" min="0.05" max="2" value="${p.grad}"></div>
+      <div class="field"><label>Compr. máx. (m)</label><input type="number" id="q-maxLen" step="50" min="50" value="${p.maxLen}"></div></div>
+      <div class="field"><label>Sentido do escoamento</label><select id="q-sentido">${opt(SENT, p.sentido)}</select></div></div>
+    <div class="field"><label>Descartar trechos menores que (m)</label><input type="number" id="q-minLen" step="10" min="0" value="${p.minLen}"></div>
+    <button class="btn" data-a="gerar" style="width:100%">Gerar linhas automaticamente</button></div>
+    <div class="card" id="trDyn"></div></div></div>`;
+  syncParamUI(); renderDyn();
+  mountMap('trMap', { lines: true, edit: true, onClick: onMapClick });
+}
+function syncParamUI() {
+  const p = P(), t = T.proj.tipo; if (!$t('#q-iac')) return;
+  $t('#q-iac').hidden = p.metodo === 'manual'; $t('#q-evw').hidden = p.metodo !== 'manual'; $t('#q-grad').hidden = t === 'nivel';
+  $t('#q-misto').innerHTML = t === 'misto' ? `<div class="field"><label>Gradiente quando</label><select id="q-regra">${opt([['decliv', 'declividade ≥'], ['compr', 'comprimento ≥']], p.regra)}</select></div>
+    <div class="field"><label>${p.regra === 'compr' ? 'Limite (m)' : 'Limite (%)'}</label><input type="number" id="q-lim" step="${p.regra === 'compr' ? 50 : 0.5}" value="${p.regra === 'compr' ? p.limiarComp : p.limiar}"></div>` : '';
+  const d = T.dem, ev = p.metodo === 'manual' ? p.evManual : TC.evIAC(d.slopeMean, p.K, p.u, p.m);
+  $t('#q-evinfo').innerHTML = `Na declividade média de ${nf(d.slopeMean, 1)}%: EV ≈ <b>${nf(ev, 2)} m</b> e EH ≈ <b>${nf(ev / d.slopeMean * 100, 1)} m</b>.`;
+}
+function renderDyn() {
+  const el = $t('#trDyn'); if (!el) return;
+  const lines = sortedLines(), L = L_().find(x => x.id === T.sel), m = L && T.met.get(L.id);
+  const ne = T.alerts.filter(a => a.s === 'e').length, nw = T.alerts.filter(a => a.s === 'w').length;
+  el.innerHTML = `<h3>Edição</h3>
+  <div class="tr-btns"><button class="btn ${T.mode === 'add' ? '' : 'ghost'}" data-a="add">${T.mode === 'add' ? 'Clique no mapa…' : '+ Adicionar linha'}</button>
+  <button class="btn ghost" data-a="undo" ${T.undo.length ? '' : 'disabled'}>Desfazer</button><button class="btn ghost" data-a="redo" ${T.redo.length ? '' : 'disabled'}>Refazer</button></div>
+  ${T.mode === 'add' ? '<p class="hint">Clique num ponto do terreno: a nova linha passa pela cota desse ponto e atravessa o talhão.</p>' : ''}
+  ${L ? `<div class="tr-selcard"><div class="flexbetween"><b>Terraço T${L.n}</b><button class="btn ghost" data-a="desel">Fechar</button></div>
+    <div class="tr-seg"><button data-tipo="nivel" aria-pressed="${L.tipo === 'nivel'}">Em nível</button><button data-tipo="gradiente" aria-pressed="${L.tipo === 'gradiente'}">Em gradiente</button></div>
+    <div class="field"><label>${L.tipo === 'nivel' ? 'Cota da linha (m)' : 'Cota de início (m)'}</label><div class="tr-step"><button data-dz="-0.1" aria-label="Baixar 10 cm">−</button><input type="number" id="l-cota" step="0.05" value="${L.cota.toFixed(2)}"><button data-dz="0.1" aria-label="Subir 10 cm">+</button></div></div>
+    ${L.tipo === 'gradiente' ? `<div class="row"><div class="field"><label>Gradiente (%)</label><input type="number" id="l-grad" step="0.05" min="0.05" value="${L.grad}"></div>
+      <div class="field"><label>Sentido</label><select id="l-sent">${opt(SENT.map(([k, t]) => [k, t.replace(' (do centro para as duas pontas)', '')]), L.sentido)}</select></div></div>` : ''}
+    <dl class="tr-kv"><dt>Comprimento</dt><dd>${nf(m.len, 0)} m</dd>
+    ${L.tipo === 'gradiente' ? `<dt>Gradiente medido no MDT</dt><dd>${m.gm.map(g => nf(g, 3) + '%').join(' / ')}</dd>` : `<dt>Desvio máx. da cota</dt><dd>${nf(m.dev * 100, 1)} cm</dd>`}
+    <dt>Declividade média</dt><dd>${nf(m.sl, 1)}%</dd><dt>Distância à de baixo</dt><dd>${Number.isFinite(m.eh) ? nf(m.eh, 1) + ' m (mín. ' + nf(m.ehMin, 1) + ')' : '—'}</dd></dl>
+    ${T.alerts.filter(a => a.id === L.id).map(a => `<div class="${a.s === 'e' ? 'note tr-err' : a.s === 'w' ? 'note' : 'note soft'}">${esc(a.t)}</div>`).join('')}
+    <button class="btn ghost tr-dan" data-a="dell">Excluir linha</button></div>` : ''}
+  <h3 style="margin-top:14px">Linhas (${lines.length})${ne || nw ? ` <span class="tag">${ne} erro(s) · ${nw} atenção</span>` : ''}</h3>
+  ${lines.length ? `<div class="tr-llist">${lines.map(x => { const mm = T.met.get(x.id) || { flags: [] }; return `<button class="tr-li" data-id="${x.id}" aria-selected="${x.id === T.sel}"><span class="tr-tag ${x.tipo}">T${x.n}</span><span>${nf(x.cota, 2)} m · ${nf(mm.len, 0)} m${x.tipo === 'gradiente' ? ' · ' + nf(x.grad, 2) + '%' : ''}</span><span class="tr-flag ${mm.flags.includes('e') ? 'e' : ''}">${mm.flags.includes('e') ? '✕' : mm.flags.includes('w') ? '!' : ''}</span></button>`; }).join('')}</div>
+  <button class="btn" data-step="resultados" style="width:100%;margin-top:12px">Ver resultados →</button>` : '<p class="hint">Gere as linhas ou adicione clicando no mapa.</p>'}`;
+}
+function onMapClick(u, v, x, y) {
+  if (T.step !== 'demarcacao') return;
+  if (T.mode === 'add') {
+    const z = TC.zAt(T.dem, u, v); if (z !== z) return toastT('Clique dentro do talhão');
+    const cota = Math.round(z * 100) / 100, pcs = TC.contour(T.dem, cota).filter(q => q.len >= 10);
+    if (!pcs.length) return toastT('Não há curva nessa cota');
+    let best = pcs[0], bd = Infinity; for (const q of pcs) { const dd = TC.distPtPoly(T.dem, [u, v], q.pts); if (dd < bd) { bd = dd; best = q; } }
+    pushUndo(); const L = newLine(T.proj.tipo === 'misto' ? decideMisto(best) : T.proj.tipo, cota, best, null);
+    L_().push(L); T.sel = L.id; T.mode = 'sel'; T.map.c.classList.remove('tr-add'); afterLines(); return;
+  }
+  const L = T.map.hit(x, y); T.sel = L ? L.id : null; renderDyn(); redraw();
+  if (L) document.querySelector(`.tr-li[data-id="${L.id}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+const selLine = () => L_().find(x => x.id === T.sel);
+function editSel(fn) { const L = selLine(); if (!L) return; pushUndo(); fn(L); regen(L); afterLines(); }
+
+function renderRes() {
+  const el = $t('#trStep'), d = T.dem, lines = sortedLines();
+  if (!lines.length) { el.innerHTML = `<div class="card"><h3>Ainda não há linhas</h3><p class="hint">Gere ou desenhe as linhas na demarcação.</p><button class="btn" data-step="demarcacao">Ir para a demarcação</button></div>`; return; }
+  computeMetrics();
+  const met = T.met, tot = lines.reduce((s, L) => s + met.get(L.id).len, 0), nN = lines.filter(L => L.tipo === 'nivel').length, nG = lines.length - nN;
+  const ehs = lines.map(L => met.get(L.id).eh).filter(Number.isFinite), ehm = ehs.length ? ehs.reduce((a, b) => a + b, 0) / ehs.length : NaN;
+  const evs = []; for (let i = 0; i + 1 < lines.length; i++) { const x = lines[i].cota - lines[i + 1].cota; if (x > 0.05) evs.push(x); }
+  const evm = evs.length ? evs.reduce((a, b) => a + b, 0) / evs.length : NaN;
+  const ne = T.alerts.filter(a => a.s === 'e').length, nw = T.alerts.filter(a => a.s === 'w').length;
+  const so = T.alerts.slice().sort((a, b) => 'ewi'.indexOf(a.s) - 'ewi'.indexOf(b.s)), it = a => `<div class="${a.s === 'e' ? 'note tr-err' : a.s === 'w' ? 'note' : 'note soft'}">${esc(a.t)}</div>`;
+  const ec = exportCRS();
+  el.innerHTML = `<h2 class="tr-h2">${lines.length} terraços, ${nf(tot / 1000, 2)} km de linhas em ${nf(d.areaHa, 1)} ha${ne ? ` — ${ne} ponto${ne > 1 ? 's' : ''} a corrigir` : ''}</h2>
+  <div class="tr-kpis"><div><b>${nN} / ${nG}</b><span>em nível / em gradiente</span></div><div><b>${nf(tot, 0)} m</b><span>comprimento total</span></div>
+    <div><b>${nf(tot / d.areaHa, 0)} m/ha</b><span>densidade</span></div><div><b>${nf(evm, 2)} m</b><span>espaçamento vertical médio</span></div>
+    <div><b>${nf(ehm, 1)} m</b><span>espaçamento horizontal médio</span></div><div><b>${nf(d.slopeMean, 1)}%</b><span>declividade média</span></div></div>
+  <div class="grid map-layout" style="margin-top:16px"><div class="card" style="padding:0;overflow:hidden"><div class="tr-mapw" id="trMap" style="height:480px;border-radius:0"></div></div>
+    <div class="card"><h3>Verificações <span class="tag">${ne} erro(s) · ${nw} atenção</span></h3><div class="tr-alerts">
+    ${so.length ? so.slice(0, 6).map(it).join('') + (so.length > 6 ? `<details><summary class="hint" style="cursor:pointer">Ver mais ${so.length - 6}</summary><div class="tr-alerts">${so.slice(6).map(it).join('')}</div></details>` : '') : '<div class="note soft">Nenhum problema: sem cruzamentos, gradientes entre 0,1 e 0,5% e espaçamentos compatíveis com mecanização.</div>'}</div></div></div>
+  <div class="card" style="margin-top:16px"><h3>Linhas demarcadas</h3><div style="overflow-x:auto"><table><thead><tr><th>Nº</th><th>Tipo</th><th class="num">Cota (m)</th><th class="num">Grad. plan. (%)</th><th class="num">Grad. medido (%)</th><th class="num">Compr. (m)</th><th class="num">Decliv. (%)</th><th class="num">Dist. à de baixo (m)</th><th>Situação</th></tr></thead>
+    <tbody>${lines.map(L => { const m = met.get(L.id); return `<tr><td>T${L.n}</td><td><span class="tr-tag ${L.tipo}">${L.tipo === 'nivel' ? 'Nível' : 'Gradiente'}</span></td><td class="num">${nf(L.cota, 2)}</td>
+      <td class="num">${L.tipo === 'gradiente' ? nf(L.grad, 2) + (L.crest > 0 ? ' (duplo)' : '') : '—'}</td><td class="num">${L.tipo === 'gradiente' ? m.gm.map(g => nf(g, 3)).join(' / ') : '—'}</td>
+      <td class="num">${nf(m.len, 0)}</td><td class="num">${nf(m.sl, 1)}</td><td class="num">${Number.isFinite(m.eh) ? nf(m.eh, 1) : '—'}</td>
+      <td>${m.flags.includes('e') ? '<span class="tr-flag e">Corrigir</span>' : m.flags.includes('w') ? '<span class="tr-flag">Atenção</span>' : 'OK'}</td></tr>`; }).join('')}</tbody></table></div></div>
+  <div class="card" style="margin-top:16px"><h3>Exportar</h3><p class="hint" style="margin-top:0">Shapefile e DXF em ${esc(ec.datum)} / UTM ${ec.zone}${ec.south ? 'S' : 'N'}; KML em WGS 84. As linhas também ficam salvas no banco (PostGIS).</p>
+    <div class="tr-exp"><button class="btn" data-x="tudo">Pacote completo (.zip)</button><button class="btn ghost" data-x="kml">KML</button><button class="btn ghost" data-x="shp">Shapefile (.zip)</button><button class="btn ghost" data-x="dxf">DXF</button><button class="btn ghost" data-x="geojson">GeoJSON</button></div></div>`;
+  mountMap('trMap', { lines: true });
+}
+
+/* ---------- exportação ---------- */
+function features() {
+  const d = T.dem;
+  return sortedLines().filter(L => L.pts.length > 1).map(L => {
+    const m = T.met.get(L.id), zs = L.pts.map(q => { const z = TC.zAt(d, q[0], q[1]); return z === z ? z : L.cota; });
+    const xy = L.pts.map((q, k) => { const [E, N] = utmOf(q[0], q[1]); return [E, N, zs[k]]; });
+    const ll = L.pts.map((q, k) => { const [lo, la] = lonlat(q[0], q[1]); return [lo, la, zs[k]]; });
+    const gm = m.gm.length ? m.gm.map(g => g.toFixed(3)).join(' / ') : '';
+    return { nome: `T${L.n}`, tipo: L.tipo, xy, ll, rotulo: `T${L.n} ${L.tipo === 'nivel' ? 'NIVEL' : 'GRAD ' + L.grad + '%'} ${L.cota.toFixed(2)}`,
+      attrs: { 'Terraço': 'T' + L.n, 'Tipo': TIPO_N[L.tipo], 'Cota (m)': L.cota.toFixed(2), 'Gradiente planejado (%)': L.tipo === 'gradiente' ? String(L.grad) : '', 'Gradiente medido (%)': gm, 'Sentido': L.tipo === 'gradiente' ? L.sentido : '', 'Comprimento (m)': m.len.toFixed(1), 'Declividade média (%)': Number.isFinite(m.sl) ? m.sl.toFixed(1) : '' },
+      dbf: { NUM: L.n, TIPO: L.tipo === 'nivel' ? 'NIVEL' : 'GRADIENTE', COTA: L.cota, GRAD_PCT: L.tipo === 'gradiente' ? L.grad : NaN, GRAD_MED: m.gm.length ? Math.max(...m.gm) : NaN, SENTIDO: L.tipo === 'gradiente' ? L.sentido : '', COMPR_M: m.len, DECLIV: m.sl } };
+  });
+}
+const FIELDS = [{ n: 'NUM', t: 'N', len: 5 }, { n: 'TIPO', t: 'C', len: 10 }, { n: 'COTA', t: 'N', len: 10, dec: 2 }, { n: 'GRAD_PCT', t: 'N', len: 7, dec: 3 }, { n: 'GRAD_MED', t: 'N', len: 7, dec: 3 }, { n: 'SENTIDO', t: 'C', len: 8 }, { n: 'COMPR_M', t: 'N', len: 10, dec: 1 }, { n: 'DECLIV', t: 'N', len: 7, dec: 2 }];
+const talhaoInfo = () => (typeof DATA !== 'undefined' && DATA && DATA.talhao) || {};
+const baseName = () => (EX.ascii(`terracos_${talhaoInfo().nome || ''}_${T.proj.nome}`).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'terracos').slice(0, 60);
+const kmlText = f => EX.kml(f, { nome: T.proj.nome, descricao: [talhaoInfo().propriedade, talhaoInfo().fazenda, talhaoInfo().nome].filter(Boolean).join(' · ') });
+const dxfText = f => EX.dxf(f, { textH: Math.max(1.5, T.dem.cell * 1.5) });
+function shpFiles(f, b) { const s = EX.shapefile(f, FIELDS, exportCRS()); return [{ name: b + '.shp', data: s.shp }, { name: b + '.shx', data: s.shx }, { name: b + '.dbf', data: s.dbf }, { name: b + '.prj', data: s.prj }, { name: b + '.cpg', data: s.cpg }]; }
+function geojsonText() { return JSON.stringify({ type: 'FeatureCollection', features: normLines().map(l => { const { coords, ...props } = l; return { type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: coords } }; }) }); }
+function download(name, data, mime) { const b = data instanceof Blob ? data : new Blob([data], { type: mime || 'application/octet-stream' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+function doExport(x) {
+  const f = features(), n = baseName();
+  if (x === 'kml') download(n + '.kml', kmlText(f), 'application/vnd.google-earth.kml+xml');
+  if (x === 'dxf') download(n + '.dxf', dxfText(f), 'application/dxf');
+  if (x === 'shp') download(n + '_shp.zip', EX.zip(shpFiles(f, n)), 'application/zip');
+  if (x === 'geojson') download(n + '.geojson', geojsonText(), 'application/geo+json');
+  if (x === 'tudo') download(n + '.zip', EX.zip([{ name: n + '.kml', data: kmlText(f) }, { name: n + '.dxf', data: dxfText(f) }, { name: n + '.geojson', data: geojsonText() }, ...shpFiles(f, 'shp/' + n)]), 'application/zip');
+}
+
+/* ---------- eventos (delegados no container) ---------- */
+function bind(host) {
+  if (host.dataset.bound) return; host.dataset.bound = 1;
+  host.addEventListener('click', async e => {
+    const typ = e.target.closest('.tr-type');
+    if (typ) { typ.parentElement.querySelectorAll('.tr-type').forEach(x => x.setAttribute('aria-checked', x === typ)); return; }
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    const a = b.dataset.a;
+    if (b.dataset.open) return openProject(b.dataset.open);
+    if (b.dataset.del) {
+      if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmar exclusão'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Excluir'; } }, 4000); return; }
+      try { await api(`/terraceamento/${b.dataset.del}`, { method: 'DELETE' }); toastT('Projeto excluído'); } catch (err) { toastT(err.message); }
+      return render();
+    }
+    if (b.dataset.step) { if (b.dataset.step !== 'terreno' && !T.dem) return; T.step = b.dataset.step; T.mode = 'sel'; return render(); }
+    if (b.dataset.x) return doExport(b.dataset.x);
+    if (b.dataset.tipo) { const L = selLine(); if (L && L.tipo !== b.dataset.tipo) editSel(L => { L.tipo = b.dataset.tipo; if (!L.grad) L.grad = P().grad; if (!L.sentido) L.sentido = P().sentido; }); return; }
+    if (b.dataset.dz) return editSel(L => L.cota = Math.round((L.cota + parseFloat(b.dataset.dz)) * 100) / 100);
+    if (b.dataset.id) { T.sel = b.dataset.id; renderDyn(); redraw(); return; }
+    if (a === 'voltar') { if (T.saveState !== 'ok') await saveNow(); T.view = 'lista'; T.proj = null; T.dem = null; T.msg = ''; return render(); }
+    if (a === 'srtm') return importSRTM();
+    if (a === 'gerar') { generateAll(); toastT(`${L_().length} linhas geradas`); return; }
+    if (a === 'add') { T.mode = T.mode === 'add' ? 'sel' : 'add'; T.map && T.map.c.classList.toggle('tr-add', T.mode === 'add'); return renderDyn(); }
+    if (a === 'undo') return undo(); if (a === 'redo') return redo();
+    if (a === 'desel') { T.sel = null; renderDyn(); return redraw(); }
+    if (a === 'dell') { pushUndo(); T.proj.estado = L_().filter(x => x.id !== T.sel); T.sel = null; return afterLines(); }
+  });
+  host.addEventListener('click', e => { if (e.target.closest('#trDrop')) $t('#trTif').click(); });
+  host.addEventListener('submit', async e => {
+    if (e.target.id !== 'trNovo') return; e.preventDefault();
+    const body = { nome: $t('#trNome').value.trim(), tipo: host.querySelector('.tr-type[aria-checked=true]')?.dataset.t || 'nivel', responsavel: $t('#trResp').value.trim(), safra_id: $t('#trSafra').value || null, parametros: { ...DEF } };
+    try { const p = await api(`/talhoes/${T.talhaoId}/terraceamento`, jsonOpts('POST', body)); await openProject(p.id); } catch (err) { toastT(err.message); }
+  });
+  host.addEventListener('change', async e => {
+    const id = e.target.id, v = e.target.value;
+    if (id === 'trTif') { const f = e.target.files[0]; e.target.value = ''; return importTif(f); }
+    if (id === 'trMdtSel') {
+      if (!v || v === T.proj.mdt_id) return; if (!confirmTroca()) { e.target.value = T.proj.mdt_id || ''; return; } const meta = T.mdts.find(m => m.id === v); busy(true, 'Carregando o MDT…');
+      try { const dem = await loadMdtData(meta); await setProjectDEM(meta, dem); } catch (err) { toastT(err.message); } finally { busy(false); } return;
+    }
+    if (id === 'l-cota') { const x = parseFloat(v); if (Number.isFinite(x)) editSel(L => L.cota = Math.round(x * 100) / 100); return; }
+    if (id === 'l-grad') { const x = parseFloat(v); if (Number.isFinite(x) && x > 0) editSel(L => L.grad = x); return; }
+    if (id === 'l-sent') return editSel(L => L.sentido = v);
+    if (!T.proj) return;
+    const p = P(), num = { 'q-K': 'K', 'q-u': 'u', 'q-m': 'm', 'q-evManual': 'evManual', 'q-gradv': 'grad', 'q-maxLen': 'maxLen', 'q-minLen': 'minLen' };
+    if (num[id]) { const x = parseFloat(v); if (Number.isFinite(x)) p[num[id]] = x; }
+    else if (id === 'q-metodo') p.metodo = v; else if (id === 'q-sentido') p.sentido = v; else if (id === 'q-regra') p.regra = v;
+    else if (id === 'q-tipo') { T.proj.tipo = v; const t = host.querySelector('.tr-title span'); if (t) t.textContent = TIPO_N[v] + (T.proj.responsavel ? ' · ' + T.proj.responsavel : ''); }
+    else if (id === 'q-lim') { const x = parseFloat(v); if (Number.isFinite(x)) p[p.regra === 'compr' ? 'limiarComp' : 'limiar'] = x; }
+    else return;
+    syncParamUI(); if (id === 'q-maxLen' && L_().length) { computeMetrics(); renderDyn(); } scheduleSave(false);
+  });
+  ['dragover', 'dragenter'].forEach(t => host.addEventListener(t, e => { const d = e.target.closest('#trDrop'); if (d) { e.preventDefault(); d.classList.add('over'); } }));
+  ['dragleave', 'drop'].forEach(t => host.addEventListener(t, e => { const d = e.target.closest('#trDrop'); if (d) { e.preventDefault(); d.classList.remove('over'); if (t === 'drop') importTif(e.dataTransfer.files[0]); } }));
+}
+document.addEventListener('keydown', e => {
+  if (!$t('#trRoot') || T.step !== 'demarcacao' || T.view !== 'projeto' || e.target.matches('input,select,textarea')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && T.sel) { pushUndo(); T.proj.estado = L_().filter(x => x.id !== T.sel); T.sel = null; afterLines(); }
+  else if (e.key === 'Escape') { T.sel = null; T.mode = 'sel'; T.map && T.map.c.classList.remove('tr-add'); renderDyn(); redraw(); }
+});
+window.addEventListener('beforeunload', e => { if (T.proj && T.saveState !== 'ok') { saveNow(); e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- ganchos do app ---------- */
+window.panelTerracos = () => `<div id="trRoot"></div>`;
+window.afterTerracos = () => {
+  const host = $t('#trRoot'); bind(host);
+  if (T.talhaoId !== CURRENT_TALHAO_ID) {
+    if (T.proj && T.saveState !== 'ok') saveNow();
+    Object.assign(T, { talhaoId: CURRENT_TALHAO_ID, view: 'lista', proj: null, dem: null, ring: null, mdts: [], msg: '', saveState: 'ok' });
+  }
+  render();
+};
+window.__TERRACOS = { T, features, kmlText, dxfText, shpFiles, normLines, saveNow };
+})();
+
+</script>
+<!-- ===== fim do módulo de terraceamento ===== -->
 
 <script>
 /* ================= CONFIG DA API ================= */
@@ -434,6 +1614,9 @@ const SECTIONS = [
     {id:'economico', label:'Simulação Econômica'},
     {id:'exportacao', label:'Exportação'},
   ]},
+  {group:'Conservação do solo', items:[
+    {id:'terracos', label:'Terraceamento'},
+  ]},
   {group:'Propriedades', items:[
     {id:'propriedade', label:'Mapa da Propriedade'},
     {id:'cadastro', label:'Cadastro'},
@@ -463,6 +1646,7 @@ const TITLES = {
   dashboard:['Dashboard','Panorama geral do talhão e da amostragem.'],
   mapa:['Mapa de Fertilidade','Classificação por zona (Voronoi) segundo a tabela de referência carregada.'],
   relevo:['Relevo','Modelo de elevação e curvas de nível do talhão.'],
+  terracos:['Terraceamento','Projeto de terraços em nível, em gradiente ou misto, a partir do MDT do talhão.'],
   calagem:['Recomendação de Calagem','Método da saturação por bases (V%), ajustado por PRNT e profundidade.'],
   npk:['Recomendação de NPK','Dose por classe de fertilidade — tabela configurável.'],
   fertilizantes:['Conversão para Fertilizante','Converte a necessidade de nutriente em kg/ha de produto comercial.'],
@@ -1732,6 +2916,7 @@ const PANEL_FN = {
   dashboard: {render:panelDashboard, after:afterDashboard},
   mapa: {render:panelMapa, after:afterMapa},
   relevo: {render:panelRelevo, after:afterRelevo},
+  terracos: {render:panelTerracos, after:afterTerracos},
   propriedade: {render:panelPropriedade, after:afterPropriedade},
   calagem: {render:panelCalagem, after:afterCalagem},
   npk: {render:panelNpk, after:afterNpk},
