@@ -233,6 +233,108 @@ def excluir_propriedade(propriedade_id: str, usuario_id: str = Depends(get_usuar
         return {"excluido": True, **info}
 
 
+# ============================================================
+# Navegador: Produtor → Propriedade → Talhão
+# (no banco: propriedades = produtor, fazendas = propriedade)
+# ============================================================
+@app.get("/arvore")
+def arvore(usuario_id: str = Depends(get_usuario_atual)):
+    """Toda a hierarquia do usuário numa chamada só, para a lista lateral do app."""
+    with get_cursor() as cur:
+        cur.execute("""
+            SELECT p.id AS pid, p.nome AS pnome, p.municipio, p.estado,
+                   f.id AS fid, f.nome AS fnome,
+                   t.id AS tid, t.nome AS tnome, t.area_ha,
+                   (SELECT count(*) FROM amostras a WHERE a.talhao_id = t.id) AS n_amostras
+            FROM propriedades p
+            LEFT JOIN fazendas f ON f.propriedade_id = p.id
+            LEFT JOIN talhoes t ON t.fazenda_id = f.id
+            WHERE p.usuario_id = %s
+            ORDER BY lower(p.nome), lower(f.nome), lower(t.nome);
+        """, (usuario_id,))
+        rows = cur.fetchall()
+    produtores, idx_p, idx_f = [], {}, {}
+    for r in rows:
+        if r["pid"] not in idx_p:
+            idx_p[r["pid"]] = {"id": r["pid"], "nome": r["pnome"], "municipio": r["municipio"] or "",
+                               "estado": r["estado"] or "", "area_ha": 0.0, "propriedades": []}
+            produtores.append(idx_p[r["pid"]])
+        prod = idx_p[r["pid"]]
+        if r["fid"] and r["fid"] not in idx_f:
+            idx_f[r["fid"]] = {"id": r["fid"], "nome": r["fnome"], "area_ha": 0.0, "talhoes": []}
+            prod["propriedades"].append(idx_f[r["fid"]])
+        if r["tid"]:
+            area = float(r["area_ha"] or 0)
+            idx_f[r["fid"]]["talhoes"].append({"id": r["tid"], "nome": r["tnome"], "area_ha": round(area, 2),
+                                               "n_amostras": r["n_amostras"]})
+            idx_f[r["fid"]]["area_ha"] += area
+            prod["area_ha"] += area
+    for p_ in produtores:
+        p_["area_ha"] = round(p_["area_ha"], 2)
+        for f_ in p_["propriedades"]:
+            f_["area_ha"] = round(f_["area_ha"], 2)
+    return produtores
+
+
+@app.patch("/propriedades/{propriedade_id}")
+def editar_produtor(propriedade_id: str, nome: str | None = Form(None), municipio: str | None = Form(None),
+                    estado: str | None = Form(None), usuario_id: str = Depends(get_usuario_atual)):
+    """Edita o produtor (tabela propriedades)."""
+    campos = {k: v.strip() for k, v in {"nome": nome, "municipio": municipio, "estado": estado}.items() if v is not None}
+    if "nome" in campos and not campos["nome"]:
+        raise HTTPException(400, "O nome não pode ficar vazio.")
+    with get_cursor() as cur:
+        if not _dono_propriedade(cur, propriedade_id, usuario_id):
+            raise HTTPException(404, "Produtor não encontrado.")
+        if campos:
+            if "nome" in campos:
+                campos["produtor"] = campos["nome"]
+            sets = ", ".join(f"{k} = %s" for k in campos)
+            cur.execute(f"UPDATE propriedades SET {sets} WHERE id = %s;", (*campos.values(), propriedade_id))
+        cur.execute("SELECT id, nome, municipio, estado FROM propriedades WHERE id = %s;", (propriedade_id,))
+        return cur.fetchone()
+
+
+@app.patch("/fazendas/{fazenda_id}")
+def editar_fazenda(fazenda_id: str, nome: str = Form(...), usuario_id: str = Depends(get_usuario_atual)):
+    if not nome.strip():
+        raise HTTPException(400, "O nome não pode ficar vazio.")
+    with get_cursor() as cur:
+        if not _dono_fazenda(cur, fazenda_id, usuario_id):
+            raise HTTPException(404, "Propriedade não encontrada.")
+        cur.execute("UPDATE fazendas SET nome = %s WHERE id = %s RETURNING id, nome;", (nome.strip(), fazenda_id))
+        return cur.fetchone()
+
+
+@app.delete("/fazendas/{fazenda_id}")
+def excluir_fazenda(fazenda_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    """Exclui a propriedade (tabela fazendas) e tudo embaixo dela (talhões, safras, amostras...)."""
+    with get_cursor() as cur:
+        if not _dono_fazenda(cur, fazenda_id, usuario_id):
+            raise HTTPException(404, "Propriedade não encontrada.")
+        cur.execute("""SELECT f.nome, (SELECT count(*) FROM talhoes t WHERE t.fazenda_id = f.id) AS n_talhoes
+                       FROM fazendas f WHERE f.id = %s;""", (fazenda_id,))
+        info = cur.fetchone()
+        cur.execute("DELETE FROM fazendas WHERE id = %s;", (fazenda_id,))
+        return {"excluido": True, **info}
+
+
+@app.patch("/talhoes/{talhao_id}")
+def editar_talhao(talhao_id: str, nome: str | None = Form(None), sistema_plantio: str | None = Form(None),
+                  usuario_id: str = Depends(get_usuario_atual)):
+    campos = {k: v.strip() for k, v in {"nome": nome, "sistema_plantio": sistema_plantio}.items() if v is not None}
+    if "nome" in campos and not campos["nome"]:
+        raise HTTPException(400, "O nome não pode ficar vazio.")
+    with get_cursor() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        if campos:
+            sets = ", ".join(f"{k} = %s" for k in campos)
+            cur.execute(f"UPDATE talhoes SET {sets} WHERE id = %s;", (*campos.values(), talhao_id))
+        cur.execute("SELECT id, nome, sistema_plantio, area_ha FROM talhoes WHERE id = %s;", (talhao_id,))
+        return cur.fetchone()
+
+
 def _parse_kml_polygon(kml_text: str):
     """Extrai o primeiro polígono <coordinates> de um KML e devolve WKT (lon lat, ...)."""
     m = re.search(r"<coordinates>(.*?)</coordinates>", kml_text, re.S)
