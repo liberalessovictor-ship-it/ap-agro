@@ -303,6 +303,16 @@
   .hub-mod .ico{ width:22px; height:22px; color:var(--moss); margin-top:1px; }
   .hub-cs .hub-mod .ico{ color:var(--ochre); }
   .hub-mod b{ display:block; font-size:13px; } .hub-mod small{ display:block; font-size:11.5px; color:var(--ink-soft); line-height:1.4; margin-top:2px; }
+  .hub-col{ display:grid; gap:16px; }
+  .hub-base header > .ico{ background:#E7E3F0; color:#5B4B8A; } .hub-base .hub-mod .ico{ color:#5B4B8A; }
+  .cad-top{ display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .cad-acoes{ text-align:right; white-space:nowrap; } .cad-mini{ padding:4px 10px; font-size:12px; }
+  .cad-culturas{ display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:10px; }
+  .cad-cult{ border:1px solid var(--line); border-radius:9px; padding:10px 12px; background:#FCFBF7; }
+  .cad-cvs{ list-style:none; margin:8px 0 0; padding:0; display:grid; gap:4px; }
+  .cad-cvs li{ display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12.5px; border-top:1px solid var(--line); padding-top:4px; }
+  .cad-cvs small{ color:var(--ink-soft); }
+  label.cad-chk{ display:flex; gap:8px; align-items:center; text-transform:none; letter-spacing:0; font-size:12.5px; color:var(--ink); margin:2px 0 12px; }
   .hub-vazio{ max-width:520px; margin:40px auto; text-align:center; display:grid; justify-items:center; gap:8px; padding:32px; }
   .hub-vazio h2{ margin:0; font-size:20px; } .hub-vico{ width:44px; height:44px; color:var(--moss); }
   .hub-lista{ display:none; }
@@ -1711,6 +1721,7 @@ const ICONES = {
   safras:'<path d="M4 20h16"/><path d="M7 17V9M12 17V5M17 17v-6"/>',
   propriedade:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
   cadastro:'<path d="M9 3h6"/><path d="M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 15h9"/>',
+  cadastros:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M9 10h6M9 14h6M9 18h3"/>',
   terracos:'<path d="M3 8c3-2 6 2 9 0s6-2 9 0M3 13c3-2 6 2 9 0s6-2 9 0M3 18c3-2 6 2 9 0s6-2 9 0"/>',
   produtor:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>',
   fazenda:'<path d="M4 11l8-6 8 6v9H4z"/><path d="M10 20v-5h4v5"/>',
@@ -1738,19 +1749,20 @@ const MODULOS = [
   {id:'safras', g:'ap', t:'Comparar Safras', d:'Evolução de um atributo entre duas safras do talhão.'},
   {id:'propriedade', g:'ap', t:'Mapa dos Talhões', d:'Todos os talhões do produtor juntos, na posição real.'},
   {id:'cadastro', g:'ap', t:'Safras e Amostras', d:'Cadastro de safras e importação das análises de solo do talhão.'},
+  {id:'cadastros', g:'base', t:'Cadastros básicos', d:'Safras, culturas e cultivares, fertilizantes e corretivos: cadastre uma vez e só selecione.'},
   {id:'terracos', g:'cs', t:'Terraceamento', d:'Terraços em nível, em gradiente ou misto, a partir do MDT do talhão.'},
 ];
 const MOD = Object.fromEntries(MODULOS.map(m=>[m.id,m]));
 const TITLES = Object.fromEntries(MODULOS.map(m=>[m.id,[m.t,m.d]]));
 
 function toolbarHtml(){
-  const btn = m => `<button class="tb-btn ${m.id===state.tab?'on':''}" data-tab="${m.id}" data-tip="${escHtml(m.t)}" data-tip-desc="${escHtml(m.d)}" aria-label="${escHtml(m.t)}" ${DATA||m.id==='inicio'?'':'disabled'}>${ico(m.id)}</button>`;
-  return `${btn(MOD.inicio)}<span class="tb-sep"></span>${MODULOS.filter(m=>m.g==='ap').map(btn).join('')}<span class="tb-sep"></span>${MODULOS.filter(m=>m.g==='cs').map(btn).join('')}`;
+  const btn = m => `<button class="tb-btn ${m.id===state.tab?'on':''}" data-tab="${m.id}" data-tip="${escHtml(m.t)}" data-tip-desc="${escHtml(m.d)}" aria-label="${escHtml(m.t)}" ${DATA||m.id==='inicio'||m.id==='cadastros'?'':'disabled'}>${ico(m.id)}</button>`;
+  return `${btn(MOD.inicio)}<span class="tb-sep"></span>${MODULOS.filter(m=>m.g==='ap').map(btn).join('')}<span class="tb-sep"></span>${MODULOS.filter(m=>m.g==='cs').map(btn).join('')}<span class="tb-sep"></span>${MODULOS.filter(m=>m.g==='base').map(btn).join('')}`;
 }
 
 function setTab(tab){
   if (!PANEL_FN[tab]) tab = 'inicio';
-  if (!DATA && tab !== 'inicio') tab = 'inicio';
+  if (!DATA && tab !== 'inicio' && tab !== 'cadastros') tab = 'inicio';
   state.tab = tab;
   const tb = document.getElementById('tbTools'); if (tb) tb.innerHTML = toolbarHtml();
   renderCrumb();
@@ -1993,7 +2005,7 @@ function renderCrumb(){
   const c = CURRENT_TALHAO_ID && DATA ? navCaminho('talhao', CURRENT_TALHAO_ID) : null;
   const mod = MOD[state.tab];
   el.innerHTML = c ? `<span>${escHtml(c.p.nome)}</span>${ico('seta','cr-s')}<span>${escHtml(c.f.nome)}</span>${ico('seta','cr-s')}<b>${escHtml(c.t.nome)}</b>${mod && state.tab!=='inicio' ? `<em>· ${escHtml(mod.t)}</em>` : ''}`
-    : `<span>Selecione um talhão na lista</span>`;
+    : (state.tab === 'cadastros' ? `<b>Cadastros básicos</b>` : `<span>Selecione um talhão na lista</span>`);
 }
 function renderContext(){
   const el = document.getElementById('contextPill'); if (!el) return;
@@ -2018,7 +2030,7 @@ function panelInicio(){
     return `<div class="hub-vazio card">${ico(vazio?'produtor':'talhao','hub-vico')}
       <h2>${vazio ? 'Comece cadastrando um produtor' : 'Selecione um talhão'}</h2>
       <p class="hint">${vazio ? 'O fluxo é Produtor → Propriedade → Talhão. Depois de escolher o talhão, você abre os módulos de Agricultura de Precisão ou de Terraceamento.' : 'Escolha o produtor, a propriedade e o talhão na lista à esquerda. Use a busca para achar mais rápido.'}</p>
-      ${vazio ? `<button class="btn" onclick="formProdutor(null)">Cadastrar produtor</button>` : `<button class="btn ghost hub-lista" onclick="document.body.classList.add('nv-aberto')">Abrir a lista de talhões</button>`}</div>`;
+      <div class="tr-btns" style="justify-content:center">${vazio ? `<button class="btn" onclick="formProdutor(null)">Cadastrar produtor</button>` : `<button class="btn ghost hub-lista" onclick="document.body.classList.add('nv-aberto')">Abrir a lista de talhões</button>`}<button class="btn ghost" data-tab="cadastros">Cadastros básicos</button></div></div>`;
   }
   const c = navCaminho('talhao', CURRENT_TALHAO_ID), t = DATA.talhao, saf = SAFRAS_LIST.find(s=>s.id===CURRENT_SAFRA_ID);
   const tile = m => `<button class="hub-mod" data-tab="${m.id}">${ico(m.id)}<span><b>${escHtml(m.t)}</b><small>${escHtml(m.d)}</small></span></button>`;
@@ -2027,8 +2039,10 @@ function panelInicio(){
     <section class="hub-box"><header>${ico('mapa')}<div><h3>Agricultura de Precisão</h3><p>Fertilidade, recomendações e prescrição em taxa variável a partir das amostras de solo.</p></div></header>
       ${t.n_amostras ? '' : `<div class="note" style="margin-bottom:12px">Este talhão ainda não tem amostras de solo nesta safra. Comece por <b>Safras e Amostras</b>.</div>`}
       <div class="hub-mods">${MODULOS.filter(m=>m.g==='ap').map(tile).join('')}</div></section>
-    <section class="hub-box hub-cs"><header>${ico('terracos')}<div><h3>Conservação do solo</h3><p>Projeto de terraços a partir do modelo digital do terreno do talhão.</p></div></header>
+    <div class="hub-col"><section class="hub-box hub-cs"><header>${ico('terracos')}<div><h3>Conservação do solo</h3><p>Projeto de terraços a partir do modelo digital do terreno do talhão.</p></div></header>
       <div class="hub-mods">${tile(MOD.terracos)}</div><div id="hubTerr" class="hint" style="margin-top:10px"></div></section>
+    <section class="hub-box hub-base"><header>${ico('cadastros')}<div><h3>Cadastros básicos</h3><p>Cadastre uma vez e só selecione nos talhões e módulos.</p></div></header>
+      <div class="hub-mods">${tile(MOD.cadastros)}</div><div class="hint" style="margin-top:10px">${CAD.erro ? 'Cadastros ainda não disponíveis no banco.' : `${CAD.safras.length} safra(s) · ${CAD.culturas.length} cultura(s) · ${CAD.insumos.filter(i=>i.tipo==='fertilizante').length} fertilizante(s) · ${CAD.insumos.filter(i=>i.tipo==='corretivo').length} corretivo(s)`}</div></section></div>
   </div>`;
 }
 async function afterInicio(){
@@ -2039,6 +2053,181 @@ async function afterInicio(){
     const l = await r.json(); if (!document.getElementById('hubTerr')) return;
     el.innerHTML = l.length ? `${l.length} projeto(s) neste talhão. Último: <b>${escHtml(l[0].nome)}</b> (${l[0].n_linhas} linhas).` : 'Nenhum projeto de terraceamento neste talhão ainda.';
   } catch(_) { el.textContent = ''; }
+}
+
+/* ================= CADASTROS BÁSICOS ================= */
+// Safras, culturas/cultivares, fertilizantes e corretivos: cadastrados uma vez, selecionados nos talhões e módulos.
+const CAD = { safras: [], culturas: [], insumos: [], erro: '', aba: 'safras', carregado: false };
+
+async function cadReq(method, url, body){
+  const r = await fetch(API_BASE + url, body ? {method, headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)} : {method});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : (Array.isArray(j.detail) ? 'Confira os campos preenchidos.' : `Erro ${r.status}`));
+  return j;
+}
+function cadAplicar(d){ CAD.safras = d.safras || []; CAD.culturas = d.culturas || []; CAD.insumos = d.insumos || []; CAD.erro = ''; CAD.carregado = true; aplicarInsumos(); }
+async function cadCarregar(){
+  try { cadAplicar(await cadReq('GET', '/cadastros')); }
+  catch (e) { CAD.erro = e.message; CAD.carregado = true; }
+}
+function aplicarInsumos(){
+  const f = CAD.insumos.filter(i => i.tipo === 'fertilizante');
+  if (!f.length) return;
+  FERT_DB = f.map(i => ({nome: i.nome, N: +i.n, P2O5: +i.p2o5, K2O: +i.k2o, S: +i.s}));
+  if (!FERT_DB.some(x => x.nome === state.fertP)) state.fertP = (FERT_DB.find(x => x.P2O5 > 0) || FERT_DB[0]).nome;
+  if (!FERT_DB.some(x => x.nome === state.fertK)) state.fertK = (FERT_DB.find(x => x.K2O > 0) || FERT_DB[0]).nome;
+}
+const dataBR = d => d ? d.split('-').reverse().join('/') : '—';
+const numBR = (v, dd = 0) => (v === null || v === undefined || v === '') ? '—' : fmt(+v, dd);
+
+function panelCadastros(){
+  const abas = [['safras','Safras'], ['culturas','Culturas e cultivares'], ['insumos','Fertilizantes e corretivos']];
+  if (CAD.erro) return `<div class="card" style="max-width:640px"><h3>Cadastros básicos</h3><div class="note">${escHtml(CAD.erro)}</div><button class="btn" style="margin-top:12px" onclick="cadCarregar().then(renderPanel)">Tentar de novo</button></div>`;
+  const vazio = !CAD.safras.length || !CAD.culturas.length || !CAD.insumos.length;
+  return `<div class="cad-top"><div class="tabs-sub" role="tablist">${abas.map(([k, t]) => `<button role="tab" data-cad-aba="${k}" class="${CAD.aba === k ? 'active' : ''}" aria-selected="${CAD.aba === k}">${t}</button>`).join('')}</div>
+    ${vazio ? `<button class="btn ghost" data-cad="padrao" data-tip="Lista padrão" data-tip-desc="Preenche só as listas vazias: safra atual e a seguinte, culturas comuns e fertilizantes e calcários usuais.">Carregar lista padrão</button>` : ''}</div>
+    <p class="hint" style="margin:-4px 0 14px">Cadastre uma vez aqui; nos talhões e nos módulos você só seleciona.</p>
+    <div id="cadCorpo">${CAD.aba === 'safras' ? cadSafrasHtml() : CAD.aba === 'culturas' ? cadCulturasHtml() : cadInsumosHtml()}</div>`;
+}
+const cadAcoes = (tipo, id, nome) => `<td class="cad-acoes"><button class="btn ghost cad-mini" data-cad-edit="${tipo}" data-id="${escHtml(id)}" aria-label="Editar ${escHtml(nome)}">Editar</button><button class="btn ghost cad-mini tr-dan" data-cad-del="${tipo}" data-id="${escHtml(id)}" data-nome="${escHtml(nome)}" aria-label="Excluir ${escHtml(nome)}">Excluir</button></td>`;
+function cadSafrasHtml(){
+  return `<div class="card"><div class="flexbetween" style="margin-bottom:10px"><h3 style="margin:0">Safras</h3><button class="btn" data-cad-novo="safra">+ Nova safra</button></div>
+    ${CAD.safras.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Safra</th><th>Início</th><th>Fim</th><th class="num">Talhões</th><th></th></tr></thead>
+    <tbody>${CAD.safras.map(s => `<tr><td><b>${escHtml(s.nome)}</b></td><td>${dataBR(s.data_inicio)}</td><td>${dataBR(s.data_fim)}</td><td class="num">${s.n_talhoes}</td>${cadAcoes('safra', s.id, s.nome)}</tr>`).join('')}</tbody></table></div>`
+    : '<p class="hint">Nenhuma safra cadastrada. Crie a primeira ou carregue a lista padrão.</p>'}
+    <p class="hint" style="margin-top:10px">Para usar no talhão: abra o talhão → <b>Safras e Amostras</b> → escolha a safra. Dá para vincular a todos os talhões da propriedade de uma vez.</p></div>`;
+}
+function cadCulturasHtml(){
+  return `<div class="card"><div class="flexbetween" style="margin-bottom:10px"><h3 style="margin:0">Culturas e cultivares</h3><div class="tr-btns"><button class="btn ghost" data-cad-novo="cultivar" ${CAD.culturas.length ? '' : 'disabled'}>+ Cultivar</button><button class="btn" data-cad-novo="cultura">+ Nova cultura</button></div></div>
+    ${CAD.culturas.length ? `<div class="cad-culturas">${CAD.culturas.map(c => `<div class="cad-cult"><div class="flexbetween"><b>${escHtml(c.nome)}</b><span class="tr-btns"><button class="btn ghost cad-mini" data-cad-novo="cultivar" data-cultura="${escHtml(c.id)}">+ Cultivar</button><button class="btn ghost cad-mini" data-cad-edit="cultura" data-id="${escHtml(c.id)}">Editar</button><button class="btn ghost cad-mini tr-dan" data-cad-del="cultura" data-id="${escHtml(c.id)}" data-nome="${escHtml(c.nome)}">Excluir</button></span></div>
+      ${c.cultivares.length ? `<ul class="cad-cvs">${c.cultivares.map(v => `<li><span>${escHtml(v.nome)}${v.ciclo ? ` <small>${escHtml(v.ciclo)}</small>` : ''}</span><span class="tr-btns"><button class="btn ghost cad-mini" data-cad-edit="cultivar" data-id="${escHtml(v.id)}">Editar</button><button class="btn ghost cad-mini tr-dan" data-cad-del="cultivar" data-id="${escHtml(v.id)}" data-nome="${escHtml(v.nome)}">Excluir</button></span></li>`).join('')}</ul>` : '<p class="hint" style="margin:6px 0 0">Sem cultivares.</p>'}</div>`).join('')}</div>`
+    : '<p class="hint">Nenhuma cultura cadastrada. Crie a primeira ou carregue a lista padrão.</p>'}</div>`;
+}
+function cadInsumosHtml(){
+  const fe = CAD.insumos.filter(i => i.tipo === 'fertilizante'), co = CAD.insumos.filter(i => i.tipo === 'corretivo');
+  return `<div class="card"><div class="flexbetween" style="margin-bottom:10px"><h3 style="margin:0;gap:8px;justify-content:flex-start">Fertilizantes <span class="tag">garantias em %</span></h3><button class="btn" data-cad-novo="fertilizante">+ Novo fertilizante</button></div>
+    ${fe.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Produto</th><th class="num">N</th><th class="num">P₂O₅</th><th class="num">K₂O</th><th class="num">S</th><th></th></tr></thead>
+    <tbody>${fe.map(i => `<tr><td><b>${escHtml(i.nome)}</b></td><td class="num">${numBR(i.n, 1)}</td><td class="num">${numBR(i.p2o5, 1)}</td><td class="num">${numBR(i.k2o, 1)}</td><td class="num">${numBR(i.s, 1)}</td>${cadAcoes('insumo', i.id, i.nome)}</tr>`).join('')}</tbody></table></div>`
+    : '<p class="hint">Nenhum fertilizante cadastrado. Enquanto isso, os módulos usam a lista de referência do app.</p>'}
+    <p class="hint" style="margin-top:8px">Usados na <b>Conversão p/ Fertilizante</b> e na <b>Taxa Variável</b>.</p></div>
+    <div class="card" style="margin-top:16px"><div class="flexbetween" style="margin-bottom:10px"><h3 style="margin:0;gap:8px;justify-content:flex-start">Corretivos <span class="tag">calcário e outros</span></h3><button class="btn" data-cad-novo="corretivo">+ Novo corretivo</button></div>
+    ${co.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Produto</th><th class="num">PRNT (%)</th><th class="num">CaO (%)</th><th class="num">MgO (%)</th><th></th></tr></thead>
+    <tbody>${co.map(i => `<tr><td><b>${escHtml(i.nome)}</b></td><td class="num">${numBR(i.prnt, 0)}</td><td class="num">${numBR(i.cao, 1)}</td><td class="num">${numBR(i.mgo, 1)}</td>${cadAcoes('insumo', i.id, i.nome)}</tr>`).join('')}</tbody></table></div>`
+    : '<p class="hint">Nenhum corretivo cadastrado.</p>'}
+    <p class="hint" style="margin-top:8px">O PRNT do corretivo escolhido entra no cálculo da <b>Calagem</b>.</p></div>`;
+}
+
+/* ---------- formulários ---------- */
+const cadNum = (rot, nome, val, extra = '') => `<div class="field"><label>${rot}</label><input type="number" name="${nome}" step="0.1" min="0" value="${val ?? ''}" ${extra}></div>`;
+function cadFormSafra(s){
+  abrirDialogo(`<h3>${s ? 'Editar safra' : 'Nova safra'}</h3>
+    ${campo('Nome da safra', 'nome', s && s.nome, 'required placeholder="Ex.: 2027/28"')}
+    <div class="row"><div class="field"><label>Início</label><input type="date" name="data_inicio" value="${s && s.data_inicio || ''}"></div>
+    <div class="field"><label>Fim</label><input type="date" name="data_fim" value="${s && s.data_fim || ''}"></div></div>
+    <p class="hint" style="margin-top:-4px">No formato AAAA/AA as datas são sugeridas (1º de julho a 30 de junho).</p>`,
+  async f => {
+    const body = {nome: f.nome.value.trim(), data_inicio: f.data_inicio.value || null, data_fim: f.data_fim.value || null};
+    await cadReq(s ? 'PUT' : 'POST', s ? `/cadastros/safras/${s.id}` : '/cadastros/safras', body);
+    await cadDepois();
+  });
+  const f = document.querySelector('#nvDlg form');
+  f.nome.addEventListener('input', () => {
+    const m = f.nome.value.trim().match(/^(\d{4})\/(\d{2})$/);
+    if (m && !f.data_inicio.value && !f.data_fim.value) { const a = +m[1]; f.data_inicio.value = `${a}-07-01`; f.data_fim.value = `${a + 1}-06-30`; }
+  });
+}
+function cadFormCultura(c){
+  abrirDialogo(`<h3>${c ? 'Editar cultura' : 'Nova cultura'}</h3>${campo('Nome da cultura', 'nome', c && c.nome, 'required placeholder="Ex.: Soja"')}`,
+  async f => { await cadReq(c ? 'PUT' : 'POST', c ? `/cadastros/culturas/${c.id}` : '/cadastros/culturas', {nome: f.nome.value.trim()}); await cadDepois(); });
+}
+function cadFormCultivar(v, culturaId){
+  const sel = v ? v.cultura_id : (culturaId || (CAD.culturas[0] && CAD.culturas[0].id));
+  abrirDialogo(`<h3>${v ? 'Editar cultivar' : 'Nova cultivar'}</h3>
+    <div class="field"><label>Cultura</label><select name="cultura_id">${CAD.culturas.map(c => `<option value="${escHtml(c.id)}" ${c.id === sel ? 'selected' : ''}>${escHtml(c.nome)}</option>`).join('')}</select></div>
+    ${campo('Nome da cultivar', 'nome', v && v.nome, 'required placeholder="Ex.: BMX Zeus"')}
+    ${campo('Ciclo / grupo de maturação (opcional)', 'ciclo', v && v.ciclo, 'placeholder="Ex.: GM 5.5, precoce, 120 dias"')}`,
+  async f => { await cadReq(v ? 'PUT' : 'POST', v ? `/cadastros/cultivares/${v.id}` : '/cadastros/cultivares', {cultura_id: f.cultura_id.value, nome: f.nome.value.trim(), ciclo: f.ciclo.value.trim()}); await cadDepois(); });
+}
+function cadFormInsumo(i, tipo){
+  const t = i ? i.tipo : tipo, cor = t === 'corretivo';
+  abrirDialogo(`<h3>${i ? 'Editar' : 'Novo'} ${cor ? 'corretivo' : 'fertilizante'}</h3>
+    ${campo('Nome do produto', 'nome', i && i.nome, `required placeholder="${cor ? 'Ex.: Calcário dolomítico' : 'Ex.: NPK 02-20-20'}"`)}
+    ${cor ? `<div class="row">${cadNum('PRNT (%)', 'prnt', i && i.prnt, 'required max="150"')}${cadNum('CaO (%)', 'cao', i ? i.cao : 0, 'max="100"')}${cadNum('MgO (%)', 'mgo', i ? i.mgo : 0, 'max="100"')}</div>`
+      : `<div class="row">${cadNum('N (%)', 'n', i ? i.n : 0, 'max="100"')}${cadNum('P₂O₅ (%)', 'p2o5', i ? i.p2o5 : 0, 'max="100"')}</div><div class="row">${cadNum('K₂O (%)', 'k2o', i ? i.k2o : 0, 'max="100"')}${cadNum('S (%)', 's', i ? i.s : 0, 'max="100"')}</div>`}`,
+  async f => {
+    const v = k => f[k] ? (parseFloat(f[k].value) || 0) : 0;
+    const body = {tipo: t, nome: f.nome.value.trim(), n: v('n'), p2o5: v('p2o5'), k2o: v('k2o'), s: v('s'), cao: v('cao'), mgo: v('mgo'), prnt: cor ? (parseFloat(f.prnt.value) || null) : null};
+    await cadReq(i ? 'PUT' : 'POST', i ? `/cadastros/insumos/${i.id}` : '/cadastros/insumos', body); await cadDepois();
+  });
+}
+async function cadDepois(){ await cadCarregar(); if (state.tab === 'cadastros') renderPanel(); }
+function cadAchar(tipo, id){
+  if (tipo === 'safra') return CAD.safras.find(x => x.id === id);
+  if (tipo === 'cultura') return CAD.culturas.find(x => x.id === id);
+  if (tipo === 'cultivar') return CAD.culturas.flatMap(c => c.cultivares).find(x => x.id === id);
+  return CAD.insumos.find(x => x.id === id);
+}
+function afterCadastros(){
+  const root = document.querySelector('#panels .panel'); if (!root) return;
+  root.onclick = async e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.cadAba) { CAD.aba = b.dataset.cadAba; return renderPanel(); }
+    if (b.dataset.cad === 'padrao') { b.disabled = true; try { cadAplicar(await cadReq('POST', '/cadastros/padrao')); renderPanel(); } catch (err) { alert(err.message); b.disabled = false; } return; }
+    const novo = b.dataset.cadNovo;
+    if (novo === 'safra') return cadFormSafra(null);
+    if (novo === 'cultura') return cadFormCultura(null);
+    if (novo === 'cultivar') return cadFormCultivar(null, b.dataset.cultura);
+    if (novo === 'fertilizante' || novo === 'corretivo') return cadFormInsumo(null, novo);
+    const ed = b.dataset.cadEdit;
+    if (ed) { const o = cadAchar(ed, b.dataset.id); if (!o) return; return ed === 'safra' ? cadFormSafra(o) : ed === 'cultura' ? cadFormCultura(o) : ed === 'cultivar' ? cadFormCultivar(o) : cadFormInsumo(o); }
+    const del = b.dataset.cadDel;
+    if (del) {
+      if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmar'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Excluir'; } }, 4000); return; }
+      const url = {safra: '/cadastros/safras/', cultura: '/cadastros/culturas/', cultivar: '/cadastros/cultivares/', insumo: '/cadastros/insumos/'}[del] + b.dataset.id;
+      try { await cadReq('DELETE', url); await cadDepois(); } catch (err) { alert(err.message); }
+    }
+  };
+}
+
+/* ---------- vínculo da safra ao talhão (Safras e Amostras) ---------- */
+function cadSafraTalhaoHtml(){
+  if (CAD.erro) return `<div class="note">${escHtml(CAD.erro)}</div>`;
+  if (!CAD.safras.length) return `<div class="note">Nenhuma safra nos cadastros básicos. Cadastre as safras uma vez e depois só selecione aqui.</div><button class="btn" style="margin-top:10px" data-tab="cadastros">Abrir cadastros básicos</button>`;
+  const c = CURRENT_TALHAO_ID && navCaminho('talhao', CURRENT_TALHAO_ID);
+  return `<div class="row"><div class="field"><label>Safra</label><select id="cadSafCad">${CAD.safras.map(s => `<option value="${escHtml(s.id)}">${escHtml(s.nome)}</option>`).join('')}</select></div>
+    <div class="field"><label>Cultura</label><select id="cadSafCult"><option value="">—</option>${CAD.culturas.map(x => `<option value="${escHtml(x.id)}">${escHtml(x.nome)}</option>`).join('')}</select></div></div>
+    <div class="row"><div class="field"><label>Cultivar</label><select id="cadSafCv" disabled><option value="">—</option></select></div>
+    <div class="field"><label>Produtividade esperada</label><input type="number" id="cadSafProd" placeholder="60"></div></div>
+    <label class="cad-chk"><input type="checkbox" id="cadSafLote"> Vincular também aos outros talhões da propriedade <b id="cadSafLoteNome">${c ? escHtml(c.f.nome) : ''}</b></label>
+    <button class="btn" id="btnCriarSaf">Vincular safra</button> <button class="btn ghost" data-tab="cadastros">Cadastros básicos</button>
+    <div id="cadSafMsg" class="hint"></div>`;
+}
+function cadSafraTalhaoLigar(){
+  const cult = document.getElementById('cadSafCult'), cv = document.getElementById('cadSafCv'), tal = document.getElementById('cadSafTalSel');
+  if (cult) cult.onchange = () => { const c = CAD.culturas.find(x => x.id === cult.value); cv.innerHTML = '<option value="">—</option>' + (c ? c.cultivares.map(v => `<option value="${escHtml(v.id)}">${escHtml(v.nome)}${v.ciclo ? ' · ' + escHtml(v.ciclo) : ''}</option>`).join('') : ''); cv.disabled = !c || !c.cultivares.length; };
+  if (tal) tal.addEventListener('change', () => { const c = navCaminho('talhao', tal.value), el = document.getElementById('cadSafLoteNome'); if (el) el.textContent = c ? c.f.nome : ''; });
+  const btn = document.getElementById('btnCriarSaf'); if (!btn) return;
+  btn.onclick = async () => {
+    const msg = document.getElementById('cadSafMsg'), talId = tal.value, cad = document.getElementById('cadSafCad').value;
+    if (!talId || !cad) { msg.textContent = 'Escolha o talhão e a safra.'; return; }
+    const cam = navCaminho('talhao', talId), lote = document.getElementById('cadSafLote').checked;
+    const alvos = lote && cam ? cam.f.talhoes.map(t => t.id) : [talId];
+    btn.disabled = true; msg.textContent = 'Vinculando…';
+    let ok = 0, ja = 0; const erros = [];
+    for (const id of alvos) {
+      const fd = new FormData(); fd.append('cad_safra_id', cad);
+      if (cult.value) fd.append('cultura_id', cult.value);
+      if (cv.value) fd.append('cultivar_id', cv.value);
+      const p = document.getElementById('cadSafProd').value; if (p) fd.append('produtividade_esperada', p);
+      const r = await fetch(`${API_BASE}/talhoes/${id}/safras`, {method: 'POST', body: fd});
+      if (r.ok) ok++; else if (r.status === 409) ja++; else { const j = await r.json().catch(() => ({})); erros.push(j.detail || r.status); }
+    }
+    btn.disabled = false;
+    msg.textContent = `Safra vinculada a ${ok} talhão(ões)` + (ja ? `; ${ja} já tinha(m) essa safra` : '') + (erros.length ? `. Erro: ${erros[0]}` : '.');
+    if (alvos.includes(CURRENT_TALHAO_ID)) { await loadSafrasList(CURRENT_TALHAO_ID); if (!CURRENT_SAFRA_ID && SAFRAS_LIST.length) CURRENT_SAFRA_ID = SAFRAS_LIST[0].id; renderContext(); }
+    refreshDelecaoListas(); const sel = document.getElementById('cadImpTalSel'); if (sel && sel.onchange) sel.onchange();
+    cadCarregar();
+  };
 }
 
 /* ================= HELPERS ================= */
@@ -2527,6 +2716,7 @@ function panelCalagem(){
     <div class="card">
       <h3>Parâmetros do método (V%)</h3>
       <div class="field"><label>Saturação por bases alvo — V2 (%)</label><input type="number" id="calV2" value="${state.calagem.v2}"></div>
+      ${CAD.insumos.some(i=>i.tipo==='corretivo') ? `<div class="field"><label>Corretivo cadastrado</label><select id="calCorr"><option value="">— informar PRNT manualmente —</option>${CAD.insumos.filter(i=>i.tipo==='corretivo').map(i=>`<option value="${escHtml(i.id)}" ${state.calagem.corretivo===i.id?'selected':''}>${escHtml(i.nome)} · PRNT ${fmt(+i.prnt,0)}%</option>`).join('')}</select></div>` : ''}
       <div class="field"><label>PRNT do calcário (%)</label><input type="number" id="calPRNT" value="${state.calagem.prnt}"></div>
       <div class="field"><label>Profundidade de incorporação (cm)</label><input type="number" id="calProf" value="${state.calagem.prof}"></div>
       <div class="note">Fórmula: NC (t/ha) = (V2 − V1) × CTC / 100 × (100/PRNT) × (profundidade/20). V1 e CTC vêm da amostra de cada zona.</div>
@@ -2539,10 +2729,13 @@ function panelCalagem(){
   </div>`;
 }
 function afterCalagem(){
+  const _corr = document.getElementById('calCorr');
+  if (_corr) _corr.onchange = e => { const c = CAD.insumos.find(i => i.id === e.target.value); state.calagem.corretivo = c ? c.id : ''; if (c && c.prnt) state.calagem.prnt = +c.prnt; renderPanel(); };
   ['calV2','calPRNT','calProf'].forEach((id,i)=>{
     document.getElementById(id).oninput = e=>{
       const keys=['v2','prnt','prof'];
       state.calagem[keys[i]] = parseFloat(e.target.value)||0;
+      if (keys[i] === 'prnt') state.calagem.corretivo = '';
       renderPanel();
     };
   });
@@ -2871,15 +3064,9 @@ function panelCadastro(){
   return `
   <div class="grid">
     <div class="card">
-      <h3>1. Nova safra</h3>
+      <h3>1. Safra do talhão</h3>
       <div class="field"><label>Talhão</label><select id="cadSafTalSel"><option value="">Carregando…</option></select></div>
-      <div class="row">
-        <div class="field"><label>Nome (ex.: 2026/27)</label><input type="text" id="cadSafNome"></div>
-        <div class="field"><label>Cultura</label><input type="text" id="cadSafCultura" placeholder="Soja"></div>
-      </div>
-      <div class="field"><label>Produtividade esperada</label><input type="number" id="cadSafProd" placeholder="60"></div>
-      <button class="btn" id="btnCriarSaf">Criar safra</button>
-      <div id="cadSafMsg" class="hint"></div>
+      ${cadSafraTalhaoHtml()}
     </div>
   </div>
 
@@ -2989,21 +3176,7 @@ function afterCadastro(){
     }
   };
 
-  document.getElementById('btnCriarSaf').onclick = async () => {
-    const talId = document.getElementById('cadSafTalSel').value;
-    const nome = document.getElementById('cadSafNome').value.trim();
-    if (!talId || !nome) { document.getElementById('cadSafMsg').textContent = 'Selecione o talhão e informe o nome da safra.'; return; }
-    const fd = new FormData();
-    fd.append('nome', nome);
-    fd.append('cultura', document.getElementById('cadSafCultura').value);
-    const prod = document.getElementById('cadSafProd').value;
-    if (prod) fd.append('produtividade_esperada', prod);
-    const r = await fetch(`${API_BASE}/talhoes/${talId}/safras`, {method:'POST', body:fd});
-    const j = await r.json();
-    document.getElementById('cadSafMsg').textContent = r.ok ? `Criada: ${j.nome}` : `Erro: ${j.detail||r.status}`;
-    if (r.ok && talId === CURRENT_TALHAO_ID) { await loadSafrasList(talId); renderContext(); }
-    if (r.ok) refreshDelecaoListas();
-  };
+  cadSafraTalhaoLigar();
 
   const impTalSel = document.getElementById('cadImpTalSel');
   impTalSel.onchange = async () => {
@@ -3255,6 +3428,7 @@ function afterSafras(){
 /* ================= ROUTER ================= */
 const PANEL_FN = {
   inicio: {render:panelInicio, after:afterInicio},
+  cadastros: {render:panelCadastros, after:afterCadastros},
   dashboard: {render:panelDashboard, after:afterDashboard},
   mapa: {render:panelMapa, after:afterMapa},
   relevo: {render:panelRelevo, after:afterRelevo},
@@ -3306,6 +3480,7 @@ async function boot(){
   navLigarEventos();
   try {
     await navCarregar();
+    await cadCarregar();
   } catch (err) {
     document.getElementById('panels').innerHTML = `<div style="max-width:520px;margin:60px auto;text-align:center;">
       <h2 style="font-family:'Space Grotesk',sans-serif;">Não consegui falar com a API</h2>
