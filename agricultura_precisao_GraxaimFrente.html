@@ -280,6 +280,26 @@
   .tb-btn.on{ background:var(--moss); color:#fff; }
   .tb-btn:disabled{ opacity:.35; cursor:not-allowed; }
   .tb-btn:focus-visible{ outline:2px solid var(--moss); outline-offset:2px; }
+  .tb-menuwrap{ position:relative; }
+  .tb-top{ width:auto; min-width:50px; height:46px; padding:0 10px; display:flex; gap:2px; align-items:center; border-radius:10px; }
+  .tb-top .ico{ width:26px; height:26px; }
+  .tb-top .tb-caret{ width:16px; height:16px; transition:transform .15s; }
+  .tb-top[aria-expanded=true]{ background:#ECE9DC; color:var(--ink); }
+  .tb-top.on[aria-expanded=true]{ background:var(--moss-dark); color:#fff; }
+  .tb-top[aria-expanded=true] .tb-caret{ transform:rotate(180deg); }
+  .tb-drop{ position:absolute; top:calc(100% + 8px); left:0; z-index:60; width:min(760px, calc(100vw - 40px)); background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 14px 40px rgba(35,41,31,.18); padding:12px; }
+  .tb-drop-h{ font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:15px; padding:4px 8px 10px; border-bottom:1px solid var(--line); margin-bottom:8px; }
+  .tb-drop-h small{ display:block; font-family:'IBM Plex Sans',sans-serif; font-weight:400; font-size:12px; color:var(--ochre); margin-top:2px; }
+  .tb-drop-g{ display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:4px 12px; }
+  .tb-grp-t{ font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-soft); padding:8px 8px 4px; }
+  .tb-item{ display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; border:0; background:none; border-radius:8px; padding:7px 8px; cursor:pointer; font-family:'IBM Plex Sans',sans-serif; color:var(--ink); }
+  .tb-item .ico{ width:20px; height:20px; color:var(--moss); margin-top:1px; }
+  .tb-item b{ display:block; font-size:13px; } .tb-item small{ display:block; font-size:11px; color:var(--ink-soft); line-height:1.35; }
+  .tb-item:hover:not(:disabled), .tb-item:focus-visible{ background:#F1F4EC; outline:none; }
+  .tb-item.on{ background:#E3EBDA; }
+  .tb-item:disabled{ opacity:.4; cursor:not-allowed; }
+  .cr-tal{ border:0; background:none; padding:0; font:inherit; font-weight:600; color:var(--ink); cursor:pointer; text-decoration:underline; text-decoration-color:var(--line-strong); text-underline-offset:3px; }
+  .cr-tal:hover{ color:var(--moss); }
   .tb-sep{ width:1px; height:26px; background:var(--line-strong); margin:0 6px; }
   .tb-menu{ display:none; }
   .context-pill[hidden]{ display:none; }
@@ -332,7 +352,8 @@
     .sidebar-foot{ display:block; }
     .tb-menu{ display:grid; background:var(--sidebar); color:#fff; }
     .tb-menu:hover:not(:disabled){ background:var(--moss); color:#fff; }
-    .tb-tools{ order:3; flex-basis:100%; overflow-x:auto; flex-wrap:nowrap; }
+    .tb-tools{ order:3; flex-basis:100%; }
+    .tb-drop{ position:fixed; left:12px; right:12px; top:120px; width:auto; max-height:calc(100vh - 140px); overflow-y:auto; }
     .hub-grid{ grid-template-columns:minmax(0,1fr); }
     .hub-lista{ display:inline-block; }
   }
@@ -1755,10 +1776,46 @@ const MODULOS = [
 const MOD = Object.fromEntries(MODULOS.map(m=>[m.id,m]));
 const TITLES = Object.fromEntries(MODULOS.map(m=>[m.id,[m.t,m.d]]));
 
+// Barra superior: 2 menus. "Agricultura de Precisão" abre os submódulos; "Terraceamento" abre direto.
+const AP_GRUPOS = [
+  ['Fertilidade', ['dashboard', 'mapa', 'relevo']],
+  ['Recomendações', ['calagem', 'npk', 'fertilizantes']],
+  ['Prescrição', ['taxavariavel', 'economico', 'exportacao']],
+  ['Talhões e safras', ['safras', 'propriedade', 'cadastro']],
+  ['Configuração', ['cadastros']],
+];
+const AP_IDS = AP_GRUPOS.flatMap(g => g[1]);
 function toolbarHtml(){
-  const btn = m => `<button class="tb-btn ${m.id===state.tab?'on':''}" data-tab="${m.id}" data-tip="${escHtml(m.t)}" data-tip-desc="${escHtml(m.d)}" aria-label="${escHtml(m.t)}" ${DATA||m.id==='inicio'||m.id==='cadastros'?'':'disabled'}>${ico(m.id)}</button>`;
-  return `${btn(MOD.inicio)}<span class="tb-sep"></span>${MODULOS.filter(m=>m.g==='ap').map(btn).join('')}<span class="tb-sep"></span>${MODULOS.filter(m=>m.g==='cs').map(btn).join('')}<span class="tb-sep"></span>${MODULOS.filter(m=>m.g==='base').map(btn).join('')}`;
+  const apOn = AP_IDS.includes(state.tab);
+  const item = id => { const m = MOD[id], ok = DATA || id === 'cadastros';
+    return `<button role="menuitem" class="tb-item ${id===state.tab?'on':''}" data-tab="${id}" ${ok?'':'disabled'}>${ico(id)}<span><b>${escHtml(m.t)}</b><small>${escHtml(m.d)}</small></span></button>`; };
+  return `<div class="tb-menuwrap">
+      <button class="tb-btn tb-top ${apOn?'on':''}" id="tbAp" data-menu="ap" aria-haspopup="menu" aria-expanded="false" data-tip="Agricultura de Precisão" data-tip-desc="Fertilidade, recomendações, prescrição em taxa variável, safras e cadastros." aria-label="Agricultura de Precisão">${ico('mapa')}<svg class="ico tb-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+      <div class="tb-drop" id="tbApMenu" role="menu" aria-label="Agricultura de Precisão" hidden>
+        <div class="tb-drop-h">Agricultura de Precisão${DATA ? '' : '<small>Selecione um talhão para abrir os módulos.</small>'}</div>
+        <div class="tb-drop-g">${AP_GRUPOS.map(([g, ids]) => `<div class="tb-grp"><div class="tb-grp-t">${g}</div>${ids.map(item).join('')}</div>`).join('')}</div>
+      </div></div>
+    <button class="tb-btn tb-top ${state.tab==='terracos'?'on':''}" data-tab="terracos" data-tip="Terraceamento" data-tip-desc="${escHtml(MOD.terracos.d)}" aria-label="Terraceamento" ${DATA?'':'disabled'}>${ico('terracos')}</button>`;
 }
+function fecharMenuAp(){ const m = document.getElementById('tbApMenu'), b = document.getElementById('tbAp'); if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }
+function alternarMenuAp(){
+  const m = document.getElementById('tbApMenu'), b = document.getElementById('tbAp'); if (!m) return;
+  m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); esconderTip();
+  if (!m.hidden) (m.querySelector('.tb-item.on:not(:disabled)') || m.querySelector('.tb-item:not(:disabled)'))?.focus();
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-menu=ap]')) { alternarMenuAp(); return; }
+  if (!e.target.closest('.tb-drop')) fecharMenuAp();
+});
+document.addEventListener('keydown', e => {
+  const m = document.getElementById('tbApMenu'); if (!m || m.hidden) return;
+  if (e.key === 'Escape') { fecharMenuAp(); document.getElementById('tbAp')?.focus(); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const its = [...m.querySelectorAll('.tb-item:not(:disabled)')]; if (!its.length) return;
+    e.preventDefault(); const k = its.indexOf(document.activeElement);
+    its[(k + (e.key === 'ArrowDown' ? 1 : -1) + its.length) % its.length].focus();
+  }
+});
 
 function setTab(tab){
   if (!PANEL_FN[tab]) tab = 'inicio';
@@ -1766,7 +1823,7 @@ function setTab(tab){
   state.tab = tab;
   const tb = document.getElementById('tbTools'); if (tb) tb.innerHTML = toolbarHtml();
   renderCrumb();
-  esconderTip();
+  esconderTip(); fecharMenuAp();
   renderPanel();
   document.body.classList.remove('nv-aberto');
 }
@@ -2004,7 +2061,7 @@ function renderCrumb(){
   const el = document.getElementById('tbCrumb'); if (!el) return;
   const c = CURRENT_TALHAO_ID && DATA ? navCaminho('talhao', CURRENT_TALHAO_ID) : null;
   const mod = MOD[state.tab];
-  el.innerHTML = c ? `<span>${escHtml(c.p.nome)}</span>${ico('seta','cr-s')}<span>${escHtml(c.f.nome)}</span>${ico('seta','cr-s')}<b>${escHtml(c.t.nome)}</b>${mod && state.tab!=='inicio' ? `<em>· ${escHtml(mod.t)}</em>` : ''}`
+  el.innerHTML = c ? `<span>${escHtml(c.p.nome)}</span>${ico('seta','cr-s')}<span>${escHtml(c.f.nome)}</span>${ico('seta','cr-s')}<button class="cr-tal" data-tab="inicio" data-tip="Início do talhão" data-tip-desc="Volta às caixas de módulos deste talhão.">${escHtml(c.t.nome)}</button>${mod && state.tab!=='inicio' ? `<em>· ${escHtml(AP_IDS.includes(state.tab) ? 'Agricultura de Precisão › ' : '')}${escHtml(mod.t)}</em>` : ''}`
     : (state.tab === 'cadastros' ? `<b>Cadastros básicos</b>` : `<span>Selecione um talhão na lista</span>`);
 }
 function renderContext(){
