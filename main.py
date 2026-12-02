@@ -1236,6 +1236,7 @@ def obter_relevo(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
     return {
         "disponivel": True, "fonte": rel["fonte"], "resolucao_m": rel["resolucao_m"], "gerado_em": rel["gerado_em"],
         "zmin": rel["zmin"], "zmax": rel["zmax"], "nx": rel["nx"], "ny": rel["ny"], "z": rel["z"],
+        "lon0": rel["lon0"], "lat0": rel["lat0"], "dlon": rel["dlon"], "dlat": rel["dlat"],
         "gx0": (rel["lon0"] - minx) / (maxx - minx) * W,
         "gdx": rel["dlon"] / (maxx - minx) * W,
         "gy0": H - (rel["lat0"] - miny) / (maxy - miny) * H,
@@ -1292,3 +1293,258 @@ def mapa_propriedade(propriedade_id: str, usuario_id: str = Depends(get_usuario_
                for r, a in zip(rows, aneis)]
     return {"propriedade": prop, "viewBox": [0, 0, round(W, 1), round(H, 1)],
             "area_total_ha": round(sum(t["area_ha"] for t in talhoes), 2), "talhoes": talhoes}
+
+
+# ============================================================
+# Terraceamento — MDT do talhão, projetos e linhas de terraço
+# ============================================================
+# O cálculo das linhas (curvas de nível, traçado em gradiente, espaçamento IAC)
+# roda no app; aqui o backend guarda o MDT recortado pelo talhão, os projetos
+# e as linhas finais com geometria 3D no PostGIS.
+# Tabelas: rodar migracoes/002_terraceamento.sql no SQL Editor do Supabase.
+import gzip
+import numpy as np
+from typing import Literal
+from fastapi.responses import Response as _Resp
+
+TERRACO_DICA_SQL = ("As tabelas de terraceamento ainda não existem no banco. Rode no SQL Editor do Supabase "
+                    "o conteúdo do arquivo migracoes/002_terraceamento.sql.")
+MDT_MAX_CELULAS = 6_000_000
+
+
+@contextmanager
+def _cursor_terraco():
+    try:
+        with get_cursor() as cur:
+            yield cur
+    except psycopg2.errors.UndefinedTable:
+        raise HTTPException(409, TERRACO_DICA_SQL)
+
+
+def _dono_mdt(cur, mdt_id: str, usuario_id: str):
+    cur.execute("""SELECT m.talhao_id FROM mdts m JOIN talhoes t ON t.id = m.talhao_id
+                   JOIN fazendas f ON f.id = t.fazenda_id JOIN propriedades p ON p.id = f.propriedade_id
+                   WHERE m.id = %s AND p.usuario_id = %s;""", (mdt_id, usuario_id))
+    r = cur.fetchone()
+    return r["talhao_id"] if r else None
+
+
+def _dono_projeto_terraco(cur, projeto_id: str, usuario_id: str):
+    cur.execute("""SELECT pt.talhao_id FROM projetos_terraceamento pt JOIN talhoes t ON t.id = pt.talhao_id
+                   JOIN fazendas f ON f.id = t.fazenda_id JOIN propriedades p ON p.id = f.propriedade_id
+                   WHERE pt.id = %s AND p.usuario_id = %s;""", (projeto_id, usuario_id))
+    r = cur.fetchone()
+    return r["talhao_id"] if r else None
+
+
+MDT_CAMPOS = "id, talhao_id, nome, origem, largura, altura, x0, y0, dx, dy, crs, resolucao_m, zmin, zmax, area_ha, criado_em"
+
+
+@app.post("/talhoes/{talhao_id}/mdts")
+async def criar_mdt(talhao_id: str, meta: str = Form(...), arquivo: UploadFile = File(...),
+                    usuario_id: str = Depends(get_usuario_atual)):
+    """
+    Recebe o MDT já lido e recortado pelo talhão no app: `meta` (JSON com nome,
+    origem, largura, altura, x0, y0, dx, dy, crs, resolucao_m, area_ha) e
+    `arquivo` com a grade em Float32 little-endian (NaN = sem dado).
+    """
+    import json as _json
+    try:
+        m = _json.loads(meta)
+        w, h = int(m["largura"]), int(m["altura"])
+        x0, y0, dx, dy = (float(m[k]) for k in ("x0", "y0", "dx", "dy"))
+        crs = m["crs"]
+        assert isinstance(crs, dict) and crs.get("kind") in ("utm", "geo")
+    except Exception:
+        raise HTTPException(400, "Metadados do MDT inválidos.")
+    if w < 3 or h < 3 or w * h > MDT_MAX_CELULAS:
+        raise HTTPException(400, f"Grade do MDT fora do limite (3×3 a {MDT_MAX_CELULAS:,} células).")
+    bruto = await arquivo.read()
+    if len(bruto) != w * h * 4:
+        raise HTTPException(400, "Tamanho dos dados não confere com largura × altura.")
+    z = np.frombuffer(bruto, dtype="<f4")
+    validos = z[np.isfinite(z)]
+    if validos.size == 0:
+        raise HTTPException(400, "O MDT não tem nenhuma célula com cota dentro do talhão.")
+    with _cursor_terraco() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        cur.execute(f"""INSERT INTO mdts (talhao_id, nome, origem, largura, altura, x0, y0, dx, dy, crs,
+                                         resolucao_m, zmin, zmax, area_ha, dados)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {MDT_CAMPOS};""",
+                    (talhao_id, str(m.get("nome") or "MDT")[:200], str(m.get("origem") or "geotiff")[:20], w, h,
+                     x0, y0, dx, dy, Json(crs), m.get("resolucao_m"), float(validos.min()), float(validos.max()),
+                     m.get("area_ha"), psycopg2.Binary(gzip.compress(bruto, 6))))
+        return cur.fetchone()
+
+
+@app.get("/talhoes/{talhao_id}/mdts")
+def listar_mdts(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_terraco() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        cur.execute(f"SELECT {MDT_CAMPOS} FROM mdts WHERE talhao_id = %s ORDER BY criado_em DESC;", (talhao_id,))
+        return cur.fetchall()
+
+
+@app.get("/mdts/{mdt_id}/dados")
+def baixar_mdt(mdt_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    """Grade do MDT em Float32 little-endian (largura × altura, linha 0 = norte)."""
+    with _cursor_terraco() as cur:
+        if not _dono_mdt(cur, mdt_id, usuario_id):
+            raise HTTPException(404, "MDT não encontrado.")
+        cur.execute("SELECT dados FROM mdts WHERE id = %s;", (mdt_id,))
+        dados = bytes(cur.fetchone()["dados"])
+    return _Resp(content=gzip.decompress(dados), media_type="application/octet-stream")
+
+
+@app.delete("/mdts/{mdt_id}")
+def excluir_mdt(mdt_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_terraco() as cur:
+        if not _dono_mdt(cur, mdt_id, usuario_id):
+            raise HTTPException(404, "MDT não encontrado.")
+        cur.execute("SELECT count(*) AS n FROM projetos_terraceamento WHERE mdt_id = %s;", (mdt_id,))
+        n = cur.fetchone()["n"]
+        if n:
+            raise HTTPException(409, f"Este MDT é usado por {n} projeto(s) de terraceamento. Exclua os projetos antes.")
+        cur.execute("DELETE FROM mdts WHERE id = %s;", (mdt_id,))
+    return {"excluido": True}
+
+
+class LinhaTerracoBody(BaseModel):
+    numero: int
+    tipo: Literal["nivel", "gradiente"]
+    cota: float
+    gradiente_pct: float | None = None
+    gradiente_medido: float | None = None
+    sentido: str | None = None
+    comprimento_m: float | None = None
+    declividade_media: float | None = None
+    alertas: list[str] = []
+    coords: list[list[float]]          # [[lon, lat, cota], ...]
+
+
+class ProjetoTerracoBody(BaseModel):
+    nome: str | None = None
+    tipo: Literal["nivel", "gradiente", "misto"] | None = None
+    responsavel: str | None = None
+    safra_id: str | None = None
+    mdt_id: str | None = None
+    parametros: dict | None = None
+    estado: list | None = None
+    status: str | None = None
+    linhas: list[LinhaTerracoBody] | None = None
+
+
+PROJ_CAMPOS = ("pt.id, pt.talhao_id, pt.safra_id, pt.mdt_id, pt.nome, pt.tipo, pt.responsavel, pt.parametros, "
+               "pt.status, pt.criado_em, pt.atualizado_em")
+
+
+def _checar_mdt_safra(cur, talhao_id, mdt_id, safra_id):
+    if mdt_id:
+        cur.execute("SELECT 1 FROM mdts WHERE id = %s AND talhao_id = %s;", (mdt_id, talhao_id))
+        if not cur.fetchone():
+            raise HTTPException(400, "O MDT informado não pertence a este talhão.")
+    if safra_id:
+        cur.execute("SELECT 1 FROM safras WHERE id = %s AND talhao_id = %s;", (safra_id, talhao_id))
+        if not cur.fetchone():
+            raise HTTPException(400, "A safra informada não pertence a este talhão.")
+
+
+@app.get("/talhoes/{talhao_id}/terraceamento")
+def listar_projetos_terraco(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_terraco() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        cur.execute(f"""SELECT {PROJ_CAMPOS}, count(l.id) AS n_linhas, COALESCE(sum(l.comprimento_m),0) AS comprimento_total_m
+                        FROM projetos_terraceamento pt LEFT JOIN linhas_terraco l ON l.projeto_id = pt.id
+                        WHERE pt.talhao_id = %s GROUP BY pt.id ORDER BY pt.atualizado_em DESC;""", (talhao_id,))
+        return cur.fetchall()
+
+
+@app.post("/talhoes/{talhao_id}/terraceamento")
+def criar_projeto_terraco(talhao_id: str, body: ProjetoTerracoBody, usuario_id: str = Depends(get_usuario_atual)):
+    if not (body.nome or "").strip():
+        raise HTTPException(400, "Dê um nome ao projeto.")
+    with _cursor_terraco() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        _checar_mdt_safra(cur, talhao_id, body.mdt_id, body.safra_id)
+        cur.execute("""INSERT INTO projetos_terraceamento (talhao_id, safra_id, mdt_id, nome, tipo, responsavel, parametros)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id;""",
+                    (talhao_id, body.safra_id, body.mdt_id, body.nome.strip()[:200], body.tipo or "nivel",
+                     (body.responsavel or "")[:200], Json(body.parametros or {})))
+        pid = cur.fetchone()["id"]
+        cur.execute(f"SELECT {PROJ_CAMPOS}, pt.estado FROM projetos_terraceamento pt WHERE pt.id = %s;", (pid,))
+        return cur.fetchone()
+
+
+@app.get("/terraceamento/{projeto_id}")
+def obter_projeto_terraco(projeto_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_terraco() as cur:
+        if not _dono_projeto_terraco(cur, projeto_id, usuario_id):
+            raise HTTPException(404, "Projeto não encontrado.")
+        cur.execute(f"SELECT {PROJ_CAMPOS}, pt.estado FROM projetos_terraceamento pt WHERE pt.id = %s;", (projeto_id,))
+        return cur.fetchone()
+
+
+@app.put("/terraceamento/{projeto_id}")
+def salvar_projeto_terraco(projeto_id: str, body: ProjetoTerracoBody, usuario_id: str = Depends(get_usuario_atual)):
+    """Atualiza só os campos enviados. Se `linhas` vier, substitui todas as linhas do projeto."""
+    with _cursor_terraco() as cur:
+        talhao_id = _dono_projeto_terraco(cur, projeto_id, usuario_id)
+        if not talhao_id:
+            raise HTTPException(404, "Projeto não encontrado.")
+        dados = body.model_dump(exclude_unset=True)
+        if "nome" in dados and not (dados["nome"] or "").strip():
+            raise HTTPException(400, "O nome do projeto não pode ficar vazio.")
+        _checar_mdt_safra(cur, talhao_id, dados.get("mdt_id"), dados.get("safra_id"))
+        sets, vals = [], []
+        for campo in ("nome", "tipo", "responsavel", "safra_id", "mdt_id", "status"):
+            if campo in dados:
+                sets.append(f"{campo} = %s"); vals.append(dados[campo])
+        for campo in ("parametros", "estado"):
+            if campo in dados:
+                sets.append(f"{campo} = %s"); vals.append(Json(dados[campo]))
+        sets.append("atualizado_em = now()")
+        cur.execute(f"UPDATE projetos_terraceamento SET {', '.join(sets)} WHERE id = %s;", (*vals, projeto_id))
+        if body.linhas is not None:
+            cur.execute("DELETE FROM linhas_terraco WHERE projeto_id = %s;", (projeto_id,))
+            for l in body.linhas:
+                pts = [c for c in l.coords if len(c) >= 3 and all(math.isfinite(v) for v in c[:3])]
+                if len(pts) < 2:
+                    continue
+                geo = _json_mod.dumps({"type": "LineString", "coordinates": [[c[0], c[1], c[2]] for c in pts]})
+                cur.execute("""INSERT INTO linhas_terraco (projeto_id, numero, tipo, cota, gradiente_pct, gradiente_medido,
+                                   sentido, comprimento_m, declividade_media, alertas, geom)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, ST_SetSRID(ST_GeomFromGeoJSON(%s),4326));""",
+                            (projeto_id, l.numero, l.tipo, l.cota, l.gradiente_pct, l.gradiente_medido, l.sentido,
+                             l.comprimento_m, l.declividade_media, Json(l.alertas), geo))
+        cur.execute("SELECT count(*) AS n, COALESCE(sum(comprimento_m),0) AS total FROM linhas_terraco WHERE projeto_id = %s;", (projeto_id,))
+        r = cur.fetchone()
+    return {"salvo": True, "n_linhas": r["n"], "comprimento_total_m": float(r["total"])}
+
+
+@app.delete("/terraceamento/{projeto_id}")
+def excluir_projeto_terraco(projeto_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_terraco() as cur:
+        if not _dono_projeto_terraco(cur, projeto_id, usuario_id):
+            raise HTTPException(404, "Projeto não encontrado.")
+        cur.execute("SELECT nome FROM projetos_terraceamento WHERE id = %s;", (projeto_id,))
+        nome = cur.fetchone()["nome"]
+        cur.execute("DELETE FROM projetos_terraceamento WHERE id = %s;", (projeto_id,))
+    return {"excluido": True, "nome": nome}
+
+
+@app.get("/terraceamento/{projeto_id}/geojson")
+def projeto_terraco_geojson(projeto_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    """Linhas do projeto como GeoJSON (lon, lat, cota) — para QGIS ou outros sistemas."""
+    with _cursor_terraco() as cur:
+        if not _dono_projeto_terraco(cur, projeto_id, usuario_id):
+            raise HTTPException(404, "Projeto não encontrado.")
+        cur.execute("""SELECT numero, tipo, cota, gradiente_pct, gradiente_medido, sentido, comprimento_m,
+                              declividade_media, alertas, ST_AsGeoJSON(geom)::json AS g
+                       FROM linhas_terraco WHERE projeto_id = %s ORDER BY numero;""", (projeto_id,))
+        rows = cur.fetchall()
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": r.pop("g"), "properties": r} for r in rows]}
