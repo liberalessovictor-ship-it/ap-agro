@@ -231,6 +231,102 @@
   #trToast.on{ opacity:1; }
   @media (max-width:900px){ .tr-work{ grid-template-columns:minmax(0,1fr); } .tr-mapw{ height:60vh; min-height:340px; } }
   @media (max-width:600px){ .tr-types{ grid-template-columns:minmax(0,1fr); } }
+  /* ================= NAVEGADOR + BARRA DE ÍCONES ================= */
+  .ico{ width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  #sidebar{ width:300px; flex:0 0 300px; padding:18px 0 14px; }
+  .brand{ margin-bottom:12px; }
+  .nv-search{ margin:0 14px 10px; position:relative; }
+  .nv-search .ico{ position:absolute; left:11px; top:50%; transform:translateY(-50%); width:17px; height:17px; color:var(--sidebar-ink-dim); }
+  .nv-search input{ width:100%; padding:9px 12px 9px 36px; border-radius:999px; border:1px solid #3A4130; background:#2E3524; color:#fff; font-family:'IBM Plex Sans',sans-serif; font-size:13px; }
+  .nv-search input::placeholder{ color:var(--sidebar-ink-dim); }
+  .nv-search input:focus{ outline:2px solid var(--moss); outline-offset:1px; }
+  .nv-actions{ display:flex; gap:8px; align-items:center; margin:0 14px 12px; }
+  .nv-addwrap{ position:relative; flex:1; }
+  .nv-add{ display:inline-flex; align-items:center; gap:8px; background:var(--moss); color:#fff; border:0; border-radius:999px; padding:8px 16px 8px 10px; font-family:'IBM Plex Sans',sans-serif; font-weight:600; font-size:13px; cursor:pointer; }
+  .nv-add .ico{ width:18px; height:18px; background:rgba(255,255,255,.18); border-radius:50%; padding:2px; }
+  .nv-add:hover{ background:var(--moss-dark); }
+  .nv-icon{ width:36px; height:36px; border-radius:50%; border:1px solid #3A4130; background:#2E3524; color:var(--sidebar-ink); display:grid; place-items:center; cursor:pointer; }
+  .nv-icon .ico{ width:18px; height:18px; }
+  .nv-icon:hover:not(:disabled){ background:#3A4130; }
+  .nv-icon.nv-del:not(:disabled){ background:#7A2E1F; border-color:#7A2E1F; color:#fff; }
+  .nv-icon:disabled{ opacity:.35; cursor:not-allowed; }
+  .nv-menu{ position:absolute; top:calc(100% + 6px); left:0; z-index:30; width:250px; background:#fff; color:var(--ink); border-radius:10px; box-shadow:0 8px 30px rgba(0,0,0,.3); padding:6px; display:grid; gap:2px; }
+  .nv-menu button{ display:flex; gap:10px; align-items:center; text-align:left; border:0; background:none; padding:8px 10px; border-radius:7px; cursor:pointer; font-family:'IBM Plex Sans',sans-serif; color:var(--ink); }
+  .nv-menu button:hover:not(:disabled){ background:#F0EEE3; }
+  .nv-menu button:disabled{ opacity:.45; cursor:not-allowed; }
+  .nv-menu b{ display:block; font-size:13px; } .nv-menu small{ display:block; font-size:11px; color:var(--ink-soft); }
+  .nv-tree{ flex:1; overflow-y:auto; margin:0 10px; border-radius:12px; background:#2A3122; }
+  .nv-grupo{ border-bottom:1px solid #3A4130; }
+  .nv-row{ display:flex; align-items:center; gap:9px; padding:11px 12px; cursor:pointer; color:var(--sidebar-ink); font-size:13px; border-top:1px solid #333B29; }
+  .nv-grupo .nv-row:first-child{ border-top:0; }
+  .nv-row:hover{ background:#323A27; }
+  .nv-row:focus-visible{ outline:2px solid var(--moss); outline-offset:-2px; }
+  .nv-l1{ background:#2E3524; } .nv-l2{ padding-left:24px; background:#272D1F; } .nv-l3{ padding-left:40px; background:#20261A; font-size:12.5px; }
+  .nv-tico{ width:17px; height:17px; color:var(--sidebar-ink-dim); }
+  .nv-nome{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .nv-ha{ color:var(--sidebar-ink-dim); font-size:11px; white-space:nowrap; font-family:'IBM Plex Mono',monospace; }
+  .nv-chev{ display:grid; transition:transform .15s; } .nv-chev .ico{ width:16px; height:16px; } .nv-chev.ab{ transform:rotate(90deg); }
+  .nv-row.cam{ color:#A9D98C; } .nv-row.cam .nv-tico{ color:#A9D98C; }
+  .nv-row.sel{ background:var(--moss); color:#fff; } .nv-row.sel .nv-tico, .nv-row.sel .nv-ha{ color:#E4F0DA; }
+  .nv-vazio{ padding:14px; color:var(--sidebar-ink-dim); font-size:12px; text-align:center; }
+  .nv-vazio.nv-l2, .nv-vazio.nv-l3{ text-align:left; padding-top:9px; padding-bottom:9px; }
+  .nv-scrim{ display:none; }
+  #main{ max-width:1360px; }
+  .tb{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:8px; }
+  .tb-tools{ display:flex; align-items:center; gap:2px; flex-wrap:wrap; flex:1; min-width:0; }
+  .tb-btn{ width:42px; height:42px; border-radius:9px; border:0; background:none; color:#8B8F7E; display:grid; place-items:center; cursor:pointer; }
+  .tb-btn .ico{ width:24px; height:24px; stroke-width:1.5; }
+  .tb-btn:hover:not(:disabled){ background:#ECE9DC; color:var(--ink); }
+  .tb-btn.on{ background:var(--moss); color:#fff; }
+  .tb-btn:disabled{ opacity:.35; cursor:not-allowed; }
+  .tb-btn:focus-visible{ outline:2px solid var(--moss); outline-offset:2px; }
+  .tb-sep{ width:1px; height:26px; background:var(--line-strong); margin:0 6px; }
+  .tb-menu{ display:none; }
+  .context-pill[hidden]{ display:none; }
+  .ctx-safra select{ display:block; margin:0 auto; font-family:'Space Grotesk',sans-serif; font-size:14px; font-weight:600; border:none; background:none; color:var(--ink); padding:0 2px; width:auto; cursor:pointer; }
+  .tb-crumb{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:13px; color:var(--ink-soft); margin:0 0 20px 4px; min-height:20px; }
+  .tb-crumb b{ color:var(--ink); } .tb-crumb em{ font-style:normal; color:var(--moss); font-weight:600; }
+  .tb-crumb .cr-s{ width:13px; height:13px; }
+  #tipFlutuante{ position:fixed; z-index:80; pointer-events:none; background:var(--ink); color:#fff; border-radius:8px; padding:8px 11px; font-size:12px; max-width:260px; box-shadow:0 6px 20px rgba(0,0,0,.2); opacity:0; transition:opacity .12s; }
+  #tipFlutuante.on{ opacity:1; }
+  #tipFlutuante b{ display:block; font-size:12.5px; } #tipFlutuante span{ display:block; color:#C9CEC0; margin-top:2px; line-height:1.4; }
+  .hub-head h2{ font-size:24px; margin:0 0 2px; }
+  .hub-grid{ display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:16px; margin-top:16px; align-items:start; }
+  .hub-box{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:18px 20px; }
+  .hub-box header{ display:flex; gap:12px; align-items:flex-start; margin-bottom:14px; }
+  .hub-box header > .ico{ width:34px; height:34px; padding:7px; border-radius:9px; background:#E3EBDA; color:var(--moss-dark); }
+  .hub-cs header > .ico{ background:#F5E6D6; color:var(--ochre); }
+  .hub-box h3{ font-size:16px; margin:0 0 2px; } .hub-box header p{ margin:0; font-size:12.5px; color:var(--ink-soft); }
+  .hub-mods{ display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:8px; }
+  .hub-mod{ display:flex; gap:10px; align-items:flex-start; text-align:left; border:1px solid var(--line); background:#FCFBF7; border-radius:9px; padding:11px 12px; cursor:pointer; font-family:'IBM Plex Sans',sans-serif; color:var(--ink); }
+  .hub-mod:hover{ border-color:var(--moss); background:#F4F7EF; }
+  .hub-mod .ico{ width:22px; height:22px; color:var(--moss); margin-top:1px; }
+  .hub-cs .hub-mod .ico{ color:var(--ochre); }
+  .hub-mod b{ display:block; font-size:13px; } .hub-mod small{ display:block; font-size:11.5px; color:var(--ink-soft); line-height:1.4; margin-top:2px; }
+  .hub-vazio{ max-width:520px; margin:40px auto; text-align:center; display:grid; justify-items:center; gap:8px; padding:32px; }
+  .hub-vazio h2{ margin:0; font-size:20px; } .hub-vico{ width:44px; height:44px; color:var(--moss); }
+  .hub-lista{ display:none; }
+  dialog#nvDlg{ border:0; border-radius:12px; padding:0; width:min(440px,92vw); box-shadow:0 20px 60px rgba(0,0,0,.3); }
+  dialog#nvDlg::backdrop{ background:rgba(20,24,16,.45); }
+  .dlg{ padding:20px 22px; }
+  .dlg h3{ margin:0 0 14px; font-size:17px; }
+  .dlg input[type=file]{ font-size:12px; }
+  .dlg-acoes{ display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
+  .dlg-msg{ min-height:16px; color:#8A1C12; }
+  @media (max-width:900px){
+    #shell{ flex-direction:column; }
+    #sidebar{ position:fixed; top:0; left:0; bottom:0; height:100vh; width:min(320px,86vw); z-index:70; transform:translateX(-102%); transition:transform .2s; flex:none; padding:16px 0 12px; }
+    body.nv-aberto #sidebar{ transform:none; }
+    body.nv-aberto .nv-scrim{ display:block; position:fixed; inset:0; background:rgba(0,0,0,.4); z-index:65; }
+    #sidebar nav, .nav-group{ display:initial; }
+    .sidebar-foot{ display:block; }
+    .tb-menu{ display:grid; background:var(--sidebar); color:#fff; }
+    .tb-menu:hover:not(:disabled){ background:var(--moss); color:#fff; }
+    .tb-tools{ order:3; flex-basis:100%; overflow-x:auto; flex-wrap:nowrap; }
+    .hub-grid{ grid-template-columns:minmax(0,1fr); }
+    .hub-lista{ display:inline-block; }
+  }
+  @media (prefers-reduced-motion:reduce){ #sidebar, .nv-chev, #tipFlutuante{ transition:none; } }
 </style>
 </head>
 <body>
@@ -256,32 +352,28 @@
 </div>
 
 <div id="shell" style="display:none;">
-  <aside id="sidebar">
+  <aside id="sidebar" aria-label="Produtores, propriedades e talhões">
     <div class="brand">
       <div class="k">◆ Talhão</div>
       <div class="sub">Agricultura de Precisão</div>
     </div>
-    <nav id="navList"></nav>
+    <div class="nv-search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input id="nvBusca" type="search" placeholder="Produtor, propriedade ou talhão" aria-label="Buscar produtor, propriedade ou talhão" autocomplete="off"></div>
+    <div class="nv-actions">
+      <div class="nv-addwrap"><button class="nv-add" id="nvAdd" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Adicionar</button><div class="nv-menu" id="nvMenu" role="menu" hidden></div></div>
+      <button class="nv-icon" id="nvEdit" data-tip="Editar (selecione um item)" aria-label="Editar selecionado" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>
+      <button class="nv-icon nv-del" id="nvDel" data-tip="Excluir (selecione um item)" aria-label="Excluir selecionado" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button>
+    </div>
+    <div class="nv-tree" id="nvTree" role="tree"></div>
     <div class="sidebar-foot">
       <div id="usuarioLogado" style="margin-bottom:8px;"></div>
       <button onclick="fazerLogout()" style="background:none;border:1px solid #3A4130;color:var(--sidebar-ink-dim);border-radius:6px;padding:5px 10px;font-size:11px;cursor:pointer;">Sair</button>
     </div>
   </aside>
-
-  <main id="main">
-    <div class="topbar">
-      <div>
-        <h1 id="pageTitle">Visão Geral</h1>
-        <div class="desc" id="pageDesc">Painel do talhão.</div>
-      </div>
-      <div class="context-pill" id="contextPill"></div>
-    </div>
-
-    <div id="panels"></div>
-
-    <footer class="credit">Protótipo de agricultura de precisão gerado a partir dos dados enviados (GraxaimFrente / Agropecuária Michelon). Fórmulas de calagem e NPK são metodologias-padrão configuráveis — ajuste os parâmetros conforme o manual de recomendação da sua região/laboratório antes de qualquer aplicação em campo.</footer>
-  </main>
+  <div class="nv-scrim" id="nvScrim"></div>
+  <main id="main"></main>
 </div>
+<dialog id="nvDlg" aria-label="Cadastro"></dialog>
+<div id="tipFlutuante" role="tooltip"></div>
 <div id="zoneTooltip"></div>
 
 <!-- ===== Módulo de terraceamento (gerado por build/montar.py) ===== -->
@@ -1530,9 +1622,7 @@ async function loadData(talhaoId, safraId) {
 }
 
 async function switchTalhao(talhaoId) {
-  await loadData(talhaoId, null);
-  renderContext();
-  setTab(state.tab);
+  await selecionarTalhao(talhaoId, state.tab);
 }
 
 async function switchSafra(safraId) {
@@ -1595,35 +1685,6 @@ let DOSE_TABLE = {
   'Potássio (Resina)': {label:'K₂O (kg/ha)', 'Muito Baixo':100,'Baixo':70,'Médio':45,'Alto':20,'Muito Alto':0},
 };
 
-/* ================= NAV ================= */
-const SECTIONS = [
-  {group:'Visão', items:[
-    {id:'dashboard', label:'Dashboard'},
-  ]},
-  {group:'Fertilidade', items:[
-    {id:'mapa', label:'Mapa de Fertilidade'},
-    {id:'relevo', label:'Relevo'},
-  ]},
-  {group:'Recomendações', items:[
-    {id:'calagem', label:'Calagem'},
-    {id:'npk', label:'NPK (P e K)'},
-    {id:'fertilizantes', label:'Conversão p/ Fertilizante'},
-  ]},
-  {group:'Prescrição', items:[
-    {id:'taxavariavel', label:'Taxa Variável'},
-    {id:'economico', label:'Simulação Econômica'},
-    {id:'exportacao', label:'Exportação'},
-  ]},
-  {group:'Conservação do solo', items:[
-    {id:'terracos', label:'Terraceamento'},
-  ]},
-  {group:'Propriedades', items:[
-    {id:'propriedade', label:'Mapa da Propriedade'},
-    {id:'cadastro', label:'Cadastro'},
-    {id:'safras', label:'Comparar Safras'},
-  ]},
-];
-
 let state = {
   tab: 'dashboard',
   mapElement: 'Fósforo (Resina)',
@@ -1635,36 +1696,349 @@ let state = {
   eco: {precoP: 6.8, precoK: 4.6, precoCal: 0.32},
 };
 
-function navHtml(){
-  return SECTIONS.map(sec => `
-    <div class="nav-group">${sec.group}</div>
-    ${sec.items.map(it => `<button class="nav-btn ${it.id===state.tab?'active':''}" data-tab="${it.id}"><span class="dot"></span>${it.label}</button>`).join('')}
-  `).join('');
+/* ================= MÓDULOS E BARRA DE FERRAMENTAS ================= */
+const ICONES = {
+  inicio:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+  dashboard:'<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/><circle cx="12" cy="16" r="1.3"/>',
+  mapa:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/>',
+  relevo:'<path d="M3 19l6-10 4 6 3-4 5 8z"/>',
+  calagem:'<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
+  npk:'<path d="M5 19c0-9 6-14 15-14 0 9-5 15-14 15"/><path d="M5 19l8-8"/>',
+  fertilizantes:'<path d="M6 10c0-2.5 2.7-4 6-4s6 1.5 6 4l1 8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M9 6L8 3h8l-1 3"/><path d="M9 14h6"/>',
+  taxavariavel:'<path d="M4 7h9M18 7h2M4 17h3M11 17h9"/><circle cx="15.5" cy="7" r="2.2"/><circle cx="8.5" cy="17" r="2.2"/>',
+  economico:'<ellipse cx="12" cy="6.5" rx="7" ry="2.7"/><path d="M5 6.5v5c0 1.5 3.1 2.7 7 2.7s7-1.2 7-2.7v-5"/><path d="M5 11.5v5c0 1.5 3.1 2.7 7 2.7s7-1.2 7-2.7v-5"/>',
+  exportacao:'<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+  safras:'<path d="M4 20h16"/><path d="M7 17V9M12 17V5M17 17v-6"/>',
+  propriedade:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  cadastro:'<path d="M9 3h6"/><path d="M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 15h9"/>',
+  terracos:'<path d="M3 8c3-2 6 2 9 0s6-2 9 0M3 13c3-2 6 2 9 0s6-2 9 0M3 18c3-2 6 2 9 0s6-2 9 0"/>',
+  produtor:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>',
+  fazenda:'<path d="M4 11l8-6 8 6v9H4z"/><path d="M10 20v-5h4v5"/>',
+  talhao:'<path d="M4 7l7-3 9 4-2 11-12 1z"/>',
+  busca:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  lixo:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
+  editar:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  mais:'<path d="M12 5v14M5 12h14"/>',
+  menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+  seta:'<path d="M9 6l6 6-6 6"/>',
+};
+const ico = (k, cls='') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONES[k]||''}</svg>`;
+
+const MODULOS = [
+  {id:'inicio', g:'', t:'Início', d:'Escolha do módulo para o talhão selecionado.'},
+  {id:'dashboard', g:'ap', t:'Dashboard', d:'Panorama geral do talhão e da amostragem.'},
+  {id:'mapa', g:'ap', t:'Mapa de Fertilidade', d:'Classificação por zona (Voronoi) segundo a tabela de referência.'},
+  {id:'relevo', g:'ap', t:'Relevo', d:'Modelo de elevação e curvas de nível do talhão.'},
+  {id:'calagem', g:'ap', t:'Calagem', d:'Saturação por bases (V%), ajustada por PRNT e profundidade.'},
+  {id:'npk', g:'ap', t:'NPK (P e K)', d:'Dose por classe de fertilidade, com tabela configurável.'},
+  {id:'fertilizantes', g:'ap', t:'Conversão p/ Fertilizante', d:'Necessidade de nutriente em kg/ha de produto comercial.'},
+  {id:'taxavariavel', g:'ap', t:'Taxa Variável', d:'Mapa de aplicação por zona, pronto para exportar.'},
+  {id:'economico', g:'ap', t:'Simulação Econômica', d:'Aplicação uniforme × taxa variável.'},
+  {id:'exportacao', g:'ap', t:'Exportação', d:'Arquivos de prescrição (CSV, GeoJSON, Shapefile).'},
+  {id:'safras', g:'ap', t:'Comparar Safras', d:'Evolução de um atributo entre duas safras do talhão.'},
+  {id:'propriedade', g:'ap', t:'Mapa dos Talhões', d:'Todos os talhões do produtor juntos, na posição real.'},
+  {id:'cadastro', g:'ap', t:'Safras e Amostras', d:'Cadastro de safras e importação das análises de solo do talhão.'},
+  {id:'terracos', g:'cs', t:'Terraceamento', d:'Terraços em nível, em gradiente ou misto, a partir do MDT do talhão.'},
+];
+const MOD = Object.fromEntries(MODULOS.map(m=>[m.id,m]));
+const TITLES = Object.fromEntries(MODULOS.map(m=>[m.id,[m.t,m.d]]));
+
+function toolbarHtml(){
+  const btn = m => `<button class="tb-btn ${m.id===state.tab?'on':''}" data-tab="${m.id}" data-tip="${escHtml(m.t)}" data-tip-desc="${escHtml(m.d)}" aria-label="${escHtml(m.t)}" ${DATA||m.id==='inicio'?'':'disabled'}>${ico(m.id)}</button>`;
+  return `${btn(MOD.inicio)}<span class="tb-sep"></span>${MODULOS.filter(m=>m.g==='ap').map(btn).join('')}<span class="tb-sep"></span>${MODULOS.filter(m=>m.g==='cs').map(btn).join('')}`;
 }
 
-const TITLES = {
-  dashboard:['Dashboard','Panorama geral do talhão e da amostragem.'],
-  mapa:['Mapa de Fertilidade','Classificação por zona (Voronoi) segundo a tabela de referência carregada.'],
-  relevo:['Relevo','Modelo de elevação e curvas de nível do talhão.'],
-  terracos:['Terraceamento','Projeto de terraços em nível, em gradiente ou misto, a partir do MDT do talhão.'],
-  calagem:['Recomendação de Calagem','Método da saturação por bases (V%), ajustado por PRNT e profundidade.'],
-  npk:['Recomendação de NPK','Dose por classe de fertilidade — tabela configurável.'],
-  fertilizantes:['Conversão para Fertilizante','Converte a necessidade de nutriente em kg/ha de produto comercial.'],
-  taxavariavel:['Prescrição em Taxa Variável','Mapa de aplicação por zona, pronto para exportação.'],
-  economico:['Simulação Econômica','Aplicação uniforme × taxa variável.'],
-  exportacao:['Exportação','Gerar arquivos de prescrição (CSV / GeoJSON).'],
-  propriedade:['Mapa da Propriedade','Todos os talhões da propriedade juntos, na posição real.'],
-  cadastro:['Cadastro','Propriedades, fazendas, talhões, safras e importação de amostras.'],
-  safras:['Comparar Safras','Evolução de um atributo entre duas safras do mesmo talhão.'],
-};
-
 function setTab(tab){
+  if (!PANEL_FN[tab]) tab = 'inicio';
+  if (!DATA && tab !== 'inicio') tab = 'inicio';
   state.tab = tab;
-  document.getElementById('navList').innerHTML = navHtml();
-  document.getElementById('pageTitle').textContent = TITLES[tab][0];
-  document.getElementById('pageDesc').textContent = TITLES[tab][1];
-  document.querySelectorAll('.nav-btn').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+  const tb = document.getElementById('tbTools'); if (tb) tb.innerHTML = toolbarHtml();
+  renderCrumb();
+  esconderTip();
   renderPanel();
+  document.body.classList.remove('nv-aberto');
+}
+
+/* ---------- dica (tooltip) dos botões ---------- */
+let _tipAlvo = null;
+function mostrarTip(el){
+  const tip = document.getElementById('tipFlutuante'); if (!tip) return;
+  _tipAlvo = el;
+  tip.innerHTML = `<b>${escHtml(el.dataset.tip)}</b>${el.dataset.tipDesc?`<span>${escHtml(el.dataset.tipDesc)}</span>`:''}`;
+  tip.classList.add('on');
+  const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+  let x = r.left + r.width/2 - tw/2, y = r.bottom + 8;
+  x = Math.max(8, Math.min(window.innerWidth - tw - 8, x));
+  if (y + th > window.innerHeight - 8) y = r.top - th - 8;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function esconderTip(){ const tip = document.getElementById('tipFlutuante'); if (tip) tip.classList.remove('on'); _tipAlvo = null; }
+document.addEventListener('mouseover', e => { const el = e.target.closest('[data-tip]'); if (el && el !== _tipAlvo) mostrarTip(el); else if (!el && _tipAlvo) esconderTip(); });
+document.addEventListener('focusin', e => { const el = e.target.closest('[data-tip]'); if (el) mostrarTip(el); });
+document.addEventListener('focusout', esconderTip);
+window.addEventListener('scroll', esconderTip, true);
+
+/* ================= NAVEGADOR: Produtor → Propriedade → Talhão ================= */
+// No banco: tabela "propriedades" = Produtor; tabela "fazendas" = Propriedade.
+const NAV_ABERTOS_KEY = 'ap_agro_nav_abertos', ULTIMO_TALHAO_KEY = 'ap_agro_ultimo_talhao';
+const NAV = { dados: [], aberto: new Set(JSON.parse(localStorage.getItem(NAV_ABERTOS_KEY) || '[]')), sel: null, busca: '' };
+const semAcento = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const fmtHa = v => `${fmt(+v||0, (+v||0) >= 100 ? 0 : 1)} ha`;
+
+async function navCarregar(){
+  const r = await fetch(`${API_BASE}/arvore`);
+  if (!r.ok) throw new Error(`API respondeu ${r.status}`);
+  NAV.dados = await r.json();
+  navRender();
+}
+function navTodosTalhoes(){ return NAV.dados.flatMap(p => p.propriedades.flatMap(f => f.talhoes.map(t => ({...t, faz:f, prod:p})))); }
+function navCaminho(tipo, id){
+  for (const p of NAV.dados) {
+    if (tipo === 'produtor' && p.id === id) return {p};
+    for (const f of p.propriedades) {
+      if (tipo === 'fazenda' && f.id === id) return {p, f};
+      for (const t of f.talhoes) if (tipo === 'talhao' && t.id === id) return {p, f, t};
+    }
+  }
+  return null;
+}
+function navSalvarAbertos(){ try { localStorage.setItem(NAV_ABERTOS_KEY, JSON.stringify([...NAV.aberto])); } catch(_){} }
+function navAbrirCaminho(tipo, id){ const c = navCaminho(tipo, id); if (!c) return; NAV.aberto.add(c.p.id); if (c.f && tipo !== 'fazenda') NAV.aberto.add(c.f.id); navSalvarAbertos(); }
+
+function navRender(){
+  const el = document.getElementById('nvTree'); if (!el) return;
+  const q = semAcento(NAV.busca.trim()), m = n => !q || semAcento(n.nome).includes(q);
+  const cam = CURRENT_TALHAO_ID ? navCaminho('talhao', CURRENT_TALHAO_ID) : null;
+  const row = (tipo, n, nivel, temFilhos, aberto, extra='') => {
+    const sel = NAV.sel && NAV.sel.tipo === tipo && NAV.sel.id === n.id;
+    const noCaminho = cam && ((tipo==='produtor'&&cam.p.id===n.id)||(tipo==='fazenda'&&cam.f.id===n.id)||(tipo==='talhao'&&cam.t.id===n.id));
+    return `<div class="nv-row nv-l${nivel} ${sel?'sel':''} ${noCaminho?'cam':''}" role="treeitem" tabindex="0" data-tipo="${tipo}" data-id="${escHtml(n.id)}" ${temFilhos?`aria-expanded="${aberto}"`:''} aria-selected="${sel}">
+      ${ico(tipo,'nv-tico')}<span class="nv-nome">${escHtml(n.nome)}</span><span class="nv-ha">${fmtHa(n.area_ha)}</span>${extra}
+      ${temFilhos?`<span class="nv-chev ${aberto?'ab':''}">${ico('seta')}</span>`:''}</div>`;
+  };
+  let html = '';
+  for (const p of NAV.dados) {
+    const pm = m(p);
+    const fazs = p.propriedades.map(f => {
+      const fm = pm || m(f);
+      const tal = f.talhoes.filter(t => fm || m(t));
+      return {f, fm, tal};
+    }).filter(x => !q || x.fm || x.tal.length);
+    if (q && !pm && !fazs.length) continue;
+    const pa = q ? true : NAV.aberto.has(p.id);
+    html += `<div class="nv-grupo">${row('produtor', p, 1, true, pa)}`;
+    if (pa) {
+      if (!fazs.length) html += `<div class="nv-vazio nv-l2">Nenhuma propriedade. Use “Adicionar”.</div>`;
+      for (const {f, tal} of fazs) {
+        const fa = q ? true : NAV.aberto.has(f.id);
+        html += row('fazenda', f, 2, true, fa);
+        if (fa) {
+          if (!tal.length) html += `<div class="nv-vazio nv-l3">Nenhum talhão. Use “Adicionar”.</div>`;
+          for (const t of tal) html += row('talhao', t, 3, false, false);
+        }
+      }
+    }
+    html += `</div>`;
+  }
+  el.innerHTML = html || (q ? `<div class="nv-vazio">Nada encontrado para “${escHtml(NAV.busca)}”.</div>` : `<div class="nv-vazio">Nenhum produtor cadastrado ainda.<br><button class="nv-add" data-novo="produtor" style="margin-top:10px">${ico('mais')} Cadastrar produtor</button></div>`);
+  navAtualizarAcoes();
+}
+function navAtualizarAcoes(){
+  const s = NAV.sel, ed = document.getElementById('nvEdit'), del = document.getElementById('nvDel');
+  if (ed) ed.disabled = !s; if (del) del.disabled = !s;
+  const nome = s ? (navCaminho(s.tipo, s.id) || {})[{produtor:'p',fazenda:'f',talhao:'t'}[s.tipo]] : null;
+  const rot = {produtor:'produtor', fazenda:'propriedade', talhao:'talhão'};
+  if (ed) ed.dataset.tip = s && nome ? `Editar ${rot[s.tipo]} “${nome.nome}”` : 'Editar (selecione um item)';
+  if (del) del.dataset.tip = s && nome ? `Excluir ${rot[s.tipo]} “${nome.nome}”` : 'Excluir (selecione um item)';
+}
+function navContexto(){
+  const s = NAV.sel || (CURRENT_TALHAO_ID ? {tipo:'talhao', id:CURRENT_TALHAO_ID} : null);
+  const c = s ? navCaminho(s.tipo, s.id) : null;
+  return { produtor: c && c.p, fazenda: c && c.f };
+}
+function navMenuHtml(){
+  const c = navContexto();
+  const it = (tipo, rot, sub, ok) => `<button role="menuitem" data-novo="${tipo}" ${ok?'':'disabled'}>${ico(tipo)}<span><b>${rot}</b><small>${sub}</small></span></button>`;
+  return it('produtor','Produtor','Novo produtor ou grupo', true)
+    + it('fazenda','Propriedade', c.produtor ? `em ${escHtml(c.produtor.nome)}` : 'Selecione um produtor antes', !!c.produtor)
+    + it('talhao','Talhão', c.fazenda ? `em ${escHtml(c.fazenda.nome)}` : 'Selecione uma propriedade antes', !!c.fazenda);
+}
+
+async function navClique(tipo, id){
+  NAV.sel = {tipo, id};
+  if (tipo === 'talhao') { navRender(); await selecionarTalhao(id); return; }
+  if (NAV.aberto.has(id)) NAV.aberto.delete(id); else NAV.aberto.add(id);
+  navSalvarAbertos(); navRender();
+}
+
+async function selecionarTalhao(id, tab){
+  esconderTip();
+  const vinhaSemTalhao = !DATA;
+  try { localStorage.setItem(ULTIMO_TALHAO_KEY, id); } catch(_){}
+  NAV.sel = {tipo:'talhao', id}; navAbrirCaminho('talhao', id);
+  CURRENT_TALHAO_ID = id; navRender();
+  const panels = document.getElementById('panels');
+  if (panels) panels.innerHTML = `<div class="hint" style="padding:40px 0;text-align:center">Carregando talhão…</div>`;
+  try { await loadData(id, null); }
+  catch (e) { DATA = null; if (panels) panels.innerHTML = `<div class="note">Não consegui carregar o talhão: ${escHtml(e.message)}</div>`; renderContext(); return; }
+  navRender(); renderContext();
+  setTab(tab || (vinhaSemTalhao || !state.tab ? 'inicio' : state.tab));
+}
+
+/* ---------- formulários (cadastro e edição) ---------- */
+function abrirDialogo(html, aoEnviar){
+  const d = document.getElementById('nvDlg');
+  d.innerHTML = `<form method="dialog" class="dlg">${html}<div class="dlg-msg hint"></div><div class="dlg-acoes"><button type="button" class="btn ghost" data-fechar>Cancelar</button><button type="submit" class="btn">Salvar</button></div></form>`;
+  const f = d.querySelector('form'), msg = d.querySelector('.dlg-msg');
+  d.querySelector('[data-fechar]').onclick = () => d.close();
+  f.onsubmit = async e => {
+    e.preventDefault(); const b = f.querySelector('[type=submit]'); b.disabled = true; msg.textContent = 'Salvando…';
+    try { await aoEnviar(f); d.close(); } catch (err) { msg.textContent = err.message; } finally { b.disabled = false; }
+  };
+  d.showModal();
+}
+async function enviarForm(url, method, campos){
+  const fd = new FormData(); for (const [k, v] of Object.entries(campos)) if (v !== undefined && v !== null) fd.append(k, v);
+  const r = await fetch(`${API_BASE}${url}`, {method, body: fd});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : `Erro ${r.status}`);
+  return j;
+}
+const campo = (rot, nome, val='', extra='') => `<div class="field"><label>${rot}</label><input type="text" name="${nome}" value="${escHtml(val)}" ${extra}></div>`;
+
+function formProdutor(p){
+  abrirDialogo(`<h3>${p ? 'Editar produtor' : 'Novo produtor'}</h3>
+    ${campo('Nome do produtor ou grupo','nome', p&&p.nome, 'required placeholder="Ex.: Agropecuária Lago"')}
+    <div class="row">${campo('Município','municipio', p&&p.municipio)}${campo('UF','estado', p&&p.estado, 'maxlength="2" style="text-transform:uppercase"')}</div>`,
+  async f => {
+    const nome = f.nome.value.trim(), municipio = f.municipio.value.trim(), estado = f.estado.value.trim().toUpperCase();
+    if (!nome) throw new Error('Informe o nome.');
+    const r = p ? await enviarForm(`/propriedades/${p.id}`, 'PATCH', {nome, municipio, estado})
+                : await enviarForm('/propriedades', 'POST', {nome, produtor: nome, municipio, estado});
+    NAV.sel = {tipo:'produtor', id: r.id}; NAV.aberto.add(r.id); navSalvarAbertos();
+    await navCarregar(); renderCrumb();
+  });
+}
+function formFazenda(prod, f0){
+  abrirDialogo(`<h3>${f0 ? 'Editar propriedade' : 'Nova propriedade'}</h3><p class="hint" style="margin-top:-6px">Produtor: <b>${escHtml(prod.nome)}</b></p>
+    ${campo('Nome da propriedade','nome', f0&&f0.nome, 'required placeholder="Ex.: Pinhal Grande"')}`,
+  async f => {
+    const nome = f.nome.value.trim(); if (!nome) throw new Error('Informe o nome.');
+    const r = f0 ? await enviarForm(`/fazendas/${f0.id}`, 'PATCH', {nome}) : await enviarForm(`/propriedades/${prod.id}/fazendas`, 'POST', {nome});
+    NAV.aberto.add(prod.id); NAV.aberto.add(r.id); navSalvarAbertos(); NAV.sel = {tipo:'fazenda', id: r.id};
+    await navCarregar(); renderCrumb();
+  });
+}
+function formTalhao(faz, t0){
+  abrirDialogo(`<h3>${t0 ? 'Editar talhão' : 'Novo talhão'}</h3><p class="hint" style="margin-top:-6px">Propriedade: <b>${escHtml(faz.nome)}</b></p>
+    ${campo('Nome do talhão','nome', t0&&t0.nome, 'required placeholder="Ex.: Coxilão"')}
+    ${campo('Sistema de plantio','sistema_plantio', '', 'placeholder="Plantio direto"')}
+    ${t0 ? '' : `<div class="field"><label>Limite do talhão (KML)</label><input type="file" name="kml" accept=".kml" required><div class="hint">KML exportado do Google Earth ou do software de agricultura de precisão.</div></div>`}`,
+  async f => {
+    const nome = f.nome.value.trim(); if (!nome) throw new Error('Informe o nome.');
+    if (t0) { await enviarForm(`/talhoes/${t0.id}`, 'PATCH', {nome, sistema_plantio: f.sistema_plantio.value.trim() || undefined}); await navCarregar(); if (t0.id === CURRENT_TALHAO_ID && DATA) { DATA.talhao.nome = nome; renderContext(); } return; }
+    if (!f.kml.files.length) throw new Error('Escolha o arquivo KML do limite do talhão.');
+    const r = await enviarForm(`/fazendas/${faz.id}/talhoes`, 'POST', {nome, sistema_plantio: f.sistema_plantio.value.trim(), kml_file: f.kml.files[0]});
+    await navCarregar(); await selecionarTalhao(r.id, 'inicio');
+  });
+}
+async function navExcluir(){
+  const s = NAV.sel; if (!s) return;
+  const c = navCaminho(s.tipo, s.id); if (!c) return;
+  const alvo = {produtor:c.p, fazenda:c.f, talhao:c.t}[s.tipo];
+  const rot = {produtor:'o produtor', fazenda:'a propriedade', talhao:'o talhão'}[s.tipo];
+  const dentro = {produtor:'todas as propriedades, talhões, safras, amostras e projetos dele', fazenda:'todos os talhões, safras, amostras e projetos dela', talhao:'todas as safras, amostras e projetos dele'}[s.tipo];
+  const dig = window.prompt(`Isso vai apagar ${rot} "${alvo.nome}" e ${dentro}. Não tem como desfazer.\n\nPara confirmar, digite exatamente o nome:\n${alvo.nome}`);
+  if (dig === null) return;
+  if (dig.trim() !== alvo.nome) { alert('O nome não bateu. Nada foi excluído.'); return; }
+  const url = {produtor:`/propriedades/${s.id}`, fazenda:`/fazendas/${s.id}`, talhao:`/talhoes/${s.id}`}[s.tipo];
+  const r = await fetch(API_BASE + url, {method:'DELETE'});
+  if (!r.ok) { const j = await r.json().catch(()=>({})); alert('Não foi possível excluir: ' + (j.detail || r.status)); return; }
+  const atual = CURRENT_TALHAO_ID && navCaminho('talhao', CURRENT_TALHAO_ID);
+  const atingiuAtual = atual && ((s.tipo==='talhao'&&s.id===atual.t.id)||(s.tipo==='fazenda'&&s.id===atual.f.id)||(s.tipo==='produtor'&&s.id===atual.p.id));
+  NAV.sel = null;
+  await navCarregar();
+  if (atingiuAtual) { DATA = null; CURRENT_TALHAO_ID = null; try { localStorage.removeItem(ULTIMO_TALHAO_KEY); } catch(_){} renderContext(); setTab('inicio'); }
+}
+
+function navLigarEventos(){
+  const side = document.getElementById('sidebar'); if (side.dataset.ok) return; side.dataset.ok = 1;
+  document.getElementById('nvBusca').addEventListener('input', e => { NAV.busca = e.target.value; navRender(); });
+  const menu = document.getElementById('nvMenu'), add = document.getElementById('nvAdd');
+  add.addEventListener('click', e => { e.stopPropagation(); menu.innerHTML = navMenuHtml(); menu.hidden = !menu.hidden; add.setAttribute('aria-expanded', !menu.hidden); });
+  document.addEventListener('click', e => { if (!e.target.closest('.nv-addwrap')) { menu.hidden = true; add.setAttribute('aria-expanded', 'false'); } });
+  side.addEventListener('click', e => {
+    const novo = e.target.closest('[data-novo]');
+    if (novo && !novo.disabled) {
+      menu.hidden = true; const c = navContexto();
+      if (novo.dataset.novo === 'produtor') formProdutor(null);
+      else if (novo.dataset.novo === 'fazenda' && c.produtor) formFazenda(c.produtor, null);
+      else if (novo.dataset.novo === 'talhao' && c.fazenda) formTalhao(c.fazenda, null);
+      return;
+    }
+    const r = e.target.closest('.nv-row'); if (r) navClique(r.dataset.tipo, r.dataset.id);
+  });
+  side.addEventListener('keydown', e => { const r = e.target.closest('.nv-row'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); navClique(r.dataset.tipo, r.dataset.id); } });
+  document.getElementById('nvEdit').addEventListener('click', () => {
+    const s = NAV.sel; if (!s) return; const c = navCaminho(s.tipo, s.id); if (!c) return;
+    if (s.tipo === 'produtor') formProdutor(c.p); else if (s.tipo === 'fazenda') formFazenda(c.p, c.f); else formTalhao(c.f, c.t);
+  });
+  document.getElementById('nvDel').addEventListener('click', navExcluir);
+  document.getElementById('nvScrim').addEventListener('click', () => document.body.classList.remove('nv-aberto'));
+}
+
+/* ---------- topo: trilha (produtor › propriedade › talhão) e contexto ---------- */
+function renderCrumb(){
+  const el = document.getElementById('tbCrumb'); if (!el) return;
+  const c = CURRENT_TALHAO_ID && DATA ? navCaminho('talhao', CURRENT_TALHAO_ID) : null;
+  const mod = MOD[state.tab];
+  el.innerHTML = c ? `<span>${escHtml(c.p.nome)}</span>${ico('seta','cr-s')}<span>${escHtml(c.f.nome)}</span>${ico('seta','cr-s')}<b>${escHtml(c.t.nome)}</b>${mod && state.tab!=='inicio' ? `<em>· ${escHtml(mod.t)}</em>` : ''}`
+    : `<span>Selecione um talhão na lista</span>`;
+}
+function renderContext(){
+  const el = document.getElementById('contextPill'); if (!el) return;
+  renderCrumb();
+  if (!DATA) { el.innerHTML = ''; el.hidden = true; return; }
+  el.hidden = false;
+  const safraOpts = SAFRAS_LIST.map(s=>`<option value="${s.id}" ${s.id===CURRENT_SAFRA_ID?'selected':''}>${escHtml(s.nome)}${s.cultura? ' · '+escHtml(s.cultura) : ''}</option>`).join('');
+  el.innerHTML = `
+    ${SAFRAS_LIST.length ? `<div class="ctx-safra"><select id="ctxSafraSel" aria-label="Safra">${safraOpts}</select><span>Safra</span></div>` : `<div><b>—</b><span>Safra</span></div>`}
+    <div><b>${fmt(DATA.talhao.area_ha,1)} ha</b><span>Área</span></div>
+    <div><b>${DATA.talhao.n_amostras}</b><span>Amostras</span></div>`;
+  const selS = document.getElementById('ctxSafraSel');
+  if (selS) selS.onchange = e => switchSafra(e.target.value);
+  const footer = document.getElementById('footerCredit');
+  if (footer) footer.innerHTML = `Dados ao vivo via API (${API_BASE}) — banco PostgreSQL/PostGIS, talhão ${escHtml(DATA.talhao.nome)} / ${escHtml(DATA.talhao.fazenda)}. Fórmulas de calagem e NPK são metodologias-padrão configuráveis — ajuste conforme o manual de recomendação da sua região/laboratório antes de qualquer aplicação em campo.`;
+}
+
+/* ---------- início: caixas de módulos ---------- */
+function panelInicio(){
+  if (!DATA) {
+    const vazio = !NAV.dados.length;
+    return `<div class="hub-vazio card">${ico(vazio?'produtor':'talhao','hub-vico')}
+      <h2>${vazio ? 'Comece cadastrando um produtor' : 'Selecione um talhão'}</h2>
+      <p class="hint">${vazio ? 'O fluxo é Produtor → Propriedade → Talhão. Depois de escolher o talhão, você abre os módulos de Agricultura de Precisão ou de Terraceamento.' : 'Escolha o produtor, a propriedade e o talhão na lista à esquerda. Use a busca para achar mais rápido.'}</p>
+      ${vazio ? `<button class="btn" onclick="formProdutor(null)">Cadastrar produtor</button>` : `<button class="btn ghost hub-lista" onclick="document.body.classList.add('nv-aberto')">Abrir a lista de talhões</button>`}</div>`;
+  }
+  const c = navCaminho('talhao', CURRENT_TALHAO_ID), t = DATA.talhao, saf = SAFRAS_LIST.find(s=>s.id===CURRENT_SAFRA_ID);
+  const tile = m => `<button class="hub-mod" data-tab="${m.id}">${ico(m.id)}<span><b>${escHtml(m.t)}</b><small>${escHtml(m.d)}</small></span></button>`;
+  return `<div class="hub-head"><div><h2>${escHtml(t.nome)}</h2><p class="hint">${c?escHtml(c.p.nome)+' · '+escHtml(c.f.nome)+' · ':''}${fmt(t.area_ha,1)} ha · ${t.n_amostras} amostra(s)${saf?' · safra '+escHtml(saf.nome):''}</p></div></div>
+  <div class="hub-grid">
+    <section class="hub-box"><header>${ico('mapa')}<div><h3>Agricultura de Precisão</h3><p>Fertilidade, recomendações e prescrição em taxa variável a partir das amostras de solo.</p></div></header>
+      ${t.n_amostras ? '' : `<div class="note" style="margin-bottom:12px">Este talhão ainda não tem amostras de solo nesta safra. Comece por <b>Safras e Amostras</b>.</div>`}
+      <div class="hub-mods">${MODULOS.filter(m=>m.g==='ap').map(tile).join('')}</div></section>
+    <section class="hub-box hub-cs"><header>${ico('terracos')}<div><h3>Conservação do solo</h3><p>Projeto de terraços a partir do modelo digital do terreno do talhão.</p></div></header>
+      <div class="hub-mods">${tile(MOD.terracos)}</div><div id="hubTerr" class="hint" style="margin-top:10px"></div></section>
+  </div>`;
+}
+async function afterInicio(){
+  const el = document.getElementById('hubTerr'); if (!el || !DATA) return;
+  try {
+    const r = await fetch(`${API_BASE}/talhoes/${CURRENT_TALHAO_ID}/terraceamento`);
+    if (!r.ok) { el.textContent = ''; return; }
+    const l = await r.json(); if (!document.getElementById('hubTerr')) return;
+    el.innerHTML = l.length ? `${l.length} projeto(s) neste talhão. Último: <b>${escHtml(l[0].nome)}</b> (${l[0].n_linhas} linhas).` : 'Nenhum projeto de terraceamento neste talhão ainda.';
+  } catch(_) { el.textContent = ''; }
 }
 
 /* ================= HELPERS ================= */
@@ -2059,11 +2433,11 @@ function panelPropriedade(){
   return `
   <div class="grid map-layout">
     <div class="card">
-      <h3 id="propTitulo">Mapa da propriedade</h3>
+      <h3 id="propTitulo">Mapa dos talhões</h3>
       <div id="propMap"><div class="hint" style="padding:30px 0;">Carregando…</div></div>
     </div>
     <div class="card">
-      <h3>Talhões da propriedade</h3>
+      <h3>Talhões do produtor</h3>
       <div id="propSide"></div>
     </div>
   </div>`;
@@ -2075,7 +2449,7 @@ async function afterPropriedade(){
   try{
     const props=await (await fetch(`${API_BASE}/propriedades`)).json();
     const propId=state.propId || (DATA&&DATA.talhao.propriedade_id) || (props[0]&&props[0].id);
-    if(!propId){ mapa.innerHTML=''; side.innerHTML='<div class="hint">Você ainda não tem propriedades cadastradas.</div>'; return; }
+    if(!propId){ mapa.innerHTML=''; side.innerHTML='<div class="hint">Você ainda não tem produtores cadastrados.</div>'; return; }
     const resp=await fetch(`${API_BASE}/propriedades/${propId}/mapa`);
     const M=await resp.json();
     if(!resp.ok){ mapa.innerHTML=''; side.innerHTML=`<div class="note">${escHtml(M.detail||'Erro ao carregar o mapa.')}</div>`; return; }
@@ -2087,11 +2461,11 @@ async function afterPropriedade(){
 function desenharPropriedade(M,props,propId){
   const mapa=document.getElementById('propMap'), side=document.getElementById('propSide');
   document.getElementById('propTitulo').textContent=M.propriedade.nome;
-  const selProp=props.length>1?`<div class="field"><label>Propriedade</label><select id="propSel">${props.map(p=>`<option value="${p.id}" ${p.id===propId?'selected':''}>${escHtml(p.nome)}</option>`).join('')}</select></div>`:'';
+  const selProp=props.length>1?`<div class="field"><label>Produtor</label><select id="propSel">${props.map(p=>`<option value="${p.id}" ${p.id===propId?'selected':''}>${escHtml(p.nome)}</option>`).join('')}</select></div>`:'';
   const ligarSel=()=>{ const el=document.getElementById('propSel'); if(el) el.onchange=e=>{ state.propId=e.target.value; renderPanel(); }; };
 
   if(!M.talhoes.length){
-    mapa.innerHTML='<div class="hint" style="padding:30px 0;">Esta propriedade ainda não tem talhões cadastrados.</div>';
+    mapa.innerHTML='<div class="hint" style="padding:30px 0;">Este produtor ainda não tem talhões cadastrados.</div>';
     side.innerHTML=selProp; ligarSel(); return;
   }
   const W=M.viewBox[2], base=W/45;
@@ -2120,7 +2494,7 @@ function desenharPropriedade(M,props,propId){
 
   side.innerHTML=`${selProp}
     <table>
-      <thead><tr><th>Talhão</th><th>Fazenda</th><th class="num">ha</th><th class="num">Safras</th><th class="num">Amostras</th><th></th></tr></thead>
+      <thead><tr><th>Talhão</th><th>Propriedade</th><th class="num">ha</th><th class="num">Safras</th><th class="num">Amostras</th><th></th></tr></thead>
       <tbody>${M.talhoes.map((t,i)=>`<tr>
         <td><span class="swatch" style="background:${CORES_TALHAO[i%CORES_TALHAO.length]};margin-right:6px;"></span>${escHtml(t.nome)}</td>
         <td>${escHtml(t.fazenda)}</td><td class="num">${fmt(t.area_ha,1)}</td><td class="num">${t.n_safras}</td><td class="num">${t.n_amostras}</td>
@@ -2495,35 +2869,9 @@ function afterExportacao(){
 function panelCadastro(){
   const propOpts = (window._propsCache||[]).map(p=>`<option value="${p.id}">${p.nome}</option>`).join('');
   return `
-  <div class="grid cols-2">
+  <div class="grid">
     <div class="card">
-      <h3>1. Propriedade</h3>
-      <div class="field"><label>Nome</label><input type="text" id="cadPropNome" placeholder="Ex.: Agropecuária Michelon"></div>
-      <div class="row">
-        <div class="field"><label>Produtor</label><input type="text" id="cadPropProdutor"></div>
-        <div class="field"><label>Município/UF</label><input type="text" id="cadPropMun" placeholder="Santa Maria/RS"></div>
-      </div>
-      <button class="btn" id="btnCriarProp">Criar propriedade</button>
-      <div id="cadPropMsg" class="hint"></div>
-
-      <h3 style="margin-top:22px;">2. Fazenda</h3>
-      <div class="field"><label>Propriedade</label><select id="cadFazPropSel"><option value="">Carregando…</option></select></div>
-      <div class="field"><label>Nome da fazenda</label><input type="text" id="cadFazNome" placeholder="Ex.: Sede"></div>
-      <button class="btn" id="btnCriarFaz">Criar fazenda</button>
-      <div id="cadFazMsg" class="hint"></div>
-    </div>
-
-    <div class="card">
-      <h3>3. Talhão (limite georreferenciado)</h3>
-      <div class="field"><label>Fazenda</label><select id="cadTalFazSel"><option value="">Carregando…</option></select></div>
-      <div class="field"><label>Nome do talhão</label><input type="text" id="cadTalNome" placeholder="Ex.: GraxaimFrente"></div>
-      <div class="field"><label>Sistema de plantio</label><input type="text" id="cadTalSistema" placeholder="Plantio direto"></div>
-      <div class="field"><label>Arquivo KML do limite do talhão</label><input type="file" id="cadTalKml" accept=".kml"></div>
-      <div class="hint">Aceita KML exportado do Google Earth / softwares de agricultura de precisão. Shapefile e GeoJSON entram como próximo incremento — hoje o caminho testado é KML.</div>
-      <button class="btn" id="btnCriarTal" style="margin-top:10px;">Criar talhão</button>
-      <div id="cadTalMsg" class="hint"></div>
-
-      <h3 style="margin-top:22px;">4. Safra</h3>
+      <h3>1. Nova safra</h3>
       <div class="field"><label>Talhão</label><select id="cadSafTalSel"><option value="">Carregando…</option></select></div>
       <div class="row">
         <div class="field"><label>Nome (ex.: 2026/27)</label><input type="text" id="cadSafNome"></div>
@@ -2536,7 +2884,7 @@ function panelCadastro(){
   </div>
 
   <div class="card" style="margin-top:16px;">
-    <h3>5. Importar amostras de solo</h3>
+    <h3>2. Importar amostras de solo</h3>
     <div class="row">
       <div class="field"><label>Talhão</label><select id="cadImpTalSel"><option value="">Carregando…</option></select></div>
       <div class="field"><label>Safra</label><select id="cadImpSafSel"><option value="">Selecione o talhão primeiro</option></select></div>
@@ -2549,19 +2897,8 @@ function panelCadastro(){
   </div>
 
   <div class="card" style="margin-top:16px;border-color:#E3B8AE;">
-    <h3>6. Excluir propriedades, talhões ou safras <span class="tag" style="color:var(--ochre);">irreversível</span></h3>
-    <div class="note" style="margin-bottom:14px;">Apagar uma propriedade ou talhão apaga junto TUDO que está embaixo dele (fazendas, safras, amostras, análises). Não tem como desfazer. Por segurança, você precisa digitar o nome exato pra confirmar cada exclusão.</div>
-
-    <label style="margin-bottom:6px;display:block;">Propriedades</label>
-    <table style="margin-bottom:18px;"><thead><tr><th>Nome</th><th class="num">Talhões</th><th></th></tr></thead>
-      <tbody id="delPropsBody"></tbody>
-    </table>
-
-    <label style="margin-bottom:6px;display:block;">Talhões</label>
-    <table style="margin-bottom:18px;"><thead><tr><th>Talhão</th><th>Fazenda</th><th class="num">Safras</th><th class="num">Amostras</th><th></th></tr></thead>
-      <tbody id="delTalhoesBody"></tbody>
-    </table>
-
+    <h3>3. Excluir safras <span class="tag" style="color:var(--ochre);">irreversível</span></h3>
+    <div class="note" style="margin-bottom:14px;">Apagar uma safra apaga junto as amostras e análises dela. Para excluir produtor, propriedade ou talhão, selecione na lista lateral e use o botão da lixeira.</div>
     <label style="margin-bottom:6px;display:block;">Safras (selecione o talhão)</label>
     <select id="delSafTalSel" style="margin-bottom:8px;"><option value="">Carregando…</option></select>
     <table><thead><tr><th>Safra</th><th>Cultura</th><th class="num">Amostras</th><th></th></tr></thead>
@@ -2571,7 +2908,7 @@ function panelCadastro(){
   </div>
 
   <div class="note soft" style="margin-top:14px;">
-    Toda propriedade criada aqui fica associada à sua conta (${USUARIO_ATUAL ? USUARIO_ATUAL.email : ''})
+    Todo cadastro fica associado à sua conta (${USUARIO_ATUAL ? USUARIO_ATUAL.email : ''})
     e só você consegue ver ou mexer nela.
   </div>`;
 }
@@ -2580,27 +2917,30 @@ async function refreshCadastroSelects(){
   const props = await (await fetch(`${API_BASE}/propriedades`)).json();
   window._propsCache = props;
   const propSel = p => props.map(x=>`<option value="${x.id}">${x.nome}</option>`).join('') || '<option value="">Nenhuma propriedade ainda</option>';
-  document.getElementById('cadFazPropSel').innerHTML = propSel();
+  const _fp = document.getElementById('cadFazPropSel'); if (_fp) _fp.innerHTML = propSel();
 
   const talhoes = await (await fetch(`${API_BASE}/talhoes`)).json();
   window._talhoesCache = talhoes;
-  const talOptsFaz = await Promise.all(props.map(async p=>{
+  const talOptsFaz = !document.getElementById('cadTalFazSel') ? [] : await Promise.all(props.map(async p=>{
     const fazendas = await (await fetch(`${API_BASE}/propriedades/${p.id}/fazendas`)).json();
     return fazendas.map(f=>`<option value="${f.id}">${p.nome} / ${f.nome}</option>`).join('');
   }));
   const fazHtml = talOptsFaz.join('') || '<option value="">Crie uma fazenda primeiro</option>';
-  document.getElementById('cadTalFazSel').innerHTML = fazHtml;
+  const _tf = document.getElementById('cadTalFazSel'); if (_tf) _tf.innerHTML = fazHtml;
 
   const talSelHtml = talhoes.map(t=>`<option value="${t.id}">${t.propriedade} / ${t.fazenda} / ${t.nome}</option>`).join('') || '<option value="">Crie um talhão primeiro</option>';
   document.getElementById('cadSafTalSel').innerHTML = talSelHtml;
   document.getElementById('cadImpTalSel').innerHTML = talSelHtml;
+  // já deixa o talhão aberto no app selecionado
+  for (const id of ['cadSafTalSel', 'cadImpTalSel']) { const s = document.getElementById(id); if (s && CURRENT_TALHAO_ID && [...s.options].some(o => o.value === CURRENT_TALHAO_ID)) s.value = CURRENT_TALHAO_ID; }
+  const _imp = document.getElementById('cadImpTalSel'); if (_imp && _imp.onchange) _imp.onchange();
 }
 
 function afterCadastro(){
   refreshCadastroSelects();
   refreshDelecaoListas();
 
-  document.getElementById('btnCriarProp').onclick = async () => {
+  (document.getElementById('btnCriarProp') || {}).onclick = async () => {
     const nome = document.getElementById('cadPropNome').value.trim();
     if (!nome) return;
     const fd = new FormData();
@@ -2613,7 +2953,7 @@ function afterCadastro(){
     if (r.ok) { refreshCadastroSelects(); refreshDelecaoListas(); }
   };
 
-  document.getElementById('btnCriarFaz').onclick = async () => {
+  (document.getElementById('btnCriarFaz') || {}).onclick = async () => {
     const propId = document.getElementById('cadFazPropSel').value;
     const nome = document.getElementById('cadFazNome').value.trim();
     if (!propId || !nome) { document.getElementById('cadFazMsg').textContent = 'Selecione a propriedade e informe o nome.'; return; }
@@ -2624,7 +2964,7 @@ function afterCadastro(){
     if (r.ok) refreshCadastroSelects();
   };
 
-  document.getElementById('btnCriarTal').onclick = async () => {
+  (document.getElementById('btnCriarTal') || {}).onclick = async () => {
     const fazId = document.getElementById('cadTalFazSel').value;
     const nome = document.getElementById('cadTalNome').value.trim();
     const kmlInput = document.getElementById('cadTalKml');
@@ -2802,18 +3142,19 @@ async function refreshDelecaoListas(){
   window._propsCache = props;
   window._talhoesCache = talhoes;
 
-  document.getElementById('delPropsBody').innerHTML = props.map(p => `
+  (document.getElementById('delPropsBody') || {}).innerHTML = props.map(p => `
     <tr><td>${p.nome}</td><td class="num">${p.n_talhoes}</td>
     <td><button class="btn ghost" style="padding:4px 10px;font-size:11.5px;color:#a33;" data-tipo="propriedade" data-id="${p.id}" data-nome="${p.nome}">Excluir</button></td></tr>
   `).join('') || '<tr><td colspan="3" class="hint">Nenhuma propriedade.</td></tr>';
 
-  document.getElementById('delTalhoesBody').innerHTML = talhoes.map(t => `
+  (document.getElementById('delTalhoesBody') || {}).innerHTML = talhoes.map(t => `
     <tr><td>${t.nome}</td><td>${t.fazenda}</td><td class="num">${t.n_safras}</td><td class="num">${t.n_amostras}</td>
     <td><button class="btn ghost" style="padding:4px 10px;font-size:11.5px;color:#a33;" data-tipo="talhao" data-id="${t.id}" data-nome="${t.nome}">Excluir</button></td></tr>
   `).join('') || '<tr><td colspan="5" class="hint">Nenhum talhão.</td></tr>';
 
   const selTal = document.getElementById('delSafTalSel');
   selTal.innerHTML = talhoes.map(t=>`<option value="${t.id}">${t.propriedade} / ${t.fazenda} / ${t.nome}</option>`).join('') || '<option value="">Nenhum talhão</option>';
+  if (CURRENT_TALHAO_ID && [...selTal.options].some(o => o.value === CURRENT_TALHAO_ID)) selTal.value = CURRENT_TALHAO_ID;
   selTal.onchange = () => carregarSafrasParaExcluir(selTal.value);
   if (talhoes.length) carregarSafrasParaExcluir(selTal.value);
   else document.getElementById('delSafrasBody').innerHTML = '<tr><td colspan="4" class="hint">—</td></tr>';
@@ -2913,6 +3254,7 @@ function afterSafras(){
 
 /* ================= ROUTER ================= */
 const PANEL_FN = {
+  inicio: {render:panelInicio, after:afterInicio},
   dashboard: {render:panelDashboard, after:afterDashboard},
   mapa: {render:panelMapa, after:afterMapa},
   relevo: {render:panelRelevo, after:afterRelevo},
@@ -2935,82 +3277,47 @@ function renderPanel(){
     // talhão recém-criado (ou safra sem dados): estas telas dependem das amostras de solo
     document.getElementById('panels').innerHTML = `<div class="card" style="max-width:560px;">
       <h3>Sem amostras de solo</h3>
-      <p class="hint" style="margin-top:0;">O talhão <b>${escHtml(DATA.talhao.nome)}</b> ainda não tem amostras de solo nesta safra, então não há o que mostrar aqui. Importe a planilha do laboratório na aba Cadastro (passo 5).</p>
-      <button class="btn" onclick="setTab('cadastro')">Ir para Cadastro</button></div>`;
+      <p class="hint" style="margin-top:0;">O talhão <b>${escHtml(DATA.talhao.nome)}</b> ainda não tem amostras de solo nesta safra, então não há o que mostrar aqui. Importe a planilha do laboratório em <b>Safras e Amostras</b>.</p>
+      <button class="btn" onclick="setTab('cadastro')">Ir para Safras e Amostras</button></div>`;
     return;
   }
   document.getElementById('panels').innerHTML = `<div class="panel active">${p.render()}</div>`;
   p.after();
 }
 
-function renderContext(){
-  if (!DATA || !document.getElementById('contextPill')) return; // ainda não há talhão carregado (ex.: primeiro acesso, antes do cadastro)
-  const talhaoOpts = TALHOES_LIST.map(t=>`<option value="${t.id}" ${t.id===CURRENT_TALHAO_ID?'selected':''}>${t.nome} — ${t.fazenda}</option>`).join('');
-  const safraOpts = SAFRAS_LIST.map(s=>`<option value="${s.id}" ${s.id===CURRENT_SAFRA_ID?'selected':''}>${s.nome}${s.cultura? ' · '+s.cultura : ''}</option>`).join('');
-  document.getElementById('contextPill').innerHTML = `
-    <div><b>${DATA.talhao.fazenda}</b><span>Fazenda</span></div>
-    <div>
-      <select id="ctxTalhaoSel" style="font-family:inherit;font-size:13px;font-weight:600;border:none;background:none;color:var(--ink);">${talhaoOpts}</select>
-      <span>Talhão</span>
-    </div>
-    ${SAFRAS_LIST.length ? `<div>
-      <select id="ctxSafraSel" style="font-family:inherit;font-size:13px;font-weight:600;border:none;background:none;color:var(--ink);">${safraOpts}</select>
-      <span>Safra</span>
-    </div>` : ''}
-    <div><b>${fmt(DATA.talhao.area_ha,1)} ha</b><span>Área</span></div>
-    <div><b>${DATA.talhao.n_amostras}</b><span>Amostras</span></div>
-  `;
-  const selT = document.getElementById('ctxTalhaoSel');
-  if (selT) selT.onchange = e => switchTalhao(e.target.value);
-  const selS = document.getElementById('ctxSafraSel');
-  if (selS) selS.onchange = e => switchSafra(e.target.value);
-  const footer = document.getElementById('footerCredit');
-  if (footer) footer.innerHTML = `Dados ao vivo via API (${API_BASE}) — banco PostgreSQL/PostGIS, talhão ${DATA.talhao.nome} / ${DATA.talhao.fazenda}. Fórmulas de calagem e NPK são metodologias-padrão configuráveis — ajuste conforme o manual de recomendação da sua região/laboratório antes de qualquer aplicação em campo.`;
-}
-
 /* ================= BOOT (assíncrono — busca dados reais na API) ================= */
 async function boot(){
   const main = document.getElementById('main');
-  main.innerHTML = `<div style="padding:60px 0;text-align:center;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;">
-    Carregando dados de ${API_BASE} …
-  </div>`;
-  try {
-    const talhaoId = await resolveTalhaoId();
-    await loadData(talhaoId);
-    await loadTalhoesList();
-    // agora que DATA/GEO existem de verdade, monta a página normalmente
-    document.getElementById('main').innerHTML = `
-      <div class="topbar">
-        <div><h1 id="pageTitle">Visão Geral</h1><div class="desc" id="pageDesc">Painel do talhão.</div></div>
-        <div class="context-pill" id="contextPill"></div>
-      </div>
-      <div id="panels"></div>
-      <footer class="credit" id="footerCredit">Dados ao vivo via API (${API_BASE}) — banco PostgreSQL/PostGIS, talhão ${DATA.talhao.nome} / ${DATA.talhao.fazenda}. Fórmulas de calagem e NPK são metodologias-padrão configuráveis — ajuste conforme o manual de recomendação da sua região/laboratório antes de qualquer aplicação em campo.</footer>
-    `;
-    renderContext();
-    setTab('dashboard');
-  } catch (err) {
-    if (err.semTalhoes) {
-      main.innerHTML = `
-        <div class="topbar">
-          <div><h1 id="pageTitle">Bem-vindo(a)!</h1><div class="desc" id="pageDesc">Você ainda não tem nenhum talhão cadastrado — vamos criar o primeiro logo abaixo.</div></div>
-        </div>
-        <div id="panels"></div>
-      `;
-      setTab('cadastro');
-      return;
-    }
-    main.innerHTML = `<div style="max-width:520px;margin:60px auto;text-align:center;">
-      <h2 style="font-family:'Space Grotesk',sans-serif;">Não consegui falar com a API</h2>
-      <p style="color:var(--ink-soft);font-size:13px;line-height:1.6;">
-        ${err.message}<br><br>
-        Verifique se o backend está rodando em <code class="mono">${API_BASE}</code>
-        (veja o README do pacote <code class="mono">backend_agricultura_precisao.zip</code> —
-        <code class="mono">docker compose up</code> ou <code class="mono">uvicorn main:app --port 8000</code>).
-      </p>
-      <button class="btn" onclick="boot()" style="margin-top:10px;">Tentar novamente</button>
-    </div>`;
+  DATA = null; CURRENT_TALHAO_ID = null; NAV.sel = null; NAV.busca = '';
+  const busca = document.getElementById('nvBusca'); if (busca) busca.value = '';
+  main.innerHTML = `
+    <div class="tb">
+      <button class="tb-btn tb-menu" onclick="document.body.classList.add('nv-aberto')" data-tip="Produtores e talhões" aria-label="Abrir a lista de produtores e talhões">${ico('menu')}</button>
+      <div class="tb-tools" id="tbTools" role="toolbar" aria-label="Módulos"></div>
+      <div class="context-pill" id="contextPill" hidden></div>
+    </div>
+    <div class="tb-crumb" id="tbCrumb"></div>
+    <div id="panels"><div class="hint" style="padding:60px 0;text-align:center;">Carregando dados de ${API_BASE} …</div></div>
+    <footer class="credit" id="footerCredit">Fórmulas de calagem e NPK são metodologias-padrão configuráveis — ajuste conforme o manual de recomendação da sua região/laboratório antes de qualquer aplicação em campo.</footer>`;
+  if (!main.dataset.ok) {
+    main.dataset.ok = 1;
+    main.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && !b.disabled) setTab(b.dataset.tab); });
   }
+  navLigarEventos();
+  try {
+    await navCarregar();
+  } catch (err) {
+    document.getElementById('panels').innerHTML = `<div style="max-width:520px;margin:60px auto;text-align:center;">
+      <h2 style="font-family:'Space Grotesk',sans-serif;">Não consegui falar com a API</h2>
+      <p style="color:var(--ink-soft);font-size:13px;line-height:1.6;">${escHtml(err.message)}<br><br>Verifique se o backend está no ar em <code class="mono">${API_BASE}</code>.</p>
+      <button class="btn" onclick="boot()" style="margin-top:10px;">Tentar novamente</button></div>`;
+    return;
+  }
+  const ids = navTodosTalhoes().map(t => t.id);
+  let ultimo = null; try { ultimo = localStorage.getItem(ULTIMO_TALHAO_KEY); } catch(_){}
+  const alvo = (TALHAO_ID_INICIAL && ids.includes(TALHAO_ID_INICIAL)) ? TALHAO_ID_INICIAL : (ids.includes(ultimo) ? ultimo : null);
+  if (alvo) await selecionarTalhao(alvo, 'inicio');
+  else { renderContext(); setTab('inicio'); }
 }
 
 /* Página estática original (dados congelados) só é montada DEPOIS que DATA/GEO existem */
