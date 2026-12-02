@@ -418,15 +418,58 @@ def excluir_talhao(talhao_id: str, usuario_id: str = Depends(get_usuario_atual))
 
 
 @app.post("/talhoes/{talhao_id}/safras")
-def criar_safra(talhao_id: str, nome: str = Form(...), cultura: str = Form(""),
+def criar_safra(talhao_id: str, nome: str = Form(""), cultura: str = Form(""),
                  cultivar: str = Form(""), produtividade_esperada: float | None = Form(None),
-                 usuario_id: str = Depends(get_usuario_atual)):
+                 cad_safra_id: str | None = Form(None), cultura_id: str | None = Form(None),
+                 cultivar_id: str | None = Form(None), usuario_id: str = Depends(get_usuario_atual)):
+    """
+    Vincula uma safra ao talhão. O caminho normal é escolher nos cadastros básicos
+    (cad_safra_id, cultura_id, cultivar_id); os nomes são copiados do cadastro.
+    Ainda aceita nome/cultura em texto, para compatibilidade.
+    """
     with get_cursor() as cur:
         if not _dono_talhao(cur, talhao_id, usuario_id):
             raise HTTPException(404, "Talhão não encontrado.")
-        cur.execute("""INSERT INTO safras (talhao_id, nome, cultura, cultivar, produtividade_esperada)
-                       VALUES (%s,%s,%s,%s,%s) RETURNING id, nome, cultura;""",
-                    (talhao_id, nome, cultura, cultivar, produtividade_esperada))
+        data_inicio = None
+        if cad_safra_id or cultura_id or cultivar_id:
+            try:
+                if cad_safra_id:
+                    cur.execute("SELECT nome, data_inicio FROM cad_safras WHERE id = %s AND usuario_id = %s;", (cad_safra_id, usuario_id))
+                    r = cur.fetchone()
+                    if not r:
+                        raise HTTPException(400, "Safra não encontrada nos cadastros básicos.")
+                    nome, data_inicio = r["nome"], r["data_inicio"]
+                    cur.execute("SELECT 1 FROM safras WHERE talhao_id = %s AND cad_safra_id = %s;", (talhao_id, cad_safra_id))
+                    if cur.fetchone():
+                        raise HTTPException(409, f"O talhão já tem a safra {nome}.")
+                if cultura_id:
+                    cur.execute("SELECT nome FROM cad_culturas WHERE id = %s AND usuario_id = %s;", (cultura_id, usuario_id))
+                    r = cur.fetchone()
+                    if not r:
+                        raise HTTPException(400, "Cultura não encontrada nos cadastros básicos.")
+                    cultura = r["nome"]
+                if cultivar_id:
+                    cur.execute("""SELECT cv.nome FROM cad_cultivares cv JOIN cad_culturas c ON c.id = cv.cultura_id
+                                   WHERE cv.id = %s AND c.usuario_id = %s AND (%s::uuid IS NULL OR c.id = %s::uuid);""",
+                                (cultivar_id, usuario_id, cultura_id, cultura_id))
+                    r = cur.fetchone()
+                    if not r:
+                        raise HTTPException(400, "Cultivar não encontrada para essa cultura.")
+                    cultivar = r["nome"]
+            except psycopg2.errors.UndefinedTable:
+                raise HTTPException(409, CADASTROS_DICA_SQL)
+        if not (nome or "").strip():
+            raise HTTPException(400, "Escolha a safra.")
+        if cad_safra_id or cultura_id or cultivar_id:
+            cur.execute("""INSERT INTO safras (talhao_id, nome, cultura, cultivar, produtividade_esperada, data_inicio,
+                                               cad_safra_id, cultura_id, cultivar_id)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id, nome, cultura, cultivar;""",
+                        (talhao_id, nome.strip(), cultura, cultivar, produtividade_esperada, data_inicio,
+                         cad_safra_id, cultura_id, cultivar_id))
+        else:
+            cur.execute("""INSERT INTO safras (talhao_id, nome, cultura, cultivar, produtividade_esperada)
+                           VALUES (%s,%s,%s,%s,%s) RETURNING id, nome, cultura;""",
+                        (talhao_id, nome.strip(), cultura, cultivar, produtividade_esperada))
         return cur.fetchone()
 
 
@@ -1650,3 +1693,279 @@ def projeto_terraco_geojson(projeto_id: str, usuario_id: str = Depends(get_usuar
         rows = cur.fetchall()
     return {"type": "FeatureCollection", "features": [
         {"type": "Feature", "geometry": r.pop("g"), "properties": r} for r in rows]}
+
+
+
+# ============================================================
+# Cadastros básicos: safras, culturas e cultivares, fertilizantes e corretivos
+# Cada usuário tem os seus. Tabelas: migracoes/003_cadastros_basicos.sql
+# ============================================================
+from datetime import date as _date
+
+CADASTROS_DICA_SQL = ("As tabelas de cadastros básicos ainda não existem no banco. Rode no SQL Editor do Supabase "
+                      "o conteúdo do arquivo migracoes/003_cadastros_basicos.sql.")
+
+
+@contextmanager
+def _cursor_cad():
+    try:
+        with get_cursor() as cur:
+            yield cur
+    except psycopg2.errors.UndefinedTable:
+        raise HTTPException(409, CADASTROS_DICA_SQL)
+    except psycopg2.errors.UniqueViolation:
+        raise HTTPException(409, "Já existe um cadastro com esse nome.")
+
+
+def _cadastros(cur, usuario_id):
+    cur.execute("""SELECT s.id, s.nome, s.data_inicio, s.data_fim,
+                          (SELECT count(*) FROM safras t WHERE t.cad_safra_id = s.id) AS n_talhoes
+                   FROM cad_safras s WHERE s.usuario_id = %s ORDER BY s.nome DESC;""", (usuario_id,))
+    safras = cur.fetchall()
+    cur.execute("SELECT id, nome FROM cad_culturas WHERE usuario_id = %s ORDER BY lower(nome);", (usuario_id,))
+    culturas = cur.fetchall()
+    cur.execute("""SELECT cv.id, cv.cultura_id, cv.nome, cv.ciclo FROM cad_cultivares cv
+                   JOIN cad_culturas c ON c.id = cv.cultura_id WHERE c.usuario_id = %s ORDER BY lower(cv.nome);""", (usuario_id,))
+    cultivares = cur.fetchall()
+    for c in culturas:
+        c["cultivares"] = [cv for cv in cultivares if cv["cultura_id"] == c["id"]]
+    cur.execute("""SELECT id, tipo, nome, n, p2o5, k2o, s, cao, mgo, prnt FROM cad_insumos
+                   WHERE usuario_id = %s ORDER BY tipo, lower(nome);""", (usuario_id,))
+    return {"safras": safras, "culturas": culturas, "insumos": cur.fetchall()}
+
+
+@app.get("/cadastros")
+def listar_cadastros(usuario_id: str = Depends(get_usuario_atual)):
+    """Todos os cadastros básicos do usuário numa chamada só."""
+    with _cursor_cad() as cur:
+        return _cadastros(cur, usuario_id)
+
+
+CULTURAS_PADRAO = ["Soja", "Milho", "Trigo", "Aveia", "Feijão", "Arroz", "Sorgo", "Canola", "Cevada", "Azevém"]
+INSUMOS_PADRAO = [
+    ("fertilizante", "Ureia", 45, 0, 0, 0, 0, 0, None),
+    ("fertilizante", "MAP (11-52-00)", 11, 52, 0, 1, 0, 0, None),
+    ("fertilizante", "DAP (18-46-00)", 18, 46, 0, 0, 0, 0, None),
+    ("fertilizante", "Superfosfato Simples (SSP)", 0, 18, 0, 12, 0, 0, None),
+    ("fertilizante", "Superfosfato Triplo (TSP)", 0, 41, 0, 1, 0, 0, None),
+    ("fertilizante", "Cloreto de Potássio (KCl)", 0, 0, 60, 0, 0, 0, None),
+    ("fertilizante", "Sulfato de Amônio", 21, 0, 0, 24, 0, 0, None),
+    ("fertilizante", "NPK 05-20-20", 5, 20, 20, 0, 0, 0, None),
+    ("corretivo", "Calcário dolomítico (PRNT 80%)", 0, 0, 0, 0, 28, 14, 80),
+    ("corretivo", "Calcário calcítico (PRNT 85%)", 0, 0, 0, 0, 45, 3, 85),
+    ("corretivo", "Calcário filler (PRNT 95%)", 0, 0, 0, 0, 30, 15, 95),
+]
+
+
+@app.post("/cadastros/padrao")
+def carregar_cadastros_padrao(usuario_id: str = Depends(get_usuario_atual)):
+    """Preenche listas vazias com valores de referência: safras atual e seguinte, culturas e insumos comuns."""
+    hoje = _date.today()
+    ano = hoje.year if hoje.month >= 7 else hoje.year - 1
+    with _cursor_cad() as cur:
+        cur.execute("SELECT count(*) AS n FROM cad_safras WHERE usuario_id = %s;", (usuario_id,))
+        if cur.fetchone()["n"] == 0:
+            for a in (ano, ano + 1):
+                cur.execute("""INSERT INTO cad_safras (usuario_id, nome, data_inicio, data_fim) VALUES (%s,%s,%s,%s)
+                               ON CONFLICT DO NOTHING;""", (usuario_id, f"{a}/{str(a + 1)[-2:]}", _date(a, 7, 1), _date(a + 1, 6, 30)))
+        cur.execute("SELECT count(*) AS n FROM cad_culturas WHERE usuario_id = %s;", (usuario_id,))
+        if cur.fetchone()["n"] == 0:
+            for c in CULTURAS_PADRAO:
+                cur.execute("INSERT INTO cad_culturas (usuario_id, nome) VALUES (%s,%s) ON CONFLICT DO NOTHING;", (usuario_id, c))
+        cur.execute("SELECT count(*) AS n FROM cad_insumos WHERE usuario_id = %s;", (usuario_id,))
+        if cur.fetchone()["n"] == 0:
+            for t in INSUMOS_PADRAO:
+                cur.execute("""INSERT INTO cad_insumos (usuario_id, tipo, nome, n, p2o5, k2o, s, cao, mgo, prnt)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING;""", (usuario_id, *t))
+        return _cadastros(cur, usuario_id)
+
+
+class CadSafraBody(BaseModel):
+    nome: str
+    data_inicio: _date | None = None
+    data_fim: _date | None = None
+
+
+class CadCulturaBody(BaseModel):
+    nome: str
+
+
+class CadCultivarBody(BaseModel):
+    cultura_id: str
+    nome: str
+    ciclo: str = ""
+
+
+class CadInsumoBody(BaseModel):
+    tipo: Literal["fertilizante", "corretivo"]
+    nome: str
+    n: float = 0
+    p2o5: float = 0
+    k2o: float = 0
+    s: float = 0
+    cao: float = 0
+    mgo: float = 0
+    prnt: float | None = None
+
+
+def _nome_ok(nome: str) -> str:
+    nome = (nome or "").strip()
+    if not nome:
+        raise HTTPException(400, "Informe o nome.")
+    return nome[:200]
+
+
+def _garantias_ok(b: "CadInsumoBody"):
+    for k in ("n", "p2o5", "k2o", "s", "cao", "mgo"):
+        if not 0 <= getattr(b, k) <= 100:
+            raise HTTPException(400, "As garantias devem ficar entre 0 e 100%.")
+    if b.tipo == "corretivo" and (b.prnt is None or not 0 < b.prnt <= 150):
+        raise HTTPException(400, "Informe o PRNT do corretivo (%).")
+
+
+@app.post("/cadastros/safras")
+def criar_cad_safra(body: CadSafraBody, usuario_id: str = Depends(get_usuario_atual)):
+    if body.data_inicio and body.data_fim and body.data_fim < body.data_inicio:
+        raise HTTPException(400, "A data de fim é anterior à de início.")
+    with _cursor_cad() as cur:
+        cur.execute("""INSERT INTO cad_safras (usuario_id, nome, data_inicio, data_fim) VALUES (%s,%s,%s,%s)
+                       RETURNING id, nome, data_inicio, data_fim;""", (usuario_id, _nome_ok(body.nome), body.data_inicio, body.data_fim))
+        return cur.fetchone()
+
+
+@app.put("/cadastros/safras/{cid}")
+def editar_cad_safra(cid: str, body: CadSafraBody, usuario_id: str = Depends(get_usuario_atual)):
+    if body.data_inicio and body.data_fim and body.data_fim < body.data_inicio:
+        raise HTTPException(400, "A data de fim é anterior à de início.")
+    nome = _nome_ok(body.nome)
+    with _cursor_cad() as cur:
+        cur.execute("""UPDATE cad_safras SET nome = %s, data_inicio = %s, data_fim = %s WHERE id = %s AND usuario_id = %s
+                       RETURNING id, nome, data_inicio, data_fim;""", (nome, body.data_inicio, body.data_fim, cid, usuario_id))
+        r = cur.fetchone()
+        if not r:
+            raise HTTPException(404, "Safra não encontrada.")
+        cur.execute("UPDATE safras SET nome = %s WHERE cad_safra_id = %s;", (nome, cid))   # mantém os talhões coerentes
+        return r
+
+
+@app.delete("/cadastros/safras/{cid}")
+def excluir_cad_safra(cid: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_cad() as cur:
+        cur.execute("SELECT nome FROM cad_safras WHERE id = %s AND usuario_id = %s;", (cid, usuario_id))
+        r = cur.fetchone()
+        if not r:
+            raise HTTPException(404, "Safra não encontrada.")
+        cur.execute("SELECT count(*) AS n FROM safras WHERE cad_safra_id = %s;", (cid,))
+        n = cur.fetchone()["n"]
+        if n:
+            raise HTTPException(409, f"A safra {r['nome']} está em uso em {n} talhão(ões). Exclua a safra nesses talhões antes.")
+        cur.execute("DELETE FROM cad_safras WHERE id = %s;", (cid,))
+        return {"excluido": True}
+
+
+@app.post("/cadastros/culturas")
+def criar_cad_cultura(body: CadCulturaBody, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_cad() as cur:
+        cur.execute("INSERT INTO cad_culturas (usuario_id, nome) VALUES (%s,%s) RETURNING id, nome;", (usuario_id, _nome_ok(body.nome)))
+        return {**cur.fetchone(), "cultivares": []}
+
+
+@app.put("/cadastros/culturas/{cid}")
+def editar_cad_cultura(cid: str, body: CadCulturaBody, usuario_id: str = Depends(get_usuario_atual)):
+    nome = _nome_ok(body.nome)
+    with _cursor_cad() as cur:
+        cur.execute("UPDATE cad_culturas SET nome = %s WHERE id = %s AND usuario_id = %s RETURNING id, nome;", (nome, cid, usuario_id))
+        r = cur.fetchone()
+        if not r:
+            raise HTTPException(404, "Cultura não encontrada.")
+        cur.execute("UPDATE safras SET cultura = %s WHERE cultura_id = %s;", (nome, cid))
+        return r
+
+
+@app.delete("/cadastros/culturas/{cid}")
+def excluir_cad_cultura(cid: str, usuario_id: str = Depends(get_usuario_atual)):
+    """Exclui a cultura e as cultivares dela. As safras dos talhões guardam o nome em texto."""
+    with _cursor_cad() as cur:
+        cur.execute("DELETE FROM cad_culturas WHERE id = %s AND usuario_id = %s RETURNING nome;", (cid, usuario_id))
+        if not cur.fetchone():
+            raise HTTPException(404, "Cultura não encontrada.")
+        return {"excluido": True}
+
+
+def _dono_cultura(cur, cultura_id, usuario_id):
+    cur.execute("SELECT 1 FROM cad_culturas WHERE id = %s AND usuario_id = %s;", (cultura_id, usuario_id))
+    return cur.fetchone() is not None
+
+
+@app.post("/cadastros/cultivares")
+def criar_cad_cultivar(body: CadCultivarBody, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_cad() as cur:
+        if not _dono_cultura(cur, body.cultura_id, usuario_id):
+            raise HTTPException(404, "Cultura não encontrada.")
+        cur.execute("""INSERT INTO cad_cultivares (cultura_id, nome, ciclo) VALUES (%s,%s,%s)
+                       RETURNING id, cultura_id, nome, ciclo;""", (body.cultura_id, _nome_ok(body.nome), body.ciclo.strip()[:100]))
+        return cur.fetchone()
+
+
+@app.put("/cadastros/cultivares/{cid}")
+def editar_cad_cultivar(cid: str, body: CadCultivarBody, usuario_id: str = Depends(get_usuario_atual)):
+    nome = _nome_ok(body.nome)
+    with _cursor_cad() as cur:
+        if not _dono_cultura(cur, body.cultura_id, usuario_id):
+            raise HTTPException(404, "Cultura não encontrada.")
+        cur.execute("""UPDATE cad_cultivares cv SET nome = %s, ciclo = %s, cultura_id = %s
+                       FROM cad_culturas c WHERE cv.id = %s AND c.id = cv.cultura_id AND c.usuario_id = %s
+                       RETURNING cv.id, cv.cultura_id, cv.nome, cv.ciclo;""",
+                    (nome, body.ciclo.strip()[:100], body.cultura_id, cid, usuario_id))
+        r = cur.fetchone()
+        if not r:
+            raise HTTPException(404, "Cultivar não encontrada.")
+        cur.execute("UPDATE safras SET cultivar = %s WHERE cultivar_id = %s;", (nome, cid))
+        return r
+
+
+@app.delete("/cadastros/cultivares/{cid}")
+def excluir_cad_cultivar(cid: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_cad() as cur:
+        cur.execute("""DELETE FROM cad_cultivares cv USING cad_culturas c
+                       WHERE cv.id = %s AND c.id = cv.cultura_id AND c.usuario_id = %s RETURNING cv.id;""", (cid, usuario_id))
+        if not cur.fetchone():
+            raise HTTPException(404, "Cultivar não encontrada.")
+        return {"excluido": True}
+
+
+INSUMO_CAMPOS = "id, tipo, nome, n, p2o5, k2o, s, cao, mgo, prnt"
+
+
+@app.post("/cadastros/insumos")
+def criar_cad_insumo(body: CadInsumoBody, usuario_id: str = Depends(get_usuario_atual)):
+    _garantias_ok(body)
+    with _cursor_cad() as cur:
+        cur.execute(f"""INSERT INTO cad_insumos (usuario_id, tipo, nome, n, p2o5, k2o, s, cao, mgo, prnt)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {INSUMO_CAMPOS};""",
+                    (usuario_id, body.tipo, _nome_ok(body.nome), body.n, body.p2o5, body.k2o, body.s, body.cao, body.mgo,
+                     body.prnt if body.tipo == "corretivo" else None))
+        return cur.fetchone()
+
+
+@app.put("/cadastros/insumos/{cid}")
+def editar_cad_insumo(cid: str, body: CadInsumoBody, usuario_id: str = Depends(get_usuario_atual)):
+    _garantias_ok(body)
+    with _cursor_cad() as cur:
+        cur.execute(f"""UPDATE cad_insumos SET tipo=%s, nome=%s, n=%s, p2o5=%s, k2o=%s, s=%s, cao=%s, mgo=%s, prnt=%s
+                        WHERE id = %s AND usuario_id = %s RETURNING {INSUMO_CAMPOS};""",
+                    (body.tipo, _nome_ok(body.nome), body.n, body.p2o5, body.k2o, body.s, body.cao, body.mgo,
+                     body.prnt if body.tipo == "corretivo" else None, cid, usuario_id))
+        r = cur.fetchone()
+        if not r:
+            raise HTTPException(404, "Insumo não encontrado.")
+        return r
+
+
+@app.delete("/cadastros/insumos/{cid}")
+def excluir_cad_insumo(cid: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_cad() as cur:
+        cur.execute("DELETE FROM cad_insumos WHERE id = %s AND usuario_id = %s RETURNING id;", (cid, usuario_id))
+        if not cur.fetchone():
+            raise HTTPException(404, "Insumo não encontrado.")
+        return {"excluido": True}
