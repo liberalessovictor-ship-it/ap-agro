@@ -272,7 +272,13 @@ async def criar_talhao(fazenda_id: str, nome: str = Form(...), sistema_plantio: 
         cur.execute("""INSERT INTO talhoes (fazenda_id, nome, geom, sistema_plantio)
                        VALUES (%s,%s, ST_GeomFromText(%s,4326), %s)
                        RETURNING id, nome, area_ha;""", (fazenda_id, nome, wkt, sistema_plantio))
-        return cur.fetchone()
+        novo = cur.fetchone()
+        cur.execute("""SELECT p.id AS propriedade_id,
+                              (SELECT count(*) FROM talhoes t2 JOIN fazendas f2 ON f2.id = t2.fazenda_id
+                               WHERE f2.propriedade_id = p.id) AS n_talhoes_propriedade
+                       FROM fazendas f JOIN propriedades p ON p.id = f.propriedade_id
+                       WHERE f.id = %s;""", (fazenda_id,))
+        return {**novo, **cur.fetchone()}
 
 
 @app.get("/talhoes")
@@ -280,7 +286,7 @@ def listar_talhoes(usuario_id: str = Depends(get_usuario_atual)):
     """Lista os talhões do usuário logado — alimenta o seletor de talhão do app."""
     with get_cursor() as cur:
         cur.execute("""
-            SELECT t.id, t.nome, t.area_ha, f.nome AS fazenda, p.nome AS propriedade,
+            SELECT t.id, t.nome, t.area_ha, f.nome AS fazenda, p.nome AS propriedade, p.id AS propriedade_id,
                    (SELECT count(*) FROM safras s WHERE s.talhao_id = t.id) AS n_safras,
                    (SELECT count(*) FROM amostras a WHERE a.talhao_id = t.id) AS n_amostras
             FROM talhoes t
@@ -779,7 +785,7 @@ def dados_completos_app(talhao_id: str, safra_id: str | None = None, usuario_id:
     with get_cursor() as cur:
         # --- talhão ---
         cur.execute("""
-            SELECT t.id, t.nome, t.area_ha, f.nome AS fazenda, p.nome AS propriedade,
+            SELECT t.id, t.nome, t.area_ha, f.nome AS fazenda, p.nome AS propriedade, p.id AS propriedade_id,
                    ST_AsGeoJSON(t.geom)::json AS geometria
             FROM talhoes t
             JOIN fazendas f ON f.id = t.fazenda_id
@@ -856,8 +862,7 @@ def dados_completos_app(talhao_id: str, safra_id: str | None = None, usuario_id:
     lons = [c[0] for c in field_coords]
     lats = [c[1] for c in field_coords]
     minx, maxx, miny, maxy = min(lons), max(lons), min(lats), max(lats)
-    W = 1000.0
-    H = W * (maxy - miny) / (maxx - minx)
+    W, H = _viewbox(minx, maxx, miny, maxy)
 
     def norm(lon, lat):
         nx = (lon - minx) / (maxx - minx) * W
@@ -888,7 +893,7 @@ def dados_completos_app(talhao_id: str, safra_id: str | None = None, usuario_id:
 
     return {
         "talhao": {
-            "nome": talhao["nome"], "fazenda": talhao["fazenda"], "propriedade": talhao["propriedade"],
+            "nome": talhao["nome"], "fazenda": talhao["fazenda"], "propriedade": talhao["propriedade"], "propriedade_id": talhao["propriedade_id"],
             "area_ha": round(float(talhao["area_ha"]), 2), "n_amostras": len(samples),
         },
         "samples": samples,
@@ -1227,8 +1232,7 @@ def obter_relevo(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
     anel = row["g"]["coordinates"][0]
     lons, lats = [c[0] for c in anel], [c[1] for c in anel]
     minx, maxx, miny, maxy = min(lons), max(lons), min(lats), max(lats)
-    W = 1000.0
-    H = W * (maxy - miny) / (maxx - minx)
+    W, H = _viewbox(minx, maxx, miny, maxy)
     return {
         "disponivel": True, "fonte": rel["fonte"], "resolucao_m": rel["resolucao_m"], "gerado_em": rel["gerado_em"],
         "zmin": rel["zmin"], "zmax": rel["zmax"], "nx": rel["nx"], "ny": rel["ny"], "z": rel["z"],
@@ -1237,3 +1241,54 @@ def obter_relevo(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
         "gy0": H - (rel["lat0"] - miny) / (maxy - miny) * H,
         "gdy": -rel["dlat"] / (maxy - miny) * H,
     }
+
+
+# ============================================================
+# Mapa da propriedade — todos os talhões juntos, na posição real
+# ============================================================
+def _viewbox(minx, maxx, miny, maxy, W=1000.0):
+    """Largura fixa de 1000 unidades de tela; altura proporcional ao tamanho REAL do terreno.
+    1° de longitude é mais curto que 1° de latitude (cos da latitude) — sem essa correção
+    os mapas saem achatados na vertical."""
+    fx = math.cos(math.radians((miny + maxy) / 2))
+    return W, W * (maxy - miny) / ((maxx - minx) * fx)
+
+
+@app.get("/propriedades/{propriedade_id}/mapa")
+def mapa_propriedade(propriedade_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    """
+    Monta o mapa da propriedade a partir dos limites de todos os talhões dela. Não guarda nada:
+    é calculado na hora, então já reflete qualquer talhão novo (ou excluído).
+    """
+    with get_cursor() as cur:
+        if not _dono_propriedade(cur, propriedade_id, usuario_id):
+            raise HTTPException(404, "Propriedade não encontrada.")
+        cur.execute("SELECT id, nome FROM propriedades WHERE id = %s;", (propriedade_id,))
+        prop = cur.fetchone()
+        cur.execute("""
+            SELECT t.id, t.nome, t.area_ha, f.nome AS fazenda,
+                   (SELECT count(*) FROM safras s WHERE s.talhao_id = t.id) AS n_safras,
+                   (SELECT count(*) FROM amostras a WHERE a.talhao_id = t.id) AS n_amostras,
+                   ST_AsGeoJSON(t.geom)::json AS g
+            FROM talhoes t JOIN fazendas f ON f.id = t.fazenda_id
+            WHERE f.propriedade_id = %s
+            ORDER BY f.nome, t.nome;
+        """, (propriedade_id,))
+        rows = cur.fetchall()
+    if not rows:
+        return {"propriedade": prop, "viewBox": None, "area_total_ha": 0, "talhoes": []}
+
+    aneis = [r["g"]["coordinates"][0] for r in rows]
+    lons = [c[0] for a in aneis for c in a]
+    lats = [c[1] for a in aneis for c in a]
+    minx, maxx, miny, maxy = min(lons), max(lons), min(lats), max(lats)
+    W, H = _viewbox(minx, maxx, miny, maxy)
+
+    def norm(c):
+        return [round((c[0] - minx) / (maxx - minx) * W, 1), round(H - (c[1] - miny) / (maxy - miny) * H, 1)]
+
+    talhoes = [{"id": r["id"], "nome": r["nome"], "fazenda": r["fazenda"], "area_ha": float(r["area_ha"]),
+                "n_safras": r["n_safras"], "n_amostras": r["n_amostras"], "anel": [norm(c) for c in a]}
+               for r, a in zip(rows, aneis)]
+    return {"propriedade": prop, "viewBox": [0, 0, round(W, 1), round(H, 1)],
+            "area_total_ha": round(sum(t["area_ha"] for t in talhoes), 2), "talhoes": talhoes}
