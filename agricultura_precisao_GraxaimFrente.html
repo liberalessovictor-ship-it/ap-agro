@@ -2971,12 +2971,20 @@ function mjProdLinha(p = {}){
     <input type="number" step="any" name="p_dose" placeholder="Dose" value="${escHtml(p.dose ?? '')}" aria-label="Dose"><select name="p_un" aria-label="Unidade">${OP_UN_DOSE.map(u => `<option ${u === (p.unidade || 'L/ha') ? 'selected' : ''}>${u}</option>`).join('')}</select>
     <button type="button" class="btn ghost cad-mini" data-mj-rmprod aria-label="Remover produto">×</button></div>`;
 }
+function mjOpcoesCultivar(cult, d = {}){
+  const lst = cult ? cult.cultivares : [], sel = (lst.find(v => v.id === d.cultivar_id) || lst.find(v => v.nome === d.cultivar) || {}).id;
+  return [['', cult ? (lst.length ? 'Não informada' : 'Nenhuma cultivar cadastrada') : 'Escolha a cultura'], ...lst.map(v => [v.id, v.nome + (v.ciclo ? ' · ' + v.ciclo : '')]),
+    ...(d.cultivar && !sel && cult && cult.nome === d.cultura ? [['__antiga__', d.cultivar + ' (fora dos cadastros)']] : [])]
+    .map(([v, t]) => `<option value="${escHtml(v)}" ${(v && v === sel) || (v === '__antiga__' && !sel && d.cultivar) ? 'selected' : ''}>${escHtml(t)}</option>`).join('');
+}
 function mjCamposTipo(tipo, d){
   if (tipo === 'semeadura') {
-    const culturas = CAD.culturas.length ? [['', '—'], ...CAD.culturas.map(c => [c.nome, c.nome])] : null;
-    const cult = CAD.culturas.find(c => c.nome === d.cultura);
-    return `<div class="row">${culturas ? mjSel('Cultura', 'cultura', culturas, d.cultura) : mjCampo('Cultura', 'cultura', d.cultura)}
-      ${culturas ? `<div class="field"><label>Cultivar</label><input type="text" name="cultivar" list="mjCultivares" value="${escHtml(d.cultivar || '')}" placeholder="Escolha ou digite"><datalist id="mjCultivares">${(cult ? cult.cultivares : []).map(v => `<option value="${escHtml(v.nome)}">`).join('')}</datalist></div>` : mjCampo('Cultivar', 'cultivar', d.cultivar)}</div>
+    const cult = CAD.culturas.find(c => c.id === d.cultura_id) || CAD.culturas.find(c => c.nome === d.cultura);
+    const opsC = [['', 'Selecione…'], ...CAD.culturas.map(c => [c.id, c.nome])];
+    if (d.cultura && !cult) opsC.push(['__antiga__', d.cultura + ' (fora dos cadastros)']);
+    return `${CAD.culturas.length ? '' : '<div class="note" style="margin-bottom:10px">Nenhuma cultura nos cadastros básicos. <button type="button" class="btn ghost cad-mini" data-mj-cad>Abrir cadastros básicos</button></div>'}
+      <div class="row">${mjSel('Cultura (cadastros básicos)', 'cultura_id', opsC, cult ? cult.id : (d.cultura ? '__antiga__' : ''))}
+      <div class="field"><label>Cultivar</label><select name="cultivar_id">${mjOpcoesCultivar(cult, d)}</select></div></div>
       <div class="row">${mjCampo('Espaçamento entre linhas (cm)', 'espacamento_cm', d.espacamento_cm, 'placeholder="45"', 'number')}${mjCampo('Sementes por metro', 'sementes_m', d.sementes_m, 'placeholder="14"', 'number')}${mjCampo('População alvo (plantas/ha)', 'populacao', d.populacao, '', 'number')}</div>
       <div class="row">${mjCampo('Profundidade (cm)', 'profundidade_cm', d.profundidade_cm, '', 'number')}${mjCampo('Velocidade (km/h)', 'velocidade_kmh', d.velocidade_kmh, '', 'number')}${mjCampo('PMS (g)', 'pms_g', d.pms_g, '', 'number')}${mjCampo('Germinação (%)', 'germinacao_pct', d.germinacao_pct, '', 'number')}</div>
       <div class="row">${mjCampo('Tratamento de sementes', 'tratamento', d.tratamento)}${mjCampo('Inoculante', 'inoculante', d.inoculante)}</div>`;
@@ -3002,7 +3010,12 @@ function mjCamposTipo(tipo, d){
 }
 function mjLerDados(f, tipo){
   const g = n => f.elements[n] ? f.elements[n].value.trim() : '', nn = n => num(g(n));
-  if (tipo === 'semeadura') return { cultura: g('cultura'), cultivar: g('cultivar'), espacamento_cm: nn('espacamento_cm'), sementes_m: nn('sementes_m'), populacao: nn('populacao'), profundidade_cm: nn('profundidade_cm'), velocidade_kmh: nn('velocidade_kmh'), pms_g: nn('pms_g'), germinacao_pct: nn('germinacao_pct'), tratamento: g('tratamento'), inoculante: g('inoculante') };
+  if (tipo === 'semeadura') {
+    const cid = g('cultura_id'), c = CAD.culturas.find(x => x.id === cid), vid = g('cultivar_id'), v = c && c.cultivares.find(x => x.id === vid);
+    const ant = f._mjAntigo || {};
+    return { cultura_id: c ? c.id : null, cultura: c ? c.nome : (cid === '__antiga__' ? ant.cultura || '' : ''), cultivar_id: v ? v.id : null,
+      cultivar: v ? v.nome : (vid === '__antiga__' ? ant.cultivar || '' : ''), espacamento_cm: nn('espacamento_cm'), sementes_m: nn('sementes_m'), populacao: nn('populacao'), profundidade_cm: nn('profundidade_cm'), velocidade_kmh: nn('velocidade_kmh'), pms_g: nn('pms_g'), germinacao_pct: nn('germinacao_pct'), tratamento: g('tratamento'), inoculante: g('inoculante') };
+  }
   if (tipo === 'adubacao') return { momento: g('momento'), modo: g('modo'), produto_id: g('produto_cad') || null, produto: g('produto'), dose_kg_ha: nn('dose_kg_ha'), n: nn('n'), p2o5: nn('p2o5'), k2o: nn('k2o'), s: nn('s') };
   if (tipo === 'pulverizacao') {
     const produtos = [...f.querySelectorAll('.mj-prod')].map(r => ({ nome: r.querySelector('[name=p_nome]').value.trim(), ativo: r.querySelector('[name=p_ativo]').value.trim(), dose: num(r.querySelector('[name=p_dose]').value), unidade: r.querySelector('[name=p_un]').value })).filter(p => p.nome);
@@ -3011,24 +3024,35 @@ function mjLerDados(f, tipo){
   if (tipo === 'colheita') return { produtividade: nn('produtividade'), unidade: g('unidade') || 'sc', umidade_pct: nn('umidade_pct'), impureza_pct: nn('impureza_pct'), perdas: nn('perdas'), destino: g('destino') };
   return { descricao: g('descricao') };
 }
-function formOperacao(tipo, o){
+async function formOperacao(tipo, o){
+  if (!CAD.carregado || CAD.erro) await cadCarregar();
   const t = OP_TIPOS[tipo], d = (o && o.dados) || {}, hoje = new Date().toISOString().slice(0, 10);
-  const safraSel = o ? o.safra_id : CURRENT_SAFRA_ID;
+  // safra: lista dos cadastros básicos; a da operação (ou a atual do talhão) é achada pelo vínculo ou pelo nome
+  const safTal = SAFRAS_LIST.find(x => x.id === (o ? o.safra_id : CURRENT_SAFRA_ID));
+  const cadSaf = safTal && (CAD.safras.find(x => x.id === safTal.cad_safra_id) || CAD.safras.find(x => x.nome === safTal.nome));
+  const safraOpts = [['', 'Selecione…'], ...CAD.safras.map(x => [x.id, x.nome])];
+  if (o && o.safra_id && !cadSaf && safTal) safraOpts.push(['tal:' + safTal.id, safTal.nome + ' (fora dos cadastros)']);
+  const safraVal = cadSaf ? cadSaf.id : (o && o.safra_id && safTal ? 'tal:' + safTal.id : '');
   abrirDialogo(`<h3 class="mj-dlg-t" style="--c:${t.cor}">${ico(t.ico)} ${o ? 'Editar' : 'Registrar'} ${t.t.toLowerCase()}</h3>
     <div class="row">${mjSel('Situação', 'status', [['realizada', 'Realizada'], ['planejada', 'Planejada']], o ? o.status : 'realizada')}${mjCampo('Data', 'data_inicio', o ? o.data_inicio : hoje, 'required', 'date')}${mjCampo('Término (opcional)', 'data_fim', o && o.data_fim, '', 'date')}</div>
-    <div class="row">${mjSel('Safra', 'safra_id', [['', '— sem safra —'], ...SAFRAS_LIST.map(s => [s.id, s.nome + (s.cultura ? ' · ' + s.cultura : '')])], safraSel || '')}${mjCampo('Área (ha)', 'area_ha', o ? o.area_ha : (DATA.talhao.area_ha ? Math.round(DATA.talhao.area_ha * 100) / 100 : ''), '', 'number')}</div>
+    ${CAD.safras.length ? '' : '<div class="note" style="margin-bottom:10px">Nenhuma safra nos cadastros básicos. <button type="button" class="btn ghost cad-mini" data-mj-cad>Abrir cadastros básicos</button></div>'}
+    <div class="row">${mjSel('Safra (cadastros básicos)', 'safra_cad', safraOpts, safraVal)}${mjCampo('Área (ha)', 'area_ha', o ? o.area_ha : (DATA.talhao.area_ha ? Math.round(DATA.talhao.area_ha * 100) / 100 : ''), '', 'number')}</div>
     <fieldset class="mj-fs"><legend>Informações técnicas</legend>${mjCamposTipo(tipo, d)}<div class="mj-calcbox" id="mjCalc"></div></fieldset>
     <div class="row">${mjCampo('Responsável técnico', 'responsavel', o && o.responsavel)}${mjCampo('Operador', 'operador', o && o.operador)}${mjCampo('Máquina / implemento', 'maquina', o && o.maquina)}</div>
     <div class="row">${mjCampo('Custo (R$/ha)', 'custo_ha', o && o.custo_ha, '', 'number')}<div class="field" style="flex:2"><label>Observações</label><textarea name="observacoes" rows="2">${escHtml((o && o.observacoes) || '')}</textarea></div></div>`,
   async f => {
     const g = n => f.elements[n].value.trim();
-    const body = { tipo, status: g('status'), data_inicio: g('data_inicio'), data_fim: g('data_fim') || null, safra_id: g('safra_id') || null, area_ha: num(g('area_ha')),
+    const sv = g('safra_cad');
+    if (!sv) throw new Error('Selecione a safra (cadastros básicos).');
+    if (tipo === 'semeadura' && !g('cultura_id')) throw new Error('Selecione a cultura (cadastros básicos).');
+    const body = { tipo, status: g('status'), data_inicio: g('data_inicio'), data_fim: g('data_fim') || null,
+      cad_safra_id: sv.startsWith('tal:') ? null : sv, safra_id: sv.startsWith('tal:') ? sv.slice(4) : null, area_ha: num(g('area_ha')),
       responsavel: g('responsavel'), operador: g('operador'), maquina: g('maquina'), custo_ha: num(g('custo_ha')), observacoes: g('observacoes'), dados: mjLerDados(f, tipo) };
     if (!body.data_inicio) throw new Error('Informe a data.');
     await cadReq(o ? 'PUT' : 'POST', o ? `/operacoes/${o.id}` : `/talhoes/${CURRENT_TALHAO_ID}/operacoes`, body);
-    await manejoCarregar(); if (state.tab === 'manejo') renderPanel();
+    await Promise.all([manejoCarregar(), loadSafrasList(CURRENT_TALHAO_ID)]); renderContext(); if (state.tab === 'manejo') renderPanel();
   }, true);
-  const f = document.querySelector('#nvDlg form');
+  const f = document.querySelector('#nvDlg form'); f._mjAntigo = { cultura: d.cultura, cultivar: d.cultivar };
   const atualizar = () => { const c = opCalculos(tipo, mjLerDados(f, tipo), num(f.elements.area_ha.value)), el = document.getElementById('mjCalc'); el.innerHTML = c.length ? c.map(([k, v]) => `<div${k.startsWith('Atenção') ? ' class="mj-alerta"' : ''}><span>${escHtml(k)}</span><b>${escHtml(v)}</b></div>`).join('') : ''; el.hidden = !c.length; };
   f.addEventListener('input', e => {
     if (tipo === 'semeadura' && ['espacamento_cm', 'sementes_m', 'germinacao_pct'].includes(e.target.name)) {
@@ -3038,11 +3062,12 @@ function formOperacao(tipo, o){
     atualizar();
   });
   f.addEventListener('change', e => {
-    if (e.target.name === 'cultura') { const c = CAD.culturas.find(x => x.nome === e.target.value), dl = document.getElementById('mjCultivares'); if (dl) dl.innerHTML = (c ? c.cultivares : []).map(v => `<option value="${escHtml(v.nome)}">`).join(''); }
+    if (e.target.name === 'cultura_id') f.elements.cultivar_id.innerHTML = mjOpcoesCultivar(CAD.culturas.find(x => x.id === e.target.value));
     if (e.target.name === 'produto_cad') { const i = CAD.insumos.find(x => x.id === e.target.value); if (i) { f.elements.produto.value = i.nome; for (const k of ['n', 'p2o5', 'k2o', 's']) f.elements[k].value = +i[k] || ''; } }
     atualizar();
   });
   f.addEventListener('click', e => {
+    if (e.target.closest('[data-mj-cad]')) { document.getElementById('nvDlg').close(); setTab('cadastros'); return; }
     if (e.target.closest('[data-mj-addprod]')) { document.getElementById('mjProds').insertAdjacentHTML('beforeend', mjProdLinha()); }
     const rm = e.target.closest('[data-mj-rmprod]'); if (rm) { const ps = f.querySelectorAll('.mj-prod'); if (ps.length > 1) rm.closest('.mj-prod').remove(); else rm.closest('.mj-prod').querySelectorAll('input').forEach(i => i.value = ''); atualizar(); }
   });
