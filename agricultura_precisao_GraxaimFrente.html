@@ -94,6 +94,39 @@
   .grid.cols-2{ grid-template-columns: 1fr 1fr; }
   .grid.cols-3{ grid-template-columns: repeat(3,1fr); }
   .grid.map-layout{ grid-template-columns: 1.05fr 0.95fr; align-items:start; }
+  .lf-host{ height:440px; border-radius:6px; overflow:hidden; background:#2a3122; position:relative; }
+  .lf-carr{ color:#C9CEC0; padding:20px; font-size:13px; }
+  .lf-host.lf-semsat{ background:#EFECE0; }
+  .grid.map-layout.lf-over{ display:block; position:relative; isolation:isolate; z-index:0; }
+  .lf-host, .pn-mapcard{ isolation:isolate; z-index:0; }
+  .tb-drop{ z-index:1200 !important; } #tipFlutuante, #zoneTooltip{ z-index:1300 !important; }
+  @media (max-width:900px){ #sidebar{ z-index:1500 !important; } body.nv-aberto .nv-scrim{ z-index:1400 !important; } }
+  .lf-over > .card:first-child{ padding:0; overflow:hidden; position:relative; }
+  .lf-over .lf-host{ height:calc(100vh - 150px); min-height:520px; border-radius:var(--radius); }
+  .lf-over > .card:first-child > h3{ position:absolute; z-index:650; top:12px; left:12px; margin:0; background:rgba(255,255,255,.94); padding:8px 12px; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.18); max-width:calc(100% - 430px); }
+  .lf-over .lf-sob{ position:absolute; z-index:650; left:12px; bottom:28px; margin:0 !important; background:rgba(255,255,255,.94); padding:8px 12px; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.18); max-width:calc(100% - 440px); }
+  .lf-over > .card:nth-child(2){ position:absolute; z-index:700; top:12px; right:12px; width:390px; max-height:calc(100% - 24px); overflow-y:auto; background:rgba(255,255,255,.96); box-shadow:0 6px 24px rgba(0,0,0,.22); }
+  .lf-over.lf-info-off > .card:nth-child(2){ display:none; }
+  @media (min-width:901px){ .lf-over:not(.lf-info-off) .leaflet-bottom.leaflet-right{ right:414px; } }
+  .lf-over > .card:first-child > h3 .tag{ margin-left:8px; }
+  .lf-over.lf-info-off > .card:first-child > h3, .lf-over.lf-info-off .lf-sob{ max-width:calc(100% - 40px); }
+  .leaflet-container .lf-ctrl{ margin-top:62px !important; display:flex; gap:6px; flex-wrap:wrap; align-items:center; background:rgba(255,255,255,.94); padding:6px 8px; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.18); }
+  .lf-opac{ display:flex; align-items:center; gap:6px; font-size:12px; text-transform:none; letter-spacing:0; color:var(--ink); margin:0; }
+  .lf-opac input{ width:90px; padding:0; border:0; background:none; }
+  .lf-zonas .zone-path{ pointer-events:auto !important; cursor:crosshair; }
+  .lf-pt{ position:relative; }
+  .lf-pt i{ position:absolute; left:-6px; top:-6px; width:12px; height:12px; border-radius:50%; background:#fff; border:2px solid #23291F; box-sizing:border-box; }
+  .lf-pt span{ position:absolute; left:9px; top:-9px; font:600 12px 'IBM Plex Mono',monospace; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.9); white-space:nowrap; }
+  .rs-metr{ display:grid; gap:10px; }
+  .rs-metr b{ display:block; font-family:'Space Grotesk',sans-serif; font-size:22px; }
+  .rs-metr span{ font-size:12px; color:var(--ink-soft); }
+  @media (max-width:900px){
+    .grid.map-layout.lf-over{ display:grid; gap:16px; }
+    .lf-over > .card:nth-child(2){ position:static; width:auto; max-height:none; box-shadow:var(--shadow); }
+    .lf-over .lf-host{ height:65vh; min-height:360px; }
+    .lf-over > .card:first-child > h3, .lf-over .lf-sob{ max-width:calc(100% - 24px); }
+    .lf-over.lf-info-off > .card:nth-child(2){ display:block; }
+  }
   @media (max-width:900px){
     .grid.cols-2,.grid.cols-3,.grid.map-layout{ grid-template-columns:1fr; }
     #shell{ flex-direction:column; }
@@ -162,6 +195,12 @@
     box-shadow:var(--shadow); white-space:nowrap;
   }
   svg.fieldmap{ width:100%; height:auto; display:block; }
+  .sat-wrap{ position:relative; }
+  .sat-wrap.on svg.fieldmap{ background:#2a3122; border-radius:6px; }
+  .sat-ctrl{ position:absolute; top:8px; right:8px; }
+  .sat-attr{ position:absolute; right:8px; bottom:6px; font-size:10px; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.9); pointer-events:none; }
+  .field-outline.sat{ stroke:#ffffff; }
+  .sat-wrap.on .pt-label{ paint-order:stroke; stroke:#ffffff; stroke-width:4px; }
   .zone-path-blur{ pointer-events:none; }
   .zone-path{ fill:transparent; stroke:none; cursor:crosshair; }
   .field-outline{ fill:none; stroke:var(--ink); stroke-width:3; }
@@ -191,6 +230,7 @@
   .tr-readout:empty, .tr-legend:empty{ display:none; }
   .tr-legend{ position:absolute; right:10px; bottom:10px; background:rgba(255,255,255,.93); border:1px solid var(--line); border-radius:7px; padding:7px 9px; font-size:11.5px; display:grid; gap:3px; }
   .tr-legend i{ display:inline-block; width:14px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  .tr-satattr{ position:absolute; left:50%; transform:translateX(-50%); bottom:3px; font-size:10px; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.9); pointer-events:none; white-space:nowrap; }
   .tr-empty{ position:absolute; inset:0; display:grid; place-items:center; text-align:center; color:var(--ink-soft); padding:20px; }
   .tr-empty div{ display:grid; gap:6px; max-width:36ch; }
   .tr-busy{ position:absolute; inset:0; display:none; place-items:center; background:rgba(246,244,236,.8); font-weight:600; z-index:3; padding:20px; text-align:center; }
@@ -978,13 +1018,14 @@ class MapView {
   constructor(host, opts) {
     this.host = host; this.o = opts; this.layer = 'hipso'; this.showCont = true; this.s = 1; this.ox = 0; this.oy = 0; this.fitted = false; this.touched = false;
     this.c = document.createElement('canvas'); host.prepend(this.c); this.ctx = this.c.getContext('2d');
-    host.insertAdjacentHTML('beforeend', `<div class="tr-mlayers"><button class="tr-chip" data-l="hipso" aria-pressed="true">Altimetria</button><button class="tr-chip" data-l="decliv" aria-pressed="false">Declividade</button><button class="tr-chip" data-l="cont" aria-pressed="true">Curvas</button></div>
+    host.insertAdjacentHTML('beforeend', `<div class="tr-mlayers"><button class="tr-chip" data-l="hipso" aria-pressed="true">Altimetria</button><button class="tr-chip" data-l="decliv" aria-pressed="false">Declividade</button><button class="tr-chip" data-l="cont" aria-pressed="true">Curvas</button><button class="tr-chip" data-l="sat" aria-pressed="${SAT_ON}">Satélite</button></div>
       <div class="tr-mtools"><button data-z="in" aria-label="Aproximar">+</button><button data-z="out" aria-label="Afastar">−</button><button data-z="fit" aria-label="Ajustar ao talhão">⤢</button></div>
-      <div class="tr-readout"></div><div class="tr-legend"></div><div class="tr-empty" hidden></div>`);
+      <div class="tr-readout"></div><div class="tr-legend"></div><div class="tr-empty" hidden></div><div class="tr-satattr" ${SAT_ON ? '' : 'hidden'}>${SAT_ATTR}</div>`);
     this.ro = host.querySelector('.tr-readout'); this.lg = host.querySelector('.tr-legend'); this.em = host.querySelector('.tr-empty');
     host.querySelector('.tr-mlayers').addEventListener('click', e => {
       const b = e.target.closest('[data-l]'); if (!b) return;
       if (b.dataset.l === 'cont') { this.showCont = !this.showCont; b.setAttribute('aria-pressed', this.showCont); }
+      else if (b.dataset.l === 'sat') { SAT_ON = !SAT_ON; try { localStorage.setItem(SAT_KEY, SAT_ON ? '1' : '0'); } catch (_) {} b.setAttribute('aria-pressed', SAT_ON); host.querySelector('.tr-satattr').hidden = !SAT_ON; }
       else { this.layer = b.dataset.l; host.querySelectorAll('[data-l=hipso],[data-l=decliv]').forEach(x => x.setAttribute('aria-pressed', x === b)); }
       this.legend(); this.draw();
     });
@@ -1024,12 +1065,13 @@ class MapView {
     const d = T.dem; this.em.hidden = !!d;
     if (!d) { this.em.innerHTML = this.o.empty || ''; return; }
     const sx = d.dxm * this.s, sy = d.dym * this.s;
+    if (SAT_ON) this.drawSat(ctx);
     ctx.imageSmoothingEnabled = sx < 3;
     ctx.drawImage(getBase(this.layer), this.ox - sx / 2, this.oy - sy / 2, d.w * sx, d.h * sy);
     const path = (pts, close) => { ctx.beginPath(); pts.forEach((p, k) => { const x = this.ox + p[0] * sx, y = this.oy + p[1] * sy; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); if (close) ctx.closePath(); };
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     if (this.showCont && T.cont) for (const c of T.cont.list) { path(c.pts); ctx.strokeStyle = c.major ? 'rgba(30,24,18,.55)' : 'rgba(30,24,18,.22)'; ctx.lineWidth = c.major ? 1.1 : 0.6; ctx.stroke(); }
-    if (T.outline) { path(T.outline, true); ctx.strokeStyle = '#23291F'; ctx.lineWidth = 2; ctx.stroke(); }
+    if (T.outline) { path(T.outline, true); ctx.strokeStyle = SAT_ON ? '#FFFFFF' : '#23291F'; ctx.lineWidth = 2; ctx.stroke(); }
     if (this.o.lines && T.proj) {
       const lines = sortedLines();
       for (const L of lines) {
@@ -1046,6 +1088,25 @@ class MapView {
       }
     }
     this.scalebar(ctx);
+  }
+  drawSat(ctx) {
+    const d = T.dem, ll2s = (lon, lat) => { const [x, y] = toDemXY(d, lon, lat); return this.toS((x - d.x0) / d.dx, (d.y0 - y) / d.dy); };
+    const cant = [[0, 0], [this.W, 0], [0, this.H], [this.W, this.H]].map(([x, y]) => lonlat(...this.toG(x, y)));
+    const L0 = Math.min(...cant.map(c => c[0])), L1 = Math.max(...cant.map(c => c[0])), A0 = Math.min(...cant.map(c => c[1])), A1 = Math.max(...cant.map(c => c[1]));
+    if (!(L1 > L0 && A1 > A0)) return;
+    const contar = z => { const n = 2 ** z; return (Math.floor(satLon2x(L1, n)) - Math.floor(satLon2x(L0, n)) + 1) * (Math.floor(satLat2y(A0, n)) - Math.floor(satLat2y(A1, n)) + 1); };
+    const z = satZoom(1 / this.s, (A0 + A1) / 2, contar), n = 2 ** z;
+    const redesenhar = () => { if (!this._satRaf) this._satRaf = requestAnimationFrame(() => { this._satRaf = 0; this.draw(); }); };
+    ctx.save();
+    for (let ty = Math.floor(satLat2y(A1, n)); ty <= Math.floor(satLat2y(A0, n)); ty++)
+      for (let tx = Math.floor(satLon2x(L0, n)); tx <= Math.floor(satLon2x(L1, n)); tx++) {
+        const im = satImagem(satUrl(z, tx, ty), redesenhar); if (!im.complete || !im.naturalWidth) continue;
+        const lw = satX2lon(tx, n), le = satX2lon(tx + 1, n), an = satY2lat(ty, n), as = satY2lat(ty + 1, n);
+        const [nwx, nwy] = ll2s(lw, an), [nex, ney] = ll2s(le, an), [swx, swy] = ll2s(lw, as);
+        ctx.setTransform(this.dpr * (nex - nwx) / 256, this.dpr * (ney - nwy) / 256, this.dpr * (swx - nwx) / 256, this.dpr * (swy - nwy) / 256, this.dpr * nwx, this.dpr * nwy);
+        ctx.drawImage(im, 0, 0, 256.8, 256.8);
+      }
+    ctx.restore();
   }
   arrows(L, col) {
     const ctx = this.ctx, d = T.dem; let acc = 0;
@@ -2430,6 +2491,165 @@ function painelResumo(){
 }
 document.addEventListener('keydown', e => { const tr = e.target.closest && e.target.closest('tr[data-tal]'); if (tr && e.key === 'Enter') selecionarTalhao(tr.dataset.tal, 'painel'); });
 
+/* ================= FUNDO DE SATÉLITE NOS MAPAS (Esri World Imagery) ================= */
+const SAT_KEY = 'ap_agro_satelite';
+let SAT_ON = (() => { try { return localStorage.getItem(SAT_KEY) !== '0'; } catch (_) { return true; } })();
+const SAT_ATTR = 'Imagens © Esri, Maxar, Earthstar Geographics e comunidade GIS';
+function satUrl(z, x, y){
+  return window.ESRI_API_KEY
+    ? `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}?token=${encodeURIComponent(window.ESRI_API_KEY)}`
+    : `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+}
+const satLon2x = (lon, n) => (lon + 180) / 360 * n;
+const satLat2y = (lat, n) => { const r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n; };
+const satX2lon = (x, n) => x / n * 360 - 180;
+const satY2lat = (y, n) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI;
+function satZoom(mpp, lat, nTiles){
+  let z = Math.ceil(Math.log2(156543.03 * Math.cos(lat * Math.PI / 180) / Math.max(mpp, 0.05)));
+  z = Math.max(2, Math.min(18, z));
+  while (z > 2 && nTiles(z) > 64) z--;
+  return z;
+}
+
+/* Para os mapas em SVG (viewBox 0..W × 0..H ligado à bbox lon/lat do talhão).
+   Devolve o viewBox com margem e as imagens dos blocos, ou null se desligado/sem bbox. */
+function satSvg(bbox, vb, margem = 0.14){
+  if (!SAT_ON || !bbox || !vb) return null;
+  const [minx, miny, maxx, maxy] = bbox, W = vb[2], H = vb[3];
+  if (!(maxx > minx && maxy > miny)) return null;
+  const m = margem * Math.max(W, H);
+  const lonAt = x => minx + x / W * (maxx - minx), latAt = y => miny + (H - y) / H * (maxy - miny);
+  const X = lon => (lon - minx) / (maxx - minx) * W, Y = lat => H - (lat - miny) / (maxy - miny) * H;
+  const L0 = lonAt(-m), L1 = lonAt(W + m), A0 = latAt(H + m), A1 = latAt(-m), latc = (miny + maxy) / 2;
+  const contar = z => { const n = 2 ** z; return (Math.floor(satLon2x(L1, n)) - Math.floor(satLon2x(L0, n)) + 1) * (Math.floor(satLat2y(A0, n)) - Math.floor(satLat2y(A1, n)) + 1); };
+  const mpp = (L1 - L0) * 111320 * Math.cos(latc * Math.PI / 180) / 1100;
+  const z = satZoom(mpp, latc, contar), n = 2 ** z;
+  let img = '';
+  for (let ty = Math.floor(satLat2y(A1, n)); ty <= Math.floor(satLat2y(A0, n)); ty++)
+    for (let tx = Math.floor(satLon2x(L0, n)); tx <= Math.floor(satLon2x(L1, n)); tx++) {
+      const x0 = X(satX2lon(tx, n)), x1 = X(satX2lon(tx + 1, n)), y0 = Y(satY2lat(ty, n)), y1 = Y(satY2lat(ty + 1, n));
+      img += `<image href="${satUrl(z, tx, ty)}" x="${x0.toFixed(2)}" y="${y0.toFixed(2)}" width="${(x1 - x0 + 0.6).toFixed(2)}" height="${(y1 - y0 + 0.6).toFixed(2)}" preserveAspectRatio="none"></image>`;
+    }
+  return { vb: [-m, -m, W + 2 * m, H + 2 * m], html: `<g class="sat-fundo" pointer-events="none">${img}</g>` };
+}
+function satBotao(){
+  return `<div class="sat-ctrl"><button class="tr-chip" data-sat-toggle aria-pressed="${SAT_ON}" data-tip="Imagem de satélite" data-tip-desc="Mostra ou esconde a imagem de satélite em volta do talhão.">Satélite</button></div>${SAT_ON ? `<div class="sat-attr">${SAT_ATTR}</div>` : ''}`;
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-sat-toggle]')) return;
+  SAT_ON = !SAT_ON; try { localStorage.setItem(SAT_KEY, SAT_ON ? '1' : '0'); } catch (_) {}
+  esconderTip(); renderPanel();
+});
+/* envolve um SVG de mapa com o botão e a atribuição */
+const satEmbrulho = (svg, comSat) => `<div class="sat-wrap ${comSat ? 'on' : ''}">${svg}${satBotao()}</div>`;
+
+/* Para o mapa em canvas do terraceamento: desenha os blocos com transformação afim por bloco
+   (a grade do MDT é UTM; os blocos são Web Mercator). */
+const _satImgs = new Map();
+function satImagem(url, aoCarregar){
+  let im = _satImgs.get(url);
+  if (!im) { im = new Image(); im.onload = aoCarregar; im.src = url; _satImgs.set(url, im); if (_satImgs.size > 600) _satImgs.delete(_satImgs.keys().next().value); }
+  return im;
+}
+
+/* ================= MAPAS DE ZONAS EM LEAFLET (Resumo, Fertilidade, Calagem, NPK, Taxa Variável) ================= */
+// Imagem de satélite Esri no fundo; as zonas suavizadas (mesmo desenho de antes) entram como camada SVG
+// georreferenciada; contorno e pontos amostrais ficam em tamanho fixo na tela.
+// As informações do módulo ficam sobre o mapa. Sem bbox (backend antigo) ou sem Leaflet, volta ao SVG simples.
+const _LF = {}; let _lfSeq = 0;
+let LF_OPAC = (() => { try { const v = parseFloat(localStorage.getItem('ap_agro_lf_opac')); return v >= 0.2 && v <= 1 ? v : 0.85; } catch (_) { return 0.85; } })();
+let LF_INFO = true;
+
+function renderFieldMap(colorFn, opts = {}){
+  if (!GEO || !GEO.bbox) return renderFieldMapSvg(colorFn, opts);
+  limparMapasLeaflet();
+  const id = 'lf' + (_lfSeq++);
+  _LF[id] = { colorFn, tooltipFn: null, mapa: null };
+  setTimeout(() => iniciarMapaLeaflet(id), 0);
+  return `<div class="lf-host" id="${id}"><div class="lf-carr">Carregando imagem de satélite…</div></div>`;
+}
+function attachMapEvents(container, tooltipFn){
+  const host = container.querySelector('.lf-host');
+  if (host && _LF[host.id]) { _LF[host.id].tooltipFn = tooltipFn; if (_LF[host.id].ligarDica) _LF[host.id].ligarDica(); return; }
+  attachMapEventsSvg(container, tooltipFn);
+}
+function limparMapasLeaflet(){
+  for (const [id, r] of Object.entries(_LF)) if (!document.getElementById(id)) { if (r.mapa) r.mapa.remove(); delete _LF[id]; }
+}
+function zonasSvgInterno(colorFn){
+  const uid = 'lz' + (_lfSeq++), fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z';
+  let s = `<defs><filter id="blur-${uid}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14"></feGaussianBlur></filter>
+    <clipPath id="clip-${uid}"><path d="${fieldD}"></path></clipPath></defs><g filter="url(#blur-${uid})" clip-path="url(#clip-${uid})">`;
+  GEO.zones.forEach((z, i) => { if (!z) return; s += `<path d="M ${z.map(p => p.join(',')).join(' L ')} Z" fill="${colorFn(DATA.samples[i], i) || '#EDEAE0'}"></path>`; });
+  s += `</g><g clip-path="url(#clip-${uid})">`;
+  GEO.zones.forEach((z, i) => { if (!z) return; s += `<path class="zone-path" d="M ${z.map(p => p.join(',')).join(' L ')} Z" fill="transparent" data-idx="${i}"></path>`; });
+  return s + '</g>';
+}
+async function iniciarMapaLeaflet(id){
+  const host = document.getElementById(id), reg = _LF[id]; if (!host || !reg) return;
+  try { await carregarLeaflet(); }
+  catch (e) {
+    const box = host.parentElement; if (!box) return;
+    box.innerHTML = renderFieldMapSvg(reg.colorFn); if (reg.tooltipFn) attachMapEventsSvg(box, reg.tooltipFn); return;
+  }
+  if (!host.isConnected) return;
+  const grade = host.closest('.map-layout'), cartao = host.closest('.card');
+  if (grade) {
+    grade.classList.add('lf-over'); grade.classList.toggle('lf-info-off', !LF_INFO);
+    if (cartao) [...cartao.children].forEach(c => { if (c.tagName !== 'H3' && !c.contains(host)) c.classList.add('lf-sob'); });
+  }
+  host.innerHTML = '';
+  const [minx, miny, maxx, maxy] = GEO.bbox, W = GEO.viewBox[2], H = GEO.viewBox[3];
+  const ll = p => [miny + (H - p[1]) / H * (maxy - miny), minx + p[0] / W * (maxx - minx)];
+  const mapa = L.map(host, { zoomControl: false, maxZoom: 20, zoomSnap: 0.25, attributionControl: true });
+  reg.mapa = mapa;
+  L.control.zoom({ position: 'bottomright' }).addTo(mapa);
+  mapa.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+  if (SAT_ON) L.tileLayer(satUrl('{z}', '{x}', '{y}'), { maxNativeZoom: 18, maxZoom: 20, attribution: SAT_ATTR }).addTo(mapa);
+  else host.classList.add('lf-semsat');
+  const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svgEl.setAttribute('viewBox', GEO.viewBox.join(' ')); svgEl.setAttribute('preserveAspectRatio', 'none');
+  svgEl.innerHTML = zonasSvgInterno(reg.colorFn);
+  const camada = L.svgOverlay(svgEl, [[miny, minx], [maxy, maxx]], { opacity: LF_OPAC, interactive: true, className: 'lf-zonas' }).addTo(mapa);
+  const anel = GEO.field.map(ll);
+  L.polygon(anel, { color: '#ffffff', weight: 2.5, fill: false, interactive: false }).addTo(mapa);
+  GEO.points.forEach((p, i) => L.marker(ll(p), { interactive: false, keyboard: false,
+    icon: L.divIcon({ className: 'lf-pt', html: `<i></i><span>${escHtml(String(DATA.samples[i].id))}</span>`, iconSize: [0, 0] }) }).addTo(mapa));
+  // controles sobre o mapa
+  const Ctrl = L.Control.extend({ onAdd(){
+    const d = L.DomUtil.create('div', 'lf-ctrl');
+    d.innerHTML = `<button class="tr-chip" data-lf="sat" aria-pressed="${SAT_ON}">Satélite</button>
+      <label class="lf-opac">Zonas <input type="range" min="20" max="100" step="5" value="${Math.round(LF_OPAC * 100)}" aria-label="Opacidade das zonas"></label>
+      ${grade ? `<button class="tr-chip" data-lf="info" aria-pressed="${LF_INFO}">Informações</button>` : ''}
+      <button class="tr-chip" data-lf="ajustar">Enquadrar</button>`;
+    L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+    d.querySelector('input').addEventListener('input', e => { LF_OPAC = +e.target.value / 100; camada.setOpacity(LF_OPAC); try { localStorage.setItem('ap_agro_lf_opac', LF_OPAC); } catch (_) {} });
+    d.addEventListener('click', e => {
+      const b = e.target.closest('[data-lf]'); if (!b) return;
+      if (b.dataset.lf === 'sat') { SAT_ON = !SAT_ON; try { localStorage.setItem(SAT_KEY, SAT_ON ? '1' : '0'); } catch (_) {} renderPanel(); }
+      if (b.dataset.lf === 'info') { LF_INFO = !LF_INFO; b.setAttribute('aria-pressed', LF_INFO); grade.classList.toggle('lf-info-off', !LF_INFO); setTimeout(() => { mapa.invalidateSize(); enquadrar(); }, 50); }
+      if (b.dataset.lf === 'ajustar') enquadrar();
+    });
+    return d;
+  } });
+  new Ctrl({ position: 'topleft' }).addTo(mapa);
+  const enquadrar = () => {
+    const info = grade && LF_INFO && window.innerWidth > 900 ? (grade.querySelector(':scope > .card:nth-child(2)')?.offsetWidth || 0) + 24 : 0;
+    mapa.fitBounds(L.latLngBounds(anel), { paddingTopLeft: [24, 70], paddingBottomRight: [info + 24, 70] });
+  };
+  mapa.invalidateSize(); enquadrar();
+  // dica ao passar o mouse: só as informações da zona
+  reg.ligarDica = () => {
+    if (!reg.tooltipFn) return; const tip = document.getElementById('zoneTooltip');
+    svgEl.querySelectorAll('.zone-path').forEach(el => {
+      el.addEventListener('mousemove', e => { tip.style.display = 'block'; tip.style.left = (e.pageX + 14) + 'px'; tip.style.top = (e.pageY + 10) + 'px'; tip.innerHTML = reg.tooltipFn(DATA.samples[+el.dataset.idx]); });
+      el.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+    });
+  };
+  reg.ligarDica();
+  mapa.on('movestart zoomstart', () => { document.getElementById('zoneTooltip').style.display = 'none'; });
+}
+
 /* ================= HELPERS ================= */
 function fmt(n, d=1){ return (n===null||n===undefined||isNaN(n)) ? '—' : n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}); }
 function sampleClass(s, elem){ return s.values[elem] ? s.values[elem].classe : null; }
@@ -2437,11 +2657,12 @@ function sampleValue(s, elem){ return s.values[elem] ? s.values[elem].v : null; 
 
 /* ---- SVG field map, generic: color function per sample -> hex, label function -> string ---- */
 let _mapRenderCounter = 0;
-function renderFieldMap(colorFn, opts={}){
+function renderFieldMapSvg(colorFn, opts={}){
   const vb = GEO.viewBox;
   const uid = 'm' + (_mapRenderCounter++);
   const fieldD = 'M ' + GEO.field.map(p=>p.join(',')).join(' L ') + ' Z';
-  let svg = `<svg class="fieldmap" viewBox="${vb.join(' ')}" xmlns="http://www.w3.org/2000/svg">`;
+  const sat = satSvg(GEO.bbox, vb);
+  let svg = `<svg class="fieldmap" viewBox="${(sat ? sat.vb : vb).join(' ')}" xmlns="http://www.w3.org/2000/svg">${sat ? sat.html : ''}`;
   svg += `<defs>
     <filter id="blur-${uid}" x="-20%" y="-20%" width="140%" height="140%">
       <feGaussianBlur stdDeviation="14"></feGaussianBlur>
@@ -2463,16 +2684,16 @@ function renderFieldMap(colorFn, opts={}){
     const d = 'M ' + zpts.map(p=>p.join(',')).join(' L ') + ' Z';
     svg += `<path class="zone-path" d="${d}" fill="transparent" data-idx="${i}"></path>`;
   });
-  svg += `<path class="field-outline" d="${fieldD}"></path>`;
+  svg += `<path class="field-outline${sat ? ' sat' : ''}" d="${fieldD}"></path>`;
   GEO.points.forEach((p,i)=>{
     svg += `<circle class="pt-dot" cx="${p[0]}" cy="${p[1]}" r="10"></circle>`;
     svg += `<text class="pt-label" x="${p[0]+13}" y="${p[1]+5}">${DATA.samples[i].id}</text>`;
   });
   svg += `</svg>`;
-  return svg;
+  return GEO.bbox ? satEmbrulho(svg, !!sat) : svg;
 }
 
-function attachMapEvents(container, tooltipFn){
+function attachMapEventsSvg(container, tooltipFn){
   const tip = document.getElementById('zoneTooltip');
   container.querySelectorAll('.zone-path').forEach(el=>{
     el.addEventListener('mousemove', e=>{
@@ -2506,28 +2727,32 @@ function panelDashboard(){
   }).sort((a,b)=>b.pct-a.pct).slice(0,5);
 
   return `
-  <div class="grid cols-3" style="margin-bottom:16px;">
-    <div class="card"><h3>Área do talhão</h3><div class="metric">${fmt(DATA.talhao.area_ha,2)} ha</div><div class="metric-label">${DATA.talhao.fazenda} · ${DATA.talhao.nome}</div></div>
-    <div class="card"><h3>Amostras</h3><div class="metric">${n}</div><div class="metric-label">densidade média de 1 ponto / ${fmt(avgArea,1)} ha</div></div>
-    <div class="card"><h3>Atributos avaliados</h3><div class="metric">${ELEMENT_LIST.length}</div><div class="metric-label">classificados pela tabela de referência</div></div>
-  </div>
-  <div class="grid cols-2">
+  <div class="grid map-layout">
     <div class="card">
-      <h3>Prioridades de correção <span class="tag">% amostras Baixo/Muito Baixo</span></h3>
+      <h3>Fósforo (Resina) <span class="tag">mapa rápido</span></h3>
+      <div id="dashMap"></div>
+      ${legendRow(CLASS_ORDER)}
+    </div>
+    <div class="card">
+      <h3>Resumo do talhão</h3>
+      <div class="rs-metr">
+        <div><b>${fmt(DATA.talhao.area_ha,2)} ha</b><span>${escHtml(DATA.talhao.fazenda)} · ${escHtml(DATA.talhao.nome)}</span></div>
+        <div><b>${n}</b><span>amostras · 1 ponto a cada ${fmt(avgArea,1)} ha</span></div>
+        <div><b>${ELEMENT_LIST.length}</b><span>atributos classificados pela tabela de referência</span></div>
+      </div>
+      <h3 style="margin-top:16px;">Prioridades de correção <span class="tag">% Baixo/Muito Baixo</span></h3>
       <table><thead><tr><th>Elemento</th><th class="num">% do talhão</th></tr></thead><tbody>
         ${lowPriority.map(r=>`<tr><td>${r.e}</td><td class="num">${fmt(r.pct,0)}%</td></tr>`).join('')}
       </tbody></table>
       <div class="hint">Baseado na classificação por zona de influência (Voronoi) de cada amostra.</div>
     </div>
-    <div class="card">
-      <h3>Mapa rápido <span class="tag">Fósforo</span></h3>
-      <div id="dashMap"></div>
-    </div>
   </div>`;
 }
 function afterDashboard(){
   const el = document.getElementById('dashMap');
-  el.innerHTML = renderFieldMap((s)=> CLASS_HEX[sampleClass(s,'Fósforo (Resina)')]);
+  const _P = 'Fósforo (Resina)', _temCl = DATA.samples.some(s => sampleClass(s,_P) !== null);
+  const _vs = DATA.samples.map(s=>sampleValue(s,_P)).filter(v=>v!==null && v!==undefined), _mn = Math.min(..._vs), _mx = Math.max(..._vs);
+  el.innerHTML = renderFieldMap((s)=> _temCl ? CLASS_HEX[sampleClass(s,_P)] : corContinua(sampleValue(s,_P), _mn, _mx, _P));
   attachMapEvents(el, s=>`P${s.id}: ${fmt(sampleValue(s,'Fósforo (Resina)'),1)} mg/dm³ · ${sampleClass(s,'Fósforo (Resina)')}`);
 }
 
@@ -2665,8 +2890,9 @@ function panelRelevo(){
 }
 
 function svgContornoTalhao(){
-  const vb=GEO.viewBox, d='M '+GEO.field.map(p=>p.join(',')).join(' L ')+' Z';
-  return `<svg class="fieldmap" viewBox="${vb.join(' ')}" xmlns="http://www.w3.org/2000/svg"><path class="field-outline" d="${d}" fill="#EFECE0"></path></svg>`;
+  const vb=GEO.viewBox, d='M '+GEO.field.map(p=>p.join(',')).join(' L ')+' Z', sat=satSvg(GEO.bbox, vb);
+  const svg=`<svg class="fieldmap" viewBox="${(sat?sat.vb:vb).join(' ')}" xmlns="http://www.w3.org/2000/svg">${sat?sat.html:''}<path class="field-outline${sat?' sat':''}" d="${d}" fill="${sat?'rgba(239,236,224,.25)':'#EFECE0'}"></path></svg>`;
+  return GEO.bbox ? satEmbrulho(svg, !!sat) : svg;
 }
 
 async function afterRelevo(){
@@ -2732,7 +2958,8 @@ function desenharRelevo(R){
   const cont=sel==='off'?{finas:'',mestras:'',rotulos:[]}:gerarContornos({campo,cols,rows,passo},minZ,maxZ,eq);
 
   const fieldD='M '+GEO.field.map(p=>p.join(',')).join(' L ')+' Z';
-  const svg=`<svg class="fieldmap" id="relevoSvg" viewBox="${GEO.viewBox.join(' ')}" xmlns="http://www.w3.org/2000/svg">
+  const satR=satSvg(GEO.bbox, GEO.viewBox);
+  const svg0=`<svg class="fieldmap" id="relevoSvg" viewBox="${(satR?satR.vb:GEO.viewBox).join(' ')}" xmlns="http://www.w3.org/2000/svg">${satR?satR.html:''}
     <defs><clipPath id="clipRelevo"><path d="${fieldD}"></path></clipPath></defs>
     <g clip-path="url(#clipRelevo)">
       <image href="${cv.toDataURL('image/png')}" x="${-passo/2}" y="${-passo/2}" width="${cols*passo}" height="${rows*passo}" preserveAspectRatio="none"></image>
@@ -2740,9 +2967,9 @@ function desenharRelevo(R){
       <path d="${cont.mestras}" fill="none" stroke="rgba(30,20,10,.78)" stroke-width="2.4" stroke-linejoin="round"></path>
       ${cont.rotulos.map(l=>`<text x="${l.x.toFixed(1)}" y="${l.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-family="IBM Plex Mono, monospace" font-size="15" font-weight="600" fill="#1d1a14" stroke="#ffffff" stroke-width="4" paint-order="stroke">${l.txt}</text>`).join('')}
     </g>
-    <path class="field-outline" d="${fieldD}"></path>
+    <path class="field-outline${satR?' sat':''}" d="${fieldD}"></path>
   </svg>`;
-  document.getElementById('relevoMap').innerHTML=svg;
+  document.getElementById('relevoMap').innerHTML=GEO.bbox?satEmbrulho(svg0, !!satR):svg0;
 
   document.getElementById('relevoLegenda').innerHTML=`
     <div style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:11.5px;color:var(--ink-soft);">
@@ -2858,10 +3085,11 @@ function desenharPropriedade(M,props,propId){
     side.innerHTML=selProp; ligarSel(); return;
   }
   const W=M.viewBox[2], base=W/45;
-  let svg=`<svg class="fieldmap" id="propSvg" viewBox="${M.viewBox.join(' ')}" xmlns="http://www.w3.org/2000/svg">`;
+  const satP=satSvg(M.bbox, M.viewBox, 0.08);
+  let svg=`<svg class="fieldmap" id="propSvg" viewBox="${(satP?satP.vb:M.viewBox).join(' ')}" xmlns="http://www.w3.org/2000/svg">${satP?satP.html:''}`;
   M.talhoes.forEach((t,i)=>{
     const d='M '+t.anel.map(p=>p.join(',')).join(' L ')+' Z', atual=t.id===CURRENT_TALHAO_ID;
-    svg+=`<path class="prop-talhao" data-id="${t.id}" d="${d}" fill="${CORES_TALHAO[i%CORES_TALHAO.length]}" stroke="${atual?'var(--moss-dark)':'var(--ink)'}" stroke-width="${atual?base*0.3:base*0.14}" stroke-linejoin="round" style="cursor:pointer;"></path>`;
+    svg+=`<path class="prop-talhao" data-id="${t.id}" d="${d}" fill="${CORES_TALHAO[i%CORES_TALHAO.length]}" fill-opacity="${satP?0.45:1}" stroke="${satP?(atual?'#B8E994':'#ffffff'):(atual?'var(--moss-dark)':'var(--ink)')}" stroke-width="${atual?base*0.3:base*0.14}" stroke-linejoin="round" style="cursor:pointer;"></path>`;
   });
   M.talhoes.forEach(t=>{
     const [x,y]=pontoDeRotulo(t.anel);
@@ -2870,7 +3098,7 @@ function desenharPropriedade(M,props,propId){
     svg+=`<text x="${x.toFixed(1)}" y="${(y+base*0.95).toFixed(1)}" font-size="${base*0.8}" stroke-width="${base*0.18}" ${halo}>${fmt(t.area_ha,1)} ha</text>`;
   });
   svg+='</svg>';
-  mapa.innerHTML=svg;
+  mapa.innerHTML=M.bbox?satEmbrulho(svg, !!satP):svg;
 
   const tip=document.getElementById('zoneTooltip');
   mapa.querySelectorAll('.prop-talhao').forEach(el=>{
