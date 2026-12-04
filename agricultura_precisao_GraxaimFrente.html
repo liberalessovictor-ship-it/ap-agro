@@ -332,6 +332,19 @@
   .cad-cvs li{ display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12.5px; border-top:1px solid var(--line); padding-top:4px; }
   .cad-cvs small{ color:var(--ink-soft); }
   label.cad-chk{ display:flex; gap:8px; align-items:center; text-transform:none; letter-spacing:0; font-size:12.5px; color:var(--ink); margin:2px 0 12px; }
+  .pn-head{ display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  .pn-head h2{ font-size:24px; margin:0 0 2px; } .pn-escopo{ margin:0; }
+  .pn-grid{ display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:16px; margin-top:16px; align-items:start; }
+  .pn-mapcard{ position:relative; border-radius:var(--radius); overflow:hidden; border:1px solid var(--line); box-shadow:var(--shadow); background:#1d2418; }
+  .pn-mapa{ height:min(640px, calc(100vh - 260px)); min-height:420px; background:#1d2418; }
+  .pn-carr{ color:#C9CEC0; padding:20px; }
+  .pn-ferr{ position:absolute; top:10px; right:10px; z-index:500; display:flex; gap:6px; flex-wrap:wrap; }
+  .pn-rot{ background:none; border:0; }
+  .pn-rot span{ display:block; transform:translate(-50%,-50%); white-space:nowrap; text-align:center; color:#fff; font:600 12.5px 'IBM Plex Sans',sans-serif; text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.9); pointer-events:none; }
+  .pn-rot small{ display:block; font-weight:500; font-size:11px; opacity:.9; }
+  .leaflet-tooltip.pn-tip{ font-family:'IBM Plex Sans',sans-serif; font-size:12px; line-height:1.45; border-radius:8px; }
+  .pn-lista{ max-height:min(640px, calc(100vh - 260px)); overflow-y:auto; }
+  .pn-tab tr[data-tal]{ cursor:pointer; } .pn-tab tr[data-tal]:hover td{ background:#F4F7EF; } .pn-tab tr.on td{ background:#E3EBDA; font-weight:600; }
   .hub-vazio{ max-width:520px; margin:40px auto; text-align:center; display:grid; justify-items:center; gap:8px; padding:32px; }
   .hub-vazio h2{ margin:0; font-size:20px; } .hub-vico{ width:44px; height:44px; color:var(--moss); }
   .hub-lista{ display:none; }
@@ -353,7 +366,8 @@
     .tb-menu:hover:not(:disabled){ background:var(--moss); color:#fff; }
     .tb-tools{ order:3; flex-basis:100%; }
     .tb-drop{ position:fixed; left:12px; right:12px; top:120px; width:auto; max-height:calc(100vh - 140px); overflow-y:auto; }
-    .hub-grid{ grid-template-columns:minmax(0,1fr); }
+    .hub-grid, .pn-grid{ grid-template-columns:minmax(0,1fr); }
+    .pn-mapa{ height:60vh; min-height:320px; }
     .hub-lista{ display:inline-block; }
   }
   @media (prefers-reduced-motion:reduce){ #sidebar, .nv-chev, #tipFlutuante{ transition:none; } }
@@ -1728,6 +1742,7 @@ let state = {
 
 /* ================= MÓDULOS E BARRA DE FERRAMENTAS ================= */
 const ICONES = {
+  painel:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.8 2.6 2.8 14.4 0 17M12 3.5c-2.8 2.6-2.8 14.4 0 17"/>',
   inicio:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
   dashboard:'<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/><circle cx="12" cy="16" r="1.3"/>',
   mapa:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/>',
@@ -1757,7 +1772,8 @@ const ico = (k, cls='') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hid
 
 const MODULOS = [
   {id:'inicio', g:'', t:'Início', d:'Escolha do módulo para o talhão selecionado.'},
-  {id:'dashboard', g:'ap', t:'Dashboard', d:'Panorama geral do talhão e da amostragem.'},
+  {id:'painel', g:'top', t:'Dashboard', d:'Panorama da propriedade: limites dos talhões sobre imagem de satélite.'},
+  {id:'dashboard', g:'ap', t:'Resumo', d:'Resumo do talhão e da amostragem de solo.'},
   {id:'mapa', g:'ap', t:'Mapa de Fertilidade', d:'Classificação por zona (Voronoi) segundo a tabela de referência.'},
   {id:'relevo', g:'ap', t:'Relevo', d:'Modelo de elevação e curvas de nível do talhão.'},
   {id:'calagem', g:'ap', t:'Calagem', d:'Saturação por bases (V%), ajustada por PRNT e profundidade.'},
@@ -1775,9 +1791,9 @@ const MODULOS = [
 const MOD = Object.fromEntries(MODULOS.map(m=>[m.id,m]));
 const TITLES = Object.fromEntries(MODULOS.map(m=>[m.id,[m.t,m.d]]));
 
-// Barra superior: Dashboard, Agricultura de Precisão (com submenus) e Terraceamento. "Agricultura de Precisão" abre os submódulos; "Terraceamento" abre direto.
+// Barra superior: Dashboard (panorama da propriedade), Agricultura de Precisão (com submenus) e Terraceamento. "Agricultura de Precisão" abre os submódulos; "Terraceamento" abre direto.
 const AP_GRUPOS = [
-  ['Fertilidade', ['mapa', 'relevo']],
+  ['Fertilidade', ['dashboard', 'mapa', 'relevo']],
   ['Recomendações', ['calagem', 'npk', 'fertilizantes']],
   ['Prescrição', ['taxavariavel', 'economico', 'exportacao']],
   ['Talhões e safras', ['safras', 'propriedade', 'cadastro']],
@@ -1788,7 +1804,7 @@ function toolbarHtml(){
   const apOn = AP_IDS.includes(state.tab);
   const item = id => { const m = MOD[id], ok = DATA || id === 'cadastros';
     return `<button role="menuitem" class="tb-item ${id===state.tab?'on':''}" data-tab="${id}" ${ok?'':'disabled'}>${ico(id)}<span><b>${escHtml(m.t)}</b><small>${escHtml(m.d)}</small></span></button>`; };
-  return `<button class="tb-btn tb-top ${state.tab==='dashboard'?'on':''}" data-tab="dashboard" data-tip="Dashboard" data-tip-desc="${escHtml(MOD.dashboard.d)}" aria-label="Dashboard" ${DATA?'':'disabled'}>${ico('dashboard')}</button>
+  return `<button class="tb-btn tb-top ${state.tab==='painel'?'on':''}" data-tab="painel" data-tip="Dashboard" data-tip-desc="${escHtml(MOD.painel.d)}" aria-label="Dashboard" ${painelDisponivel()?'':'disabled'}>${ico('painel')}</button>
     <div class="tb-menuwrap">
       <button class="tb-btn tb-top ${apOn?'on':''}" id="tbAp" data-menu="ap" aria-haspopup="menu" aria-expanded="false" data-tip="Agricultura de Precisão" data-tip-desc="Fertilidade, recomendações, prescrição em taxa variável, safras e cadastros." aria-label="Agricultura de Precisão">${ico('mapa')}<svg class="ico tb-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
       <div class="tb-drop" id="tbApMenu" role="menu" aria-label="Agricultura de Precisão" hidden>
@@ -1819,7 +1835,7 @@ document.addEventListener('keydown', e => {
 
 function setTab(tab){
   if (!PANEL_FN[tab]) tab = 'inicio';
-  if (!DATA && tab !== 'inicio' && tab !== 'cadastros') tab = 'inicio';
+  if (!DATA && tab !== 'inicio' && tab !== 'cadastros' && !(tab === 'painel' && painelDisponivel())) tab = 'inicio';
   state.tab = tab;
   const tb = document.getElementById('tbTools'); if (tb) tb.innerHTML = toolbarHtml();
   renderCrumb();
@@ -1938,6 +1954,8 @@ async function navClique(tipo, id){
   if (tipo === 'talhao') { navRender(); await selecionarTalhao(id); return; }
   if (NAV.aberto.has(id)) NAV.aberto.delete(id); else NAV.aberto.add(id);
   navSalvarAbertos(); navRender();
+  const tb = document.getElementById('tbTools'); if (tb) tb.innerHTML = toolbarHtml();
+  if (state.tab === 'painel' && !DATA) { renderCrumb(); renderPanel(); }
 }
 
 async function selecionarTalhao(id, tab){
@@ -1951,7 +1969,7 @@ async function selecionarTalhao(id, tab){
   try { await loadData(id, null); }
   catch (e) { DATA = null; if (panels) panels.innerHTML = `<div class="note">Não consegui carregar o talhão: ${escHtml(e.message)}</div>`; renderContext(); return; }
   navRender(); renderContext();
-  setTab(tab || (vinhaSemTalhao || !state.tab ? 'inicio' : state.tab));
+  setTab(tab || ((vinhaSemTalhao && state.tab !== 'painel') || !state.tab ? 'inicio' : state.tab));
 }
 
 /* ---------- formulários (cadastro e edição) ---------- */
@@ -2062,7 +2080,7 @@ function renderCrumb(){
   const c = CURRENT_TALHAO_ID && DATA ? navCaminho('talhao', CURRENT_TALHAO_ID) : null;
   const mod = MOD[state.tab];
   el.innerHTML = c ? `<span>${escHtml(c.p.nome)}</span>${ico('seta','cr-s')}<span>${escHtml(c.f.nome)}</span>${ico('seta','cr-s')}<button class="cr-tal" data-tab="inicio" data-tip="Início do talhão" data-tip-desc="Volta às caixas de módulos deste talhão.">${escHtml(c.t.nome)}</button>${mod && state.tab!=='inicio' ? `<em>· ${escHtml(AP_IDS.includes(state.tab) ? 'Agricultura de Precisão › ' : '')}${escHtml(mod.t)}</em>` : ''}`
-    : (state.tab === 'cadastros' ? `<b>Cadastros básicos</b>` : `<span>Selecione um talhão na lista</span>`);
+    : (state.tab === 'cadastros' ? `<b>Cadastros básicos</b>` : (state.tab === 'painel' && painelCtx().p) ? `<span>${escHtml(painelCtx().p.nome)}</span>${painelCtx().f ? ico('seta','cr-s') + `<b>${escHtml(painelCtx().f.nome)}</b>` : ''}<em>· Dashboard</em>` : `<span>Selecione um talhão na lista</span>`);
 }
 function renderContext(){
   const el = document.getElementById('contextPill'); if (!el) return;
@@ -2286,6 +2304,125 @@ function cadSafraTalhaoLigar(){
     cadCarregar();
   };
 }
+
+/* ================= DASHBOARD: panorama da propriedade sobre imagem de satélite ================= */
+// Imagem: Esri World Imagery. Para produção, crie uma chave gratuita no ArcGIS Developers e defina
+// window.ESRI_API_KEY antes deste script (o app passa a usar o serviço com chave).
+const SATELITE = {
+  url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  attr: 'Imagens © <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>, Maxar, Earthstar Geographics e comunidade GIS',
+};
+const PAINEL = { escopo: 'propriedade', mapa: null, geo: null, geoProd: null, rotulos: true };
+
+let _leafletP = null;
+function carregarLeaflet(){
+  if (window.L && window.L.map) return Promise.resolve();
+  if (_leafletP) return _leafletP;
+  _leafletP = new Promise((res, rej) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css'; document.head.appendChild(css);
+    const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js';
+    s.onload = res; s.onerror = () => { _leafletP = null; rej(new Error('Não consegui carregar a biblioteca de mapas. Verifique a conexão.')); };
+    document.head.appendChild(s);
+  });
+  return _leafletP;
+}
+function painelCtx(){
+  const c = navContexto();
+  return { p: c.produtor, f: c.fazenda };
+}
+function painelDisponivel(){ return !!(DATA || painelCtx().p); }
+
+function panelPainel(){
+  const {p, f} = painelCtx();
+  if (!p) return `<div class="hub-vazio card">${ico('painel','hub-vico')}<h2>Selecione uma propriedade</h2><p class="hint">Escolha o produtor e a propriedade na lista à esquerda para ver os talhões sobre a imagem de satélite.</p></div>`;
+  if (!f) PAINEL.escopo = 'produtor';
+  const esc = PAINEL.escopo;
+  return `<div class="pn-head"><div><h2>${escHtml(esc === 'produtor' ? p.nome : f.nome)}</h2>
+      <p class="hint">${esc === 'produtor' ? `Produtor · ${p.propriedades.length} propriedade(s)` : `Propriedade de ${escHtml(p.nome)}`}${p.municipio ? ` · ${escHtml(p.municipio)}${p.estado ? '/' + escHtml(p.estado) : ''}` : ''}</p></div>
+    <div class="tabs-sub pn-escopo" role="tablist"><button data-pn-escopo="propriedade" class="${esc === 'propriedade' ? 'active' : ''}" ${f ? '' : 'disabled'}>Propriedade</button><button data-pn-escopo="produtor" class="${esc === 'produtor' ? 'active' : ''}">Todo o produtor</button></div></div>
+  <div class="tr-kpis" id="pnKpis"></div>
+  <div class="pn-grid"><div class="pn-mapcard"><div id="pnMapa" class="pn-mapa"><div class="hint pn-carr">Carregando imagem de satélite…</div></div>
+      <div class="pn-ferr"><button class="tr-chip" data-pn="rotulos" aria-pressed="${PAINEL.rotulos}">Nomes dos talhões</button><button class="tr-chip" data-pn="ajustar">Enquadrar talhões</button></div></div>
+    <div class="card pn-lista"><h3>Talhões</h3><div id="pnLista"><p class="hint">Carregando…</p></div></div></div>`;
+}
+
+function centroAnel(anel){
+  // centroide por área (fica dentro na maioria dos talhões; em formas muito côncavas cai no ponto mais próximo do anel)
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
+    const [x0, y0] = anel[j], [x1, y1] = anel[i], f = x0 * y1 - x1 * y0;
+    a += f; cx += (x0 + x1) * f; cy += (y0 + y1) * f;
+  }
+  if (!a) return anel[0];
+  return [cx / (3 * a), cy / (3 * a)];
+}
+function anelPrincipal(g){ return g.type === 'Polygon' ? g.coordinates[0] : g.coordinates.map(p => p[0]).sort((x, y) => y.length - x.length)[0]; }
+
+async function afterPainel(){
+  const {p, f} = painelCtx(); if (!p) return;
+  const root = document.querySelector('#panels .panel');
+  root.onclick = e => {
+    const b = e.target.closest('button'), tr = e.target.closest('tr[data-tal]');
+    if (b && b.dataset.pnEscopo && !b.disabled) { PAINEL.escopo = b.dataset.pnEscopo; renderPanel(); return; }
+    if (b && b.dataset.pn === 'rotulos') { PAINEL.rotulos = !PAINEL.rotulos; b.setAttribute('aria-pressed', PAINEL.rotulos); desenharTalhoesSat(); return; }
+    if (b && b.dataset.pn === 'ajustar') { enquadrarSat(); return; }
+    if (tr) selecionarTalhao(tr.dataset.tal, 'painel');
+  };
+  if (PAINEL.mapa) { PAINEL.mapa.remove(); PAINEL.mapa = null; }
+  let geo;
+  try {
+    const [r] = await Promise.all([fetch(`${API_BASE}/propriedades/${p.id}/geojson`), carregarLeaflet()]);
+    if (!r.ok) throw new Error(r.status === 404 ? 'Atualize o backend: a rota do mapa de satélite ainda não existe.' : `API respondeu ${r.status}`);
+    geo = await r.json();
+  } catch (e) {
+    const m = document.getElementById('pnMapa'); if (m) m.innerHTML = `<div class="note" style="margin:16px">${escHtml(e.message)}</div>`;
+    const l = document.getElementById('pnLista'); if (l) l.innerHTML = '';
+    return;
+  }
+  const el = document.getElementById('pnMapa'); if (!el || state.tab !== 'painel') return;
+  PAINEL.geoProd = geo;
+  PAINEL.geo = { type: 'FeatureCollection', features: geo.features.filter(x => PAINEL.escopo === 'produtor' || (f && x.properties.fazenda_id === f.id)) };
+  el.innerHTML = '';
+  const mapa = L.map(el, { zoomControl: true, attributionControl: true, maxZoom: 20 });
+  L.tileLayer(window.ESRI_API_KEY ? `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${encodeURIComponent(window.ESRI_API_KEY)}` : SATELITE.url,
+    { maxNativeZoom: 18, maxZoom: 20, attribution: SATELITE.attr }).addTo(mapa);
+  mapa.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+  PAINEL.mapa = mapa;
+  desenharTalhoesSat(); enquadrarSat();
+  painelResumo();
+}
+function desenharTalhoesSat(){
+  const mapa = PAINEL.mapa; if (!mapa || !PAINEL.geo) return;
+  if (PAINEL.camada) { PAINEL.camada.remove(); PAINEL.camada = null; }
+  const grupo = L.layerGroup().addTo(mapa); PAINEL.camada = grupo;
+  for (const ft of PAINEL.geo.features) {
+    const pr = ft.properties, atual = pr.id === CURRENT_TALHAO_ID;
+    const camada = L.geoJSON(ft, { style: { color: atual ? '#B8E994' : '#FFFFFF', weight: atual ? 4 : 3, opacity: 1, fillColor: atual ? '#B8E994' : '#FFFFFF', fillOpacity: atual ? .22 : .06 } });
+    camada.on('click', () => selecionarTalhao(pr.id, 'painel'));
+    camada.bindTooltip(`<b>${escHtml(pr.nome)}</b><br>${escHtml(pr.fazenda)} · ${fmt(pr.area_ha, 1)} ha<br>${pr.n_amostras} amostra(s) · ${pr.n_safras} safra(s)${pr.n_terracos ? ` · ${pr.n_terracos} projeto(s) de terraço` : ''}`, { sticky: true, className: 'pn-tip', direction: 'top', offset: [0, -8] });
+    grupo.addLayer(camada);
+    if (PAINEL.rotulos) {
+      const c = centroAnel(anelPrincipal(ft.geometry));
+      grupo.addLayer(L.marker([c[1], c[0]], { interactive: false, icon: L.divIcon({ className: 'pn-rot', html: `<span>${escHtml(pr.nome)}<small>${fmt(pr.area_ha, 1)} ha</small></span>`, iconSize: null }) }));
+    }
+  }
+}
+function enquadrarSat(){
+  if (!PAINEL.mapa || !PAINEL.geo || !PAINEL.geo.features.length) return;
+  PAINEL.mapa.fitBounds(L.geoJSON(PAINEL.geo).getBounds(), { padding: [30, 30], maxZoom: 17 });
+}
+function painelResumo(){
+  const fs = PAINEL.geo.features.map(x => x.properties), k = document.getElementById('pnKpis'), l = document.getElementById('pnLista');
+  const area = fs.reduce((s, x) => s + x.area_ha, 0), comAm = fs.filter(x => x.n_amostras > 0).length, terr = fs.reduce((s, x) => s + (+x.n_terracos || 0), 0);
+  const nFaz = new Set(fs.map(x => x.fazenda_id)).size, prod = PAINEL.escopo === 'produtor';
+  if (k) k.innerHTML = `<div><b>${fs.length}</b><span>talhões${prod ? ` em ${nFaz} propriedade(s)` : ''}</span></div><div><b>${fmt(area, 1)} ha</b><span>área total</span></div>
+    <div><b>${comAm} de ${fs.length}</b><span>talhões com amostras de solo</span></div><div><b>${fs.reduce((s, x) => s + x.n_safras, 0)}</b><span>safras vinculadas</span></div><div><b>${terr}</b><span>projetos de terraceamento</span></div>`;
+  if (!l) return;
+  if (!fs.length) { l.innerHTML = '<p class="hint">Nenhum talhão com limite cadastrado aqui. Use “Adicionar → Talhão” na lista lateral.</p>'; const m = document.getElementById('pnMapa'); if (m && !PAINEL.mapa) m.innerHTML = ''; return; }
+  l.innerHTML = `<div style="overflow-x:auto"><table class="pn-tab"><thead><tr><th>Talhão</th>${prod ? '<th>Propriedade</th>' : ''}<th class="num">ha</th><th class="num">Amostras</th></tr></thead><tbody>${fs.map(x => `<tr data-tal="${escHtml(x.id)}" class="${x.id === CURRENT_TALHAO_ID ? 'on' : ''}" tabindex="0"><td>${escHtml(x.nome)}</td>${prod ? `<td>${escHtml(x.fazenda)}</td>` : ''}<td class="num">${fmt(x.area_ha, 1)}</td><td class="num">${x.n_amostras}</td></tr>`).join('')}</tbody></table></div>
+    <p class="hint" style="margin-top:8px">Clique num talhão (no mapa ou na lista) para abri-lo.</p>`;
+}
+document.addEventListener('keydown', e => { const tr = e.target.closest && e.target.closest('tr[data-tal]'); if (tr && e.key === 'Enter') selecionarTalhao(tr.dataset.tal, 'painel'); });
 
 /* ================= HELPERS ================= */
 function fmt(n, d=1){ return (n===null||n===undefined||isNaN(n)) ? '—' : n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}); }
@@ -3486,6 +3623,7 @@ function afterSafras(){
 const PANEL_FN = {
   inicio: {render:panelInicio, after:afterInicio},
   cadastros: {render:panelCadastros, after:afterCadastros},
+  painel: {render:panelPainel, after:afterPainel},
   dashboard: {render:panelDashboard, after:afterDashboard},
   mapa: {render:panelMapa, after:afterMapa},
   relevo: {render:panelRelevo, after:afterRelevo},
