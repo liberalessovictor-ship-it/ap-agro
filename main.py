@@ -276,6 +276,35 @@ def arvore(usuario_id: str = Depends(get_usuario_atual)):
     return produtores
 
 
+@app.get("/propriedades/{propriedade_id}/geojson")
+def talhoes_geojson(propriedade_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    """
+    Limites de todos os talhões do produtor (tabela propriedades) em GeoJSON (lon/lat),
+    com a propriedade (tabela fazendas) de cada um — usado no Dashboard sobre imagem de satélite.
+    """
+    with get_cursor() as cur:
+        if not _dono_propriedade(cur, propriedade_id, usuario_id):
+            raise HTTPException(404, "Produtor não encontrado.")
+        cur.execute("SELECT to_regclass('projetos_terraceamento') IS NOT NULL AS ok;")
+        tem_terraco = cur.fetchone()["ok"]
+        sub_terraco = ("(SELECT count(*) FROM projetos_terraceamento pt WHERE pt.talhao_id = t.id)"
+                       if tem_terraco else "0")
+        cur.execute(f"""
+            SELECT t.id, t.nome, t.area_ha, f.id AS fazenda_id, f.nome AS fazenda,
+                   (SELECT count(*) FROM safras s WHERE s.talhao_id = t.id) AS n_safras,
+                   (SELECT count(*) FROM amostras a WHERE a.talhao_id = t.id) AS n_amostras,
+                   {sub_terraco} AS n_terracos,
+                   ST_AsGeoJSON(t.geom, 7)::json AS g
+            FROM talhoes t JOIN fazendas f ON f.id = t.fazenda_id
+            WHERE f.propriedade_id = %s AND t.geom IS NOT NULL
+            ORDER BY lower(f.nome), lower(t.nome);
+        """, (propriedade_id,))
+        rows = cur.fetchall()
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": r.pop("g"),
+         "properties": {**r, "area_ha": round(float(r["area_ha"] or 0), 2)}} for r in rows]}
+
+
 @app.patch("/propriedades/{propriedade_id}")
 def editar_produtor(propriedade_id: str, nome: str | None = Form(None), municipio: str | None = Form(None),
                     estado: str | None = Form(None), usuario_id: str = Depends(get_usuario_atual)):
