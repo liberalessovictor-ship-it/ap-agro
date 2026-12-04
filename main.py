@@ -1999,3 +1999,121 @@ def excluir_cad_insumo(cid: str, usuario_id: str = Depends(get_usuario_atual)):
         if not cur.fetchone():
             raise HTTPException(404, "Insumo não encontrado.")
         return {"excluido": True}
+
+
+# ============================================================
+# Manejo: operações no talhão (semeadura, adubação, pulverização, colheita, outras)
+# Tabela: migracoes/004_manejo.sql. Campos comuns em colunas; as informações técnicas
+# de cada tipo ficam em `dados` (jsonb), montadas pelo app.
+# ============================================================
+MANEJO_DICA_SQL = ("A tabela de operações de manejo ainda não existe no banco. Rode no SQL Editor do Supabase "
+                   "o conteúdo do arquivo migracoes/004_manejo.sql.")
+import json as _json_op
+
+
+@contextmanager
+def _cursor_manejo():
+    try:
+        with get_cursor() as cur:
+            yield cur
+    except psycopg2.errors.UndefinedTable:
+        raise HTTPException(409, MANEJO_DICA_SQL)
+
+
+class OperacaoBody(BaseModel):
+    tipo: Literal["semeadura", "adubacao", "pulverizacao", "colheita", "outra"]
+    status: Literal["planejada", "realizada"] = "realizada"
+    data_inicio: _date
+    data_fim: _date | None = None
+    safra_id: str | None = None
+    area_ha: float | None = None
+    responsavel: str = ""
+    operador: str = ""
+    maquina: str = ""
+    custo_ha: float | None = None
+    observacoes: str = ""
+    dados: dict = {}
+
+
+def _validar_operacao(b: OperacaoBody):
+    if b.data_fim and b.data_fim < b.data_inicio:
+        raise HTTPException(400, "A data de término é anterior à de início.")
+    if b.area_ha is not None and not 0 < b.area_ha < 100000:
+        raise HTTPException(400, "Área inválida.")
+    if b.custo_ha is not None and b.custo_ha < 0:
+        raise HTTPException(400, "O custo não pode ser negativo.")
+    if len(_json_op.dumps(b.dados)) > 20000:
+        raise HTTPException(400, "Informações técnicas grandes demais.")
+
+
+OP_CAMPOS = ("id, talhao_id, safra_id, tipo, status, data_inicio, data_fim, area_ha, responsavel, operador, maquina, "
+             "custo_ha, observacoes, dados, criado_em, atualizado_em")
+
+
+def _dono_operacao(cur, op_id: str, usuario_id: str):
+    cur.execute("""SELECT o.talhao_id FROM operacoes o JOIN talhoes t ON t.id = o.talhao_id
+                   JOIN fazendas f ON f.id = t.fazenda_id JOIN propriedades p ON p.id = f.propriedade_id
+                   WHERE o.id = %s AND p.usuario_id = %s;""", (op_id, usuario_id))
+    r = cur.fetchone()
+    return r["talhao_id"] if r else None
+
+
+def _checar_safra_talhao(cur, talhao_id, safra_id):
+    if safra_id:
+        cur.execute("SELECT 1 FROM safras WHERE id = %s AND talhao_id = %s;", (safra_id, talhao_id))
+        if not cur.fetchone():
+            raise HTTPException(400, "A safra informada não pertence a este talhão.")
+
+
+@app.get("/talhoes/{talhao_id}/operacoes")
+def listar_operacoes(talhao_id: str, safra_id: str | None = None, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_manejo() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        if safra_id:
+            cur.execute(f"SELECT {OP_CAMPOS} FROM operacoes WHERE talhao_id = %s AND safra_id = %s ORDER BY data_inicio DESC, criado_em DESC;", (talhao_id, safra_id))
+        else:
+            cur.execute(f"SELECT {OP_CAMPOS} FROM operacoes WHERE talhao_id = %s ORDER BY data_inicio DESC, criado_em DESC;", (talhao_id,))
+        return cur.fetchall()
+
+
+@app.post("/talhoes/{talhao_id}/operacoes")
+def criar_operacao(talhao_id: str, body: OperacaoBody, usuario_id: str = Depends(get_usuario_atual)):
+    _validar_operacao(body)
+    with _cursor_manejo() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        _checar_safra_talhao(cur, talhao_id, body.safra_id)
+        cur.execute(f"""INSERT INTO operacoes (talhao_id, safra_id, tipo, status, data_inicio, data_fim, area_ha, responsavel,
+                                               operador, maquina, custo_ha, observacoes, dados)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {OP_CAMPOS};""",
+                    (talhao_id, body.safra_id, body.tipo, body.status, body.data_inicio, body.data_fim, body.area_ha,
+                     body.responsavel.strip()[:200], body.operador.strip()[:200], body.maquina.strip()[:200],
+                     body.custo_ha, body.observacoes.strip()[:4000], Json(body.dados)))
+        return cur.fetchone()
+
+
+@app.put("/operacoes/{op_id}")
+def editar_operacao(op_id: str, body: OperacaoBody, usuario_id: str = Depends(get_usuario_atual)):
+    _validar_operacao(body)
+    with _cursor_manejo() as cur:
+        talhao_id = _dono_operacao(cur, op_id, usuario_id)
+        if not talhao_id:
+            raise HTTPException(404, "Operação não encontrada.")
+        _checar_safra_talhao(cur, talhao_id, body.safra_id)
+        cur.execute(f"""UPDATE operacoes SET safra_id=%s, tipo=%s, status=%s, data_inicio=%s, data_fim=%s, area_ha=%s,
+                               responsavel=%s, operador=%s, maquina=%s, custo_ha=%s, observacoes=%s, dados=%s, atualizado_em=now()
+                        WHERE id = %s RETURNING {OP_CAMPOS};""",
+                    (body.safra_id, body.tipo, body.status, body.data_inicio, body.data_fim, body.area_ha,
+                     body.responsavel.strip()[:200], body.operador.strip()[:200], body.maquina.strip()[:200],
+                     body.custo_ha, body.observacoes.strip()[:4000], Json(body.dados), op_id))
+        return cur.fetchone()
+
+
+@app.delete("/operacoes/{op_id}")
+def excluir_operacao(op_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_manejo() as cur:
+        if not _dono_operacao(cur, op_id, usuario_id):
+            raise HTTPException(404, "Operação não encontrada.")
+        cur.execute("DELETE FROM operacoes WHERE id = %s;", (op_id,))
+    return {"excluido": True}
