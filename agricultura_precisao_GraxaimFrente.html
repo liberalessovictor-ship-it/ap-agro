@@ -394,6 +394,37 @@
   .leaflet-tooltip.pn-tip{ font-family:'IBM Plex Sans',sans-serif; font-size:12px; line-height:1.45; border-radius:8px; }
   .pn-lista{ max-height:min(640px, calc(100vh - 260px)); overflow-y:auto; }
   .pn-tab tr[data-tal]{ cursor:pointer; } .pn-tab tr[data-tal]:hover td{ background:#F4F7EF; } .pn-tab tr.on td{ background:#E3EBDA; font-weight:600; }
+  .hub-mj header > .ico{ background:#E1EAF4; color:#2B6CB0; } .hub-mj .hub-mod .ico{ color:#2B6CB0; }
+  dialog#nvDlg.dlg-largo{ width:min(820px,95vw); }
+  .dlg textarea{ width:100%; font-family:'IBM Plex Sans',sans-serif; font-size:13px; border:1px solid var(--line-strong); border-radius:8px; padding:8px 10px; background:#fff; resize:vertical; }
+  .dlg .row{ display:flex; gap:10px; flex-wrap:wrap; } .dlg .row > .field{ flex:1 1 150px; }
+  .mj-dlg-t{ display:flex; align-items:center; gap:8px; } .mj-dlg-t .ico{ color:var(--c); width:24px; height:24px; }
+  .mj-fs{ border:1px solid var(--line); border-radius:10px; padding:10px 12px 4px; margin:4px 0 12px; }
+  .mj-fs legend{ font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft); padding:0 6px; }
+  .mj-prod{ display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1.2fr) 90px 84px 34px; gap:6px; margin-bottom:6px; }
+  .mj-calcbox{ display:grid; gap:4px; background:#F1F4EC; border-radius:8px; padding:8px 10px; margin-bottom:8px; font-size:12.5px; }
+  .mj-calcbox[hidden]{ display:none; } .mj-calcbox div{ display:flex; justify-content:space-between; gap:10px; } .mj-calcbox span{ color:var(--ink-soft); }
+  .mj-head{ display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  .mj-head h2{ font-size:24px; margin:0 0 2px; } .mj-escopo{ margin:0; }
+  .mj-novas{ display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:8px; }
+  .mj-nova{ display:flex; align-items:center; gap:10px; border:1px solid var(--line); border-left:4px solid var(--c); background:var(--panel); border-radius:10px; padding:10px 12px; cursor:pointer; text-align:left; font-family:'IBM Plex Sans',sans-serif; color:var(--ink); box-shadow:var(--shadow); }
+  .mj-nova:hover{ background:#FCFBF7; border-color:var(--c); } .mj-nova .ico{ width:26px; height:26px; color:var(--c); }
+  .mj-nova b{ display:block; font-size:13.5px; } .mj-nova small{ display:block; font-size:11px; color:var(--ink-soft); }
+  .tr-kpis b small{ font-size:12px; font-weight:500; color:var(--ink-soft); }
+  .mj-filtros{ display:flex; gap:6px; flex-wrap:wrap; margin:18px 0 10px; }
+  .mj-lista{ display:grid; gap:10px; }
+  .mj-op{ display:flex; gap:12px; background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--c); border-radius:10px; padding:12px 14px; box-shadow:var(--shadow); }
+  .mj-ico .ico{ width:28px; height:28px; color:var(--c); } .mj-corpo{ flex:1; min-width:0; }
+  .mj-top{ display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap; }
+  .mj-top b{ font-family:'Space Grotesk',sans-serif; font-size:15px; } .mj-data{ font-family:'IBM Plex Mono',monospace; font-size:12.5px; color:var(--ink-soft); margin-left:6px; }
+  .mj-st{ font-size:11px; font-weight:600; border-radius:999px; padding:2px 8px; margin-left:6px; } .mj-st.realizada{ background:#E3EBDA; color:var(--moss-dark); } .mj-st.planejada{ background:#F5E6D6; color:var(--ochre); }
+  .mj-res{ font-size:13px; margin:4px 0 2px; }
+  .mj-corpo details summary{ cursor:pointer; font-size:12px; color:var(--moss); margin-top:4px; }
+  .mj-dl{ display:grid; grid-template-columns:minmax(140px,max-content) minmax(0,1fr); gap:4px 16px; font-size:12.5px; margin:8px 0 0; }
+  .mj-dl dt{ color:var(--ink-soft); } .mj-dl dd{ margin:0; } .mj-dl dd.mj-calc{ color:var(--moss-dark); font-weight:600; }
+  .mj-dl dd.mj-alerta, .mj-calcbox .mj-alerta b{ color:#B4441F; font-weight:600; }
+  .mj-obs{ font-size:12.5px; background:#F6F4EC; border-radius:6px; padding:6px 10px; margin:8px 0 0; white-space:pre-wrap; }
+  @media (max-width:600px){ .mj-prod{ grid-template-columns:1fr 1fr; } .mj-dl{ grid-template-columns:1fr; } }
   .hub-vazio{ max-width:520px; margin:40px auto; text-align:center; display:grid; justify-items:center; gap:8px; padding:32px; }
   .hub-vazio h2{ margin:0; font-size:20px; } .hub-vico{ width:44px; height:44px; color:var(--moss); }
   .hub-lista{ display:none; }
@@ -1813,6 +1844,11 @@ let state = {
 
 /* ================= MÓDULOS E BARRA DE FERRAMENTAS ================= */
 const ICONES = {
+  manejo:'<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M4 14.5V9h6l2.5 6H16l2-3h2v4"/><path d="M10 9V5h4v5"/>',
+  op_semeadura:'<path d="M12 21v-9"/><path d="M12 12c0-4 3-6.5 7-6.5 0 4-3 6.5-7 6.5z"/><path d="M12 15c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/>',
+  op_adubacao:'<path d="M6 10c0-2.5 2.7-4 6-4s6 1.5 6 4l1 8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M9 6L8 3h8l-1 3"/><circle cx="10" cy="14" r=".8"/><circle cx="14" cy="13" r=".8"/><circle cx="12" cy="16.5" r=".8"/>',
+  op_pulverizacao:'<path d="M3 7h18"/><path d="M6 7v3M12 7v3M18 7v3"/><path d="M5 13l-1 2M6 13v2.5M7 13l1 2M11 13l-1 2M12 13v2.5M13 13l1 2M17 13l-1 2M18 13v2.5M19 13l1 2"/>',
+  op_colheita:'<path d="M12 21V8"/><path d="M12 8c-2-1-3-2.8-3-5 2 1 3 2.8 3 5zM12 8c2-1 3-2.8 3-5-2 1-3 2.8-3 5zM12 13c-2-1-3-2.8-3-5 2 1 3 2.8 3 5zM12 13c2-1 3-2.8 3-5-2 1-3 2.8-3 5zM12 18c-2-1-3-2.8-3-5 2 1 3 2.8 3 5zM12 18c2-1 3-2.8 3-5-2 1-3 2.8-3 5z"/>',
   painel:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.8 2.6 2.8 14.4 0 17M12 3.5c-2.8 2.6-2.8 14.4 0 17"/>',
   inicio:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
   dashboard:'<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/><circle cx="12" cy="16" r="1.3"/>',
@@ -1857,6 +1893,7 @@ const MODULOS = [
   {id:'propriedade', g:'ap', t:'Mapa dos Talhões', d:'Todos os talhões do produtor juntos, na posição real.'},
   {id:'cadastro', g:'ap', t:'Safras e Amostras', d:'Cadastro de safras e importação das análises de solo do talhão.'},
   {id:'cadastros', g:'base', t:'Cadastros básicos', d:'Safras, culturas e cultivares, fertilizantes e corretivos: cadastre uma vez e só selecione.'},
+  {id:'manejo', g:'top', t:'Manejo', d:'Operações do talhão: semeadura, adubação, pulverização e colheita, com as informações técnicas.'},
   {id:'terracos', g:'cs', t:'Terraceamento', d:'Terraços em nível, em gradiente ou misto, a partir do MDT do talhão.'},
 ];
 const MOD = Object.fromEntries(MODULOS.map(m=>[m.id,m]));
@@ -1882,6 +1919,7 @@ function toolbarHtml(){
         <div class="tb-drop-h">Agricultura de Precisão${DATA ? '' : '<small>Selecione um talhão para abrir os módulos.</small>'}</div>
         <div class="tb-drop-g">${AP_GRUPOS.map(([g, ids]) => `<div class="tb-grp"><div class="tb-grp-t">${g}</div>${ids.map(item).join('')}</div>`).join('')}</div>
       </div></div>
+    <button class="tb-btn tb-top ${state.tab==='manejo'?'on':''}" data-tab="manejo" data-tip="Manejo" data-tip-desc="${escHtml(MOD.manejo.d)}" aria-label="Manejo" ${DATA?'':'disabled'}>${ico('manejo')}</button>
     <button class="tb-btn tb-top ${state.tab==='terracos'?'on':''}" data-tab="terracos" data-tip="Terraceamento" data-tip-desc="${escHtml(MOD.terracos.d)}" aria-label="Terraceamento" ${DATA?'':'disabled'}>${ico('terracos')}</button>`;
 }
 function fecharMenuAp(){ const m = document.getElementById('tbApMenu'), b = document.getElementById('tbAp'); if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }
@@ -2044,8 +2082,8 @@ async function selecionarTalhao(id, tab){
 }
 
 /* ---------- formulários (cadastro e edição) ---------- */
-function abrirDialogo(html, aoEnviar){
-  const d = document.getElementById('nvDlg');
+function abrirDialogo(html, aoEnviar, largo = false){
+  const d = document.getElementById('nvDlg'); d.classList.toggle('dlg-largo', !!largo);
   d.innerHTML = `<form method="dialog" class="dlg">${html}<div class="dlg-msg hint"></div><div class="dlg-acoes"><button type="button" class="btn ghost" data-fechar>Cancelar</button><button type="submit" class="btn">Salvar</button></div></form>`;
   const f = d.querySelector('form'), msg = d.querySelector('.dlg-msg');
   d.querySelector('[data-fechar]').onclick = () => d.close();
@@ -2185,7 +2223,9 @@ function panelInicio(){
     <section class="hub-box"><header>${ico('mapa')}<div><h3>Agricultura de Precisão</h3><p>Fertilidade, recomendações e prescrição em taxa variável a partir das amostras de solo.</p></div></header>
       ${t.n_amostras ? '' : `<div class="note" style="margin-bottom:12px">Este talhão ainda não tem amostras de solo nesta safra. Comece por <b>Safras e Amostras</b>.</div>`}
       <div class="hub-mods">${MODULOS.filter(m=>m.g==='ap').map(tile).join('')}</div></section>
-    <div class="hub-col"><section class="hub-box hub-cs"><header>${ico('terracos')}<div><h3>Conservação do solo</h3><p>Projeto de terraços a partir do modelo digital do terreno do talhão.</p></div></header>
+    <div class="hub-col"><section class="hub-box hub-mj"><header>${ico('manejo')}<div><h3>Manejo</h3><p>Semeadura, adubação, pulverização e colheita do talhão, com as informações técnicas.</p></div></header>
+      <div class="hub-mods">${tile(MOD.manejo)}</div></section>
+    <section class="hub-box hub-cs"><header>${ico('terracos')}<div><h3>Conservação do solo</h3><p>Projeto de terraços a partir do modelo digital do terreno do talhão.</p></div></header>
       <div class="hub-mods">${tile(MOD.terracos)}</div><div id="hubTerr" class="hint" style="margin-top:10px"></div></section>
     <section class="hub-box hub-base"><header>${ico('cadastros')}<div><h3>Cadastros básicos</h3><p>Cadastre uma vez e só selecione nos talhões e módulos.</p></div></header>
       <div class="hub-mods">${tile(MOD.cadastros)}</div><div class="hint" style="margin-top:10px">${CAD.erro ? 'Cadastros ainda não disponíveis no banco.' : `${CAD.safras.length} safra(s) · ${CAD.culturas.length} cultura(s) · ${CAD.insumos.filter(i=>i.tipo==='fertilizante').length} fertilizante(s) · ${CAD.insumos.filter(i=>i.tipo==='corretivo').length} corretivo(s)`}</div></section></div>
@@ -2660,6 +2700,227 @@ async function iniciarMapaLeaflet(id){
   reg.ligarDica();
   if (reg.aoIniciar) reg.aoIniciar(mapa, { toVB: latlng => [(latlng.lng - minx) / (maxx - minx) * W, H - (latlng.lat - miny) / (maxy - miny) * H] });
   mapa.on('movestart zoomstart', () => { document.getElementById('zoneTooltip').style.display = 'none'; });
+}
+
+/* ================= MANEJO: operações no talhão ================= */
+const MANEJO = { ops: [], talhao: null, erro: '', filtro: 'todas', todasSafras: false, carregando: false };
+const OP_TIPOS = {
+  semeadura:    { t: 'Semeadura',    cor: '#4C7A3D', ico: 'op_semeadura' },
+  adubacao:     { t: 'Adubação',     cor: '#B5651D', ico: 'op_adubacao' },
+  pulverizacao: { t: 'Pulverização', cor: '#2B6CB0', ico: 'op_pulverizacao' },
+  colheita:     { t: 'Colheita',     cor: '#B8901A', ico: 'op_colheita' },
+  outra:        { t: 'Outra operação', cor: '#6B6F62', ico: 'cadastros' },
+};
+const OP_MOMENTOS = ['Base / plantio', 'Cobertura', 'Correção do solo', 'Foliar'];
+const OP_MODOS = ['A lanço', 'Na linha', 'Taxa variável', 'Incorporado'];
+const OP_FINALIDADES = ['Herbicida', 'Fungicida', 'Inseticida', 'Dessecação', 'Adubo foliar', 'Outros'];
+const OP_UN_DOSE = ['L/ha', 'kg/ha', 'mL/ha', 'g/ha'];
+const OP_UN_PROD = [['sc', 'sc/ha (60 kg)'], ['kg', 'kg/ha'], ['t', 't/ha']];
+const num = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(x) ? x : null; };
+const f1 = (v, d = 1) => v === null || v === undefined || !Number.isFinite(+v) ? '—' : fmt(+v, d);
+const dataBRm = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—';
+
+async function manejoCarregar(){
+  MANEJO.carregando = true; MANEJO.erro = '';
+  try {
+    const r = await fetch(`${API_BASE}/talhoes/${CURRENT_TALHAO_ID}/operacoes`);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : `Erro ${r.status}`);
+    MANEJO.ops = j; MANEJO.talhao = CURRENT_TALHAO_ID;
+  } catch (e) { MANEJO.erro = e.message; MANEJO.ops = []; }
+  MANEJO.carregando = false;
+}
+const opsVisiveis = () => MANEJO.ops.filter(o => (MANEJO.todasSafras || !CURRENT_SAFRA_ID || o.safra_id === CURRENT_SAFRA_ID) && (MANEJO.filtro === 'todas' || o.tipo === MANEJO.filtro));
+
+/* ---------- cálculos técnicos ---------- */
+function opCalculos(tipo, d, area){
+  const c = [];
+  if (tipo === 'semeadura') {
+    const esp = num(d.espacamento_cm), sm = num(d.sementes_m), germ = num(d.germinacao_pct), pms = num(d.pms_g);
+    if (esp && sm) {
+      const semHa = sm * 10000 / (esp / 100);
+      c.push(['Sementes por hectare', fmt(semHa, 0)]);
+      if (germ) c.push(['População estimada (com germinação)', `${fmt(semHa * germ / 100, 0)} plantas/ha`]);
+      if (pms) { const kg = semHa * pms / 1e6; c.push(['Sementes', `${fmt(kg, 1)} kg/ha`]); if (area) c.push(['Sementes no talhão', `${fmt(kg * area, 0)} kg`]); }
+    }
+  }
+  if (tipo === 'adubacao') {
+    const dose = num(d.dose_kg_ha);
+    if (dose) {
+      const nut = [['N', d.n], ['P₂O₅', d.p2o5], ['K₂O', d.k2o], ['S', d.s]].filter(([, g]) => num(g));
+      if (nut.length) c.push(['Nutrientes aplicados', nut.map(([k, g]) => `${k} ${fmt(dose * num(g) / 100, 1)}`).join(' · ') + ' kg/ha']);
+      if (area) c.push(['Produto no talhão', `${fmt(dose * area / 1000, 2)} t`]);
+    }
+  }
+  if (tipo === 'pulverizacao') {
+    const vol = num(d.volume_calda);
+    if (vol && area) c.push(['Calda no talhão', `${fmt(vol * area, 0)} L`]);
+    (d.produtos || []).forEach(p => { const ds = num(p.dose); if (ds && area && p.nome) c.push([`${p.nome} no talhão`, `${fmt(ds * area, 2)} ${String(p.unidade || 'L/ha').split('/')[0]}`]); });
+    const al = [];
+    const t = num(d.temperatura_c), u = num(d.umidade_pct), v = num(d.vento_kmh);
+    if (t !== null && t > 30) al.push('temperatura acima de 30 °C');
+    if (u !== null && u < 55) al.push('umidade relativa abaixo de 55%');
+    if (v !== null && (v > 10 || v < 3)) al.push(v > 10 ? 'vento acima de 10 km/h' : 'vento abaixo de 3 km/h (risco de inversão térmica)');
+    if (al.length) c.push(['Atenção às condições', al.join('; ') + ' — fora da faixa usual de referência para aplicação']);
+  }
+  if (tipo === 'colheita') {
+    const p = num(d.produtividade), un = d.unidade || 'sc';
+    if (p && area) {
+      const kgHa = un === 'sc' ? p * 60 : un === 't' ? p * 1000 : p;
+      c.push(['Produção total', `${fmt(kgHa * area / 60, 0)} sc · ${fmt(kgHa * area / 1000, 1)} t`]);
+      if (un !== 'sc') c.push(['Produtividade', `${fmt(kgHa / 60, 1)} sc/ha`]);
+    }
+  }
+  return c;
+}
+function opResumo(o){
+  const d = o.dados || {};
+  if (o.tipo === 'semeadura') return [d.cultura, d.cultivar].filter(Boolean).join(' · ') + (d.populacao ? ` · ${fmt(num(d.populacao), 0)} plantas/ha` : '') + (d.espacamento_cm ? ` · esp. ${f1(d.espacamento_cm, 0)} cm` : '') + (d.sementes_m ? ` · ${f1(d.sementes_m)} sem/m` : '');
+  if (o.tipo === 'adubacao') return [d.produto, d.dose_kg_ha ? `${f1(d.dose_kg_ha, 0)} kg/ha` : '', d.momento, d.modo].filter(Boolean).join(' · ');
+  if (o.tipo === 'pulverizacao') { const ps = (d.produtos || []).filter(p => p.nome); return [d.finalidade, ps.length ? ps.map(p => `${p.nome} ${p.dose ? f1(p.dose, 2) + ' ' + (p.unidade || '') : ''}`.trim()).join(' + ') : '', d.volume_calda ? `calda ${f1(d.volume_calda, 0)} L/ha` : ''].filter(Boolean).join(' · '); }
+  if (o.tipo === 'colheita') { const u = (OP_UN_PROD.find(x => x[0] === d.unidade) || OP_UN_PROD[0])[1].split(' ')[0]; return [d.produtividade ? `${f1(d.produtividade)} ${u}` : '', d.umidade_pct ? `umidade ${f1(d.umidade_pct)}%` : '', d.destino].filter(Boolean).join(' · '); }
+  return d.descricao || '';
+}
+function opDetalhes(o){
+  const d = o.dados || {}, L = [];
+  const add = (k, v) => { if (v !== undefined && v !== null && v !== '' && v !== false) L.push([k, v]); };
+  if (o.tipo === 'semeadura') { add('Cultura', d.cultura); add('Cultivar', d.cultivar); add('Espaçamento', d.espacamento_cm && `${f1(d.espacamento_cm, 0)} cm`); add('Sementes por metro', d.sementes_m && f1(d.sementes_m)); add('População alvo', d.populacao && `${fmt(num(d.populacao), 0)} plantas/ha`); add('Profundidade', d.profundidade_cm && `${f1(d.profundidade_cm)} cm`); add('Velocidade', d.velocidade_kmh && `${f1(d.velocidade_kmh)} km/h`); add('PMS', d.pms_g && `${f1(d.pms_g)} g`); add('Germinação', d.germinacao_pct && `${f1(d.germinacao_pct, 0)}%`); add('Tratamento de sementes', d.tratamento); add('Inoculante', d.inoculante); }
+  if (o.tipo === 'adubacao') { add('Momento', d.momento); add('Produto', d.produto); add('Dose', d.dose_kg_ha && `${f1(d.dose_kg_ha, 0)} kg/ha`); add('Modo de aplicação', d.modo); add('Garantias', [['N', d.n], ['P₂O₅', d.p2o5], ['K₂O', d.k2o], ['S', d.s]].filter(([, g]) => num(g)).map(([k, g]) => `${k} ${f1(g)}%`).join(' · ')); }
+  if (o.tipo === 'pulverizacao') { add('Finalidade', d.finalidade); add('Alvo', d.alvo); (d.produtos || []).filter(p => p.nome).forEach((p, i) => add(`Produto ${i + 1}`, `${p.nome}${p.ativo ? ` (${p.ativo})` : ''} — ${p.dose ? f1(p.dose, 2) + ' ' + (p.unidade || '') : 'sem dose'}`)); add('Volume de calda', d.volume_calda && `${f1(d.volume_calda, 0)} L/ha`); add('Ponta / bico', d.bico); add('Temperatura', d.temperatura_c && `${f1(d.temperatura_c)} °C`); add('Umidade relativa', d.umidade_pct && `${f1(d.umidade_pct, 0)}%`); add('Vento', d.vento_kmh && `${f1(d.vento_kmh)} km/h`); }
+  if (o.tipo === 'colheita') { add('Produtividade', d.produtividade && `${f1(d.produtividade)} ${(OP_UN_PROD.find(x => x[0] === d.unidade) || OP_UN_PROD[0])[1]}`); add('Umidade', d.umidade_pct && `${f1(d.umidade_pct)}%`); add('Impureza', d.impureza_pct && `${f1(d.impureza_pct)}%`); add('Perdas na colheita', d.perdas && `${f1(d.perdas)} sc/ha`); add('Destino', d.destino); }
+  if (o.tipo === 'outra') add('Descrição', d.descricao);
+  add('Área', o.area_ha && `${f1(o.area_ha, 2)} ha`); add('Período', o.data_fim && o.data_fim !== o.data_inicio ? `${dataBRm(o.data_inicio)} a ${dataBRm(o.data_fim)}` : null);
+  add('Responsável técnico', o.responsavel); add('Operador', o.operador); add('Máquina / implemento', o.maquina);
+  add('Custo', o.custo_ha !== null && o.custo_ha !== undefined && `R$ ${fmt(+o.custo_ha, 2)}/ha${o.area_ha ? ` · R$ ${fmt(o.custo_ha * o.area_ha, 2)} no talhão` : ''}`);
+  return L;
+}
+
+/* ---------- tela ---------- */
+function panelManejo(){
+  if (MANEJO.talhao !== CURRENT_TALHAO_ID) return `<div class="hint" style="padding:40px 0;text-align:center">Carregando operações…</div>`;
+  if (MANEJO.erro) return `<div class="card" style="max-width:680px"><h3>Manejo</h3><div class="note">${escHtml(MANEJO.erro)}</div></div>`;
+  const saf = SAFRAS_LIST.find(s => s.id === CURRENT_SAFRA_ID), todas = MANEJO.ops.filter(o => MANEJO.todasSafras || !CURRENT_SAFRA_ID || o.safra_id === CURRENT_SAFRA_ID);
+  const vis = opsVisiveis(), real = todas.filter(o => o.status === 'realizada'), plan = todas.filter(o => o.status === 'planejada');
+  const sem = real.filter(o => o.tipo === 'semeadura').sort((a, b) => a.data_inicio < b.data_inicio ? -1 : 1)[0];
+  const col = real.filter(o => o.tipo === 'colheita')[0];
+  const custo = real.reduce((s, o) => s + (num(o.custo_ha) || 0), 0);
+  const prodCol = col ? (() => { const d = col.dados || {}, p = num(d.produtividade); if (!p) return null; return d.unidade === 'kg' ? p / 60 : d.unidade === 't' ? p * 1000 / 60 : p; })() : null;
+  return `<div class="mj-head"><div><h2>Manejo do talhão</h2><p class="hint">${escHtml(DATA.talhao.nome)} · ${MANEJO.todasSafras ? 'todas as safras' : saf ? 'safra ' + escHtml(saf.nome) : 'sem safra selecionada'}</p></div>
+    <div class="tabs-sub mj-escopo"><button data-mj-safra="1" class="${MANEJO.todasSafras ? '' : 'active'}" ${saf ? '' : 'disabled'}>Esta safra</button><button data-mj-safra="0" class="${MANEJO.todasSafras ? 'active' : ''}">Todas as safras</button></div></div>
+  <div class="mj-novas">${Object.entries(OP_TIPOS).map(([k, v]) => `<button class="mj-nova" data-mj-nova="${k}" style="--c:${v.cor}">${ico(v.ico)}<span><b>${v.t}</b><small>Registrar</small></span></button>`).join('')}</div>
+  <div class="tr-kpis" style="margin-top:16px"><div><b>${real.length}${plan.length ? ` <small>+ ${plan.length} planejada(s)</small>` : ''}</b><span>operações realizadas</span></div>
+    <div><b>${sem ? dataBRm(sem.data_inicio) : '—'}</b><span>semeadura${sem && sem.dados && sem.dados.cultivar ? ' · ' + escHtml(sem.dados.cultivar) : ''}</span></div>
+    <div><b>${prodCol ? fmt(prodCol, 1) + ' sc/ha' : '—'}</b><span>produtividade colhida</span></div>
+    <div><b>${custo ? 'R$ ' + fmt(custo, 2) : '—'}</b><span>custo informado por hectare</span></div></div>
+  <div class="mj-filtros">${[['todas', 'Todas'], ...Object.entries(OP_TIPOS).map(([k, v]) => [k, v.t])].map(([k, t]) => `<button class="tr-chip" data-mj-filtro="${k}" aria-pressed="${MANEJO.filtro === k}">${t}${k !== 'todas' ? ` (${todas.filter(o => o.tipo === k).length})` : ''}</button>`).join('')}</div>
+  <div class="mj-lista">${vis.length ? vis.map(o => { const t = OP_TIPOS[o.tipo], calc = opCalculos(o.tipo, o.dados || {}, num(o.area_ha)), det = opDetalhes(o), s = SAFRAS_LIST.find(x => x.id === o.safra_id);
+    return `<article class="mj-op" style="--c:${t.cor}"><div class="mj-ico">${ico(t.ico)}</div><div class="mj-corpo">
+      <div class="mj-top"><div><b>${t.t}</b> <span class="mj-data">${dataBRm(o.data_inicio)}</span> <span class="mj-st ${o.status}">${o.status === 'planejada' ? 'Planejada' : 'Realizada'}</span>${MANEJO.todasSafras && s ? ` <span class="tag">${escHtml(s.nome)}</span>` : ''}</div>
+        <div class="tr-btns"><button class="btn ghost cad-mini" data-mj-edit="${escHtml(o.id)}">Editar</button><button class="btn ghost cad-mini tr-dan" data-mj-del="${escHtml(o.id)}">Excluir</button></div></div>
+      <div class="mj-res">${escHtml(opResumo(o)) || '<span class="hint">Sem detalhes técnicos.</span>'}</div>
+      <details><summary>Informações técnicas</summary><dl class="mj-dl">${det.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd>`).join('')}${calc.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd class="${k.startsWith('Atenção') ? 'mj-alerta' : 'mj-calc'}">${escHtml(v)}</dd>`).join('')}</dl>${o.observacoes ? `<p class="mj-obs">${escHtml(o.observacoes)}</p>` : ''}</details>
+    </div></article>`; }).join('') : `<div class="card"><p class="hint" style="margin:0">Nenhuma operação ${MANEJO.filtro === 'todas' ? '' : 'deste tipo '}registrada ${MANEJO.todasSafras ? 'neste talhão' : 'nesta safra'}. Use os botões acima para registrar.</p></div>`}</div>`;
+}
+async function afterManejo(){
+  const root = document.querySelector('#panels .panel'); if (!root) return;
+  if (MANEJO.talhao !== CURRENT_TALHAO_ID && !MANEJO.carregando) { await manejoCarregar(); if (state.tab === 'manejo') renderPanel(); return; }
+  root.onclick = async e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.mjSafra) { MANEJO.todasSafras = b.dataset.mjSafra === '0'; return renderPanel(); }
+    if (b.dataset.mjFiltro) { MANEJO.filtro = b.dataset.mjFiltro; return renderPanel(); }
+    if (b.dataset.mjNova) return formOperacao(b.dataset.mjNova, null);
+    if (b.dataset.mjEdit) { const o = MANEJO.ops.find(x => x.id === b.dataset.mjEdit); if (o) formOperacao(o.tipo, o); return; }
+    if (b.dataset.mjDel) {
+      if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmar'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Excluir'; } }, 4000); return; }
+      try { await cadReq('DELETE', `/operacoes/${b.dataset.mjDel}`); await manejoCarregar(); renderPanel(); } catch (err) { alert(err.message); }
+    }
+  };
+}
+
+/* ---------- formulário ---------- */
+const mjCampo = (rot, nome, val, extra = '', tipo = 'text') => `<div class="field"><label>${rot}</label><input type="${tipo}" name="${nome}" value="${escHtml(val ?? '')}" ${tipo === 'number' ? 'step="any"' : ''} ${extra}></div>`;
+const mjSel = (rot, nome, opts, val) => `<div class="field"><label>${rot}</label><select name="${nome}">${opts.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${escHtml(v)}" ${String(v) === String(val ?? '') ? 'selected' : ''}>${escHtml(t)}</option>`; }).join('')}</select></div>`;
+function mjProdLinha(p = {}){
+  return `<div class="mj-prod"><input type="text" name="p_nome" placeholder="Produto comercial" value="${escHtml(p.nome || '')}" aria-label="Produto"><input type="text" name="p_ativo" placeholder="Ingrediente ativo" value="${escHtml(p.ativo || '')}" aria-label="Ingrediente ativo">
+    <input type="number" step="any" name="p_dose" placeholder="Dose" value="${escHtml(p.dose ?? '')}" aria-label="Dose"><select name="p_un" aria-label="Unidade">${OP_UN_DOSE.map(u => `<option ${u === (p.unidade || 'L/ha') ? 'selected' : ''}>${u}</option>`).join('')}</select>
+    <button type="button" class="btn ghost cad-mini" data-mj-rmprod aria-label="Remover produto">×</button></div>`;
+}
+function mjCamposTipo(tipo, d){
+  if (tipo === 'semeadura') {
+    const culturas = CAD.culturas.length ? [['', '—'], ...CAD.culturas.map(c => [c.nome, c.nome])] : null;
+    const cult = CAD.culturas.find(c => c.nome === d.cultura);
+    return `<div class="row">${culturas ? mjSel('Cultura', 'cultura', culturas, d.cultura) : mjCampo('Cultura', 'cultura', d.cultura)}
+      ${culturas ? `<div class="field"><label>Cultivar</label><input type="text" name="cultivar" list="mjCultivares" value="${escHtml(d.cultivar || '')}" placeholder="Escolha ou digite"><datalist id="mjCultivares">${(cult ? cult.cultivares : []).map(v => `<option value="${escHtml(v.nome)}">`).join('')}</datalist></div>` : mjCampo('Cultivar', 'cultivar', d.cultivar)}</div>
+      <div class="row">${mjCampo('Espaçamento entre linhas (cm)', 'espacamento_cm', d.espacamento_cm, 'placeholder="45"', 'number')}${mjCampo('Sementes por metro', 'sementes_m', d.sementes_m, 'placeholder="14"', 'number')}${mjCampo('População alvo (plantas/ha)', 'populacao', d.populacao, '', 'number')}</div>
+      <div class="row">${mjCampo('Profundidade (cm)', 'profundidade_cm', d.profundidade_cm, '', 'number')}${mjCampo('Velocidade (km/h)', 'velocidade_kmh', d.velocidade_kmh, '', 'number')}${mjCampo('PMS (g)', 'pms_g', d.pms_g, '', 'number')}${mjCampo('Germinação (%)', 'germinacao_pct', d.germinacao_pct, '', 'number')}</div>
+      <div class="row">${mjCampo('Tratamento de sementes', 'tratamento', d.tratamento)}${mjCampo('Inoculante', 'inoculante', d.inoculante)}</div>`;
+  }
+  if (tipo === 'adubacao') {
+    const ins = CAD.insumos;
+    return `<div class="row">${mjSel('Momento', 'momento', OP_MOMENTOS, d.momento)}${mjSel('Modo de aplicação', 'modo', OP_MODOS, d.modo)}</div>
+      <div class="row">${ins.length ? mjSel('Produto (cadastros básicos)', 'produto_cad', [['', 'Outro (digitar)'], ...ins.map(i => [i.id, i.nome])], d.produto_id || '') : ''}${mjCampo('Nome do produto', 'produto', d.produto)}${mjCampo('Dose (kg/ha)', 'dose_kg_ha', d.dose_kg_ha, '', 'number')}</div>
+      <div class="row">${mjCampo('N (%)', 'n', d.n, '', 'number')}${mjCampo('P₂O₅ (%)', 'p2o5', d.p2o5, '', 'number')}${mjCampo('K₂O (%)', 'k2o', d.k2o, '', 'number')}${mjCampo('S (%)', 's', d.s, '', 'number')}</div>`;
+  }
+  if (tipo === 'pulverizacao') {
+    const ps = (d.produtos && d.produtos.length) ? d.produtos : [{}];
+    return `<div class="row">${mjSel('Finalidade', 'finalidade', OP_FINALIDADES, d.finalidade)}${mjCampo('Alvo (praga, doença ou planta daninha)', 'alvo', d.alvo)}</div>
+      <div class="field"><label>Produtos e doses</label><div id="mjProds">${ps.map(mjProdLinha).join('')}</div><button type="button" class="btn ghost cad-mini" data-mj-addprod style="margin-top:6px">+ Produto</button></div>
+      <div class="row">${mjCampo('Volume de calda (L/ha)', 'volume_calda', d.volume_calda, '', 'number')}${mjCampo('Ponta / bico', 'bico', d.bico)}</div>
+      <div class="row">${mjCampo('Temperatura (°C)', 'temperatura_c', d.temperatura_c, '', 'number')}${mjCampo('Umidade relativa (%)', 'umidade_pct', d.umidade_pct, '', 'number')}${mjCampo('Vento (km/h)', 'vento_kmh', d.vento_kmh, '', 'number')}</div>`;
+  }
+  if (tipo === 'colheita') {
+    return `<div class="row">${mjCampo('Produtividade', 'produtividade', d.produtividade, '', 'number')}${mjSel('Unidade', 'unidade', OP_UN_PROD, d.unidade || 'sc')}${mjCampo('Umidade dos grãos (%)', 'umidade_pct', d.umidade_pct, '', 'number')}</div>
+      <div class="row">${mjCampo('Impureza (%)', 'impureza_pct', d.impureza_pct, '', 'number')}${mjCampo('Perdas na colheita (sc/ha)', 'perdas', d.perdas, '', 'number')}${mjCampo('Destino', 'destino', d.destino, 'placeholder="Ex.: cooperativa, armazém próprio"')}</div>`;
+  }
+  return mjCampo('Descrição da operação', 'descricao', d.descricao, 'required placeholder="Ex.: Escarificação, roçada, plantio de cobertura"');
+}
+function mjLerDados(f, tipo){
+  const g = n => f.elements[n] ? f.elements[n].value.trim() : '', nn = n => num(g(n));
+  if (tipo === 'semeadura') return { cultura: g('cultura'), cultivar: g('cultivar'), espacamento_cm: nn('espacamento_cm'), sementes_m: nn('sementes_m'), populacao: nn('populacao'), profundidade_cm: nn('profundidade_cm'), velocidade_kmh: nn('velocidade_kmh'), pms_g: nn('pms_g'), germinacao_pct: nn('germinacao_pct'), tratamento: g('tratamento'), inoculante: g('inoculante') };
+  if (tipo === 'adubacao') return { momento: g('momento'), modo: g('modo'), produto_id: g('produto_cad') || null, produto: g('produto'), dose_kg_ha: nn('dose_kg_ha'), n: nn('n'), p2o5: nn('p2o5'), k2o: nn('k2o'), s: nn('s') };
+  if (tipo === 'pulverizacao') {
+    const produtos = [...f.querySelectorAll('.mj-prod')].map(r => ({ nome: r.querySelector('[name=p_nome]').value.trim(), ativo: r.querySelector('[name=p_ativo]').value.trim(), dose: num(r.querySelector('[name=p_dose]').value), unidade: r.querySelector('[name=p_un]').value })).filter(p => p.nome);
+    return { finalidade: g('finalidade'), alvo: g('alvo'), produtos, volume_calda: nn('volume_calda'), bico: g('bico'), temperatura_c: nn('temperatura_c'), umidade_pct: nn('umidade_pct'), vento_kmh: nn('vento_kmh') };
+  }
+  if (tipo === 'colheita') return { produtividade: nn('produtividade'), unidade: g('unidade') || 'sc', umidade_pct: nn('umidade_pct'), impureza_pct: nn('impureza_pct'), perdas: nn('perdas'), destino: g('destino') };
+  return { descricao: g('descricao') };
+}
+function formOperacao(tipo, o){
+  const t = OP_TIPOS[tipo], d = (o && o.dados) || {}, hoje = new Date().toISOString().slice(0, 10);
+  const safraSel = o ? o.safra_id : CURRENT_SAFRA_ID;
+  abrirDialogo(`<h3 class="mj-dlg-t" style="--c:${t.cor}">${ico(t.ico)} ${o ? 'Editar' : 'Registrar'} ${t.t.toLowerCase()}</h3>
+    <div class="row">${mjSel('Situação', 'status', [['realizada', 'Realizada'], ['planejada', 'Planejada']], o ? o.status : 'realizada')}${mjCampo('Data', 'data_inicio', o ? o.data_inicio : hoje, 'required', 'date')}${mjCampo('Término (opcional)', 'data_fim', o && o.data_fim, '', 'date')}</div>
+    <div class="row">${mjSel('Safra', 'safra_id', [['', '— sem safra —'], ...SAFRAS_LIST.map(s => [s.id, s.nome + (s.cultura ? ' · ' + s.cultura : '')])], safraSel || '')}${mjCampo('Área (ha)', 'area_ha', o ? o.area_ha : (DATA.talhao.area_ha ? Math.round(DATA.talhao.area_ha * 100) / 100 : ''), '', 'number')}</div>
+    <fieldset class="mj-fs"><legend>Informações técnicas</legend>${mjCamposTipo(tipo, d)}<div class="mj-calcbox" id="mjCalc"></div></fieldset>
+    <div class="row">${mjCampo('Responsável técnico', 'responsavel', o && o.responsavel)}${mjCampo('Operador', 'operador', o && o.operador)}${mjCampo('Máquina / implemento', 'maquina', o && o.maquina)}</div>
+    <div class="row">${mjCampo('Custo (R$/ha)', 'custo_ha', o && o.custo_ha, '', 'number')}<div class="field" style="flex:2"><label>Observações</label><textarea name="observacoes" rows="2">${escHtml((o && o.observacoes) || '')}</textarea></div></div>`,
+  async f => {
+    const g = n => f.elements[n].value.trim();
+    const body = { tipo, status: g('status'), data_inicio: g('data_inicio'), data_fim: g('data_fim') || null, safra_id: g('safra_id') || null, area_ha: num(g('area_ha')),
+      responsavel: g('responsavel'), operador: g('operador'), maquina: g('maquina'), custo_ha: num(g('custo_ha')), observacoes: g('observacoes'), dados: mjLerDados(f, tipo) };
+    if (!body.data_inicio) throw new Error('Informe a data.');
+    await cadReq(o ? 'PUT' : 'POST', o ? `/operacoes/${o.id}` : `/talhoes/${CURRENT_TALHAO_ID}/operacoes`, body);
+    await manejoCarregar(); if (state.tab === 'manejo') renderPanel();
+  }, true);
+  const f = document.querySelector('#nvDlg form');
+  const atualizar = () => { const c = opCalculos(tipo, mjLerDados(f, tipo), num(f.elements.area_ha.value)), el = document.getElementById('mjCalc'); el.innerHTML = c.length ? c.map(([k, v]) => `<div${k.startsWith('Atenção') ? ' class="mj-alerta"' : ''}><span>${escHtml(k)}</span><b>${escHtml(v)}</b></div>`).join('') : ''; el.hidden = !c.length; };
+  f.addEventListener('input', e => {
+    if (tipo === 'semeadura' && ['espacamento_cm', 'sementes_m', 'germinacao_pct'].includes(e.target.name)) {
+      const esp = num(f.elements.espacamento_cm.value), sm = num(f.elements.sementes_m.value), germ = num(f.elements.germinacao_pct.value) || 100;
+      if (esp && sm) f.elements.populacao.value = Math.round(sm * 10000 / (esp / 100) * germ / 100);
+    }
+    atualizar();
+  });
+  f.addEventListener('change', e => {
+    if (e.target.name === 'cultura') { const c = CAD.culturas.find(x => x.nome === e.target.value), dl = document.getElementById('mjCultivares'); if (dl) dl.innerHTML = (c ? c.cultivares : []).map(v => `<option value="${escHtml(v.nome)}">`).join(''); }
+    if (e.target.name === 'produto_cad') { const i = CAD.insumos.find(x => x.id === e.target.value); if (i) { f.elements.produto.value = i.nome; for (const k of ['n', 'p2o5', 'k2o', 's']) f.elements[k].value = +i[k] || ''; } }
+    atualizar();
+  });
+  f.addEventListener('click', e => {
+    if (e.target.closest('[data-mj-addprod]')) { document.getElementById('mjProds').insertAdjacentHTML('beforeend', mjProdLinha()); }
+    const rm = e.target.closest('[data-mj-rmprod]'); if (rm) { const ps = f.querySelectorAll('.mj-prod'); if (ps.length > 1) rm.closest('.mj-prod').remove(); else rm.closest('.mj-prod').querySelectorAll('input').forEach(i => i.value = ''); atualizar(); }
+  });
+  atualizar();
 }
 
 /* ================= HELPERS ================= */
@@ -3892,6 +4153,7 @@ const PANEL_FN = {
   inicio: {render:panelInicio, after:afterInicio},
   cadastros: {render:panelCadastros, after:afterCadastros},
   painel: {render:panelPainel, after:afterPainel},
+  manejo: {render:panelManejo, after:afterManejo},
   dashboard: {render:panelDashboard, after:afterDashboard},
   mapa: {render:panelMapa, after:afterMapa},
   relevo: {render:panelRelevo, after:afterRelevo},
