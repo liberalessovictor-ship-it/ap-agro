@@ -392,6 +392,24 @@
   .pn-mapa{ height:min(640px, calc(100vh - 260px)); min-height:420px; background:#1d2418; }
   .pn-carr{ color:#C9CEC0; padding:20px; }
   .pn-ferr{ position:absolute; top:10px; right:10px; z-index:500; display:flex; gap:6px; flex-wrap:wrap; }
+  .pn-ferr{ align-items:center; }
+  .pn-cultsel:empty{ display:none; }
+  .pn-cultsel select{ font:500 12.5px 'IBM Plex Sans',sans-serif; padding:5px 26px 5px 10px; border-radius:999px; border:1px solid var(--line-strong); background-color:#fff; box-shadow:0 2px 8px rgba(0,0,0,.2); width:auto !important; min-width:0; max-width:190px; }
+  .pn-cerro{ font-size:12px; background:rgba(255,255,255,.95); border-radius:999px; padding:5px 10px; color:var(--ink); }
+  .pn-legenda{ position:absolute; z-index:500; left:10px; bottom:24px; background:rgba(255,255,255,.95); border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,.25); padding:10px 12px; min-width:230px; max-width:min(340px, calc(100% - 20px)); max-height:calc(100% - 80px); overflow-y:auto; }
+  .pn-legenda[hidden]{ display:none; }
+  .pn-legenda h4{ margin:0 0 8px; font:600 12px 'IBM Plex Sans',sans-serif; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-soft); }
+  .pn-legenda ul{ list-style:none; margin:0; padding:0; display:grid; gap:7px; }
+  .pn-legenda li{ display:flex; align-items:center; gap:9px; font-size:13px; }
+  .pn-legenda li > i{ width:18px; height:18px; border-radius:4px; flex:none; border:1px solid rgba(0,0,0,.15); }
+  .pn-legenda li > span{ flex:1; min-width:0; } .pn-legenda li small{ display:block; font-size:11px; color:var(--ink-soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pn-legenda li > em{ font-style:normal; font-family:'IBM Plex Mono',monospace; font-size:12px; text-align:right; white-space:nowrap; }
+  .pn-legenda li.pn-lg-sem > i{ background:repeating-linear-gradient(45deg,#fff 0 3px,#C9CEC0 3px 6px); }
+  .pn-lg-vazio{ font-size:12.5px; color:var(--ink-soft); margin:0 0 6px; }
+  .pn-lg-plan{ font-size:11.5px; color:var(--ink-soft); margin:8px 0 0; display:flex; align-items:center; gap:6px; } .pn-lg-plan i{ width:18px; height:0; border-top:2px dashed var(--ink-soft); }
+  .pn-tipc{ font-weight:600; } .pn-tipc::before{ content:''; display:inline-block; width:9px; height:9px; border-radius:2px; background:var(--c); margin-right:5px; }
+  .pn-tcult{ display:inline-flex; align-items:center; gap:6px; } .pn-tcult i{ width:10px; height:10px; border-radius:3px; }
+  @media (max-width:600px){ .pn-ferr{ left:54px; justify-content:flex-end; } .pn-legenda{ min-width:0; bottom:22px; } }
   .pn-rot{ background:none; border:0; }
   .pn-rot span{ display:block; transform:translate(-50%,-50%); white-space:nowrap; text-align:center; color:#fff; font:600 12.5px 'IBM Plex Sans',sans-serif; text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.9); pointer-events:none; }
   .pn-rot small{ display:block; font-weight:500; font-size:11px; opacity:.9; }
@@ -2427,7 +2445,72 @@ const SATELITE = {
   url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
   attr: 'Imagens © <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>, Maxar, Earthstar Geographics e comunidade GIS',
 };
-const PAINEL = { escopo: 'propriedade', mapa: null, geo: null, geoProd: null, rotulos: true };
+const PAINEL = { escopo: 'propriedade', mapa: null, geo: null, geoProd: null, rotulos: true, culturas: false, safraCult: null, cult: null, cultProd: null, cultErro: '' };
+const SEM_SAFRA = '__sem__';
+const CULT_CORES = { soja:'#3FA34D', milho:'#F2C230', trigo:'#D4A55A', arroz:'#2FB3C9', feijao:'#8B4A2B', aveia:'#D98CB3', 'aveia preta':'#B565A7', 'aveia branca':'#E8B4D0',
+  azevem:'#9C7AD6', sorgo:'#E0703A', canola:'#F3E04B', cevada:'#B5C95A', algodao:'#E8E4D8', girassol:'#F59E0B', 'cana-de-acucar':'#7FB800', nabo:'#6C8EBF', 'nabo forrageiro':'#6C8EBF', tifton:'#5E8C61' };
+const CULT_EXTRA = ['#4E79A7', '#E15759', '#76B7B2', '#FF9DA7', '#B07AA1', '#9C755F', '#59A14F', '#EDC948'];
+const cultChave = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function corCultura(nome, extras){
+  const k = cultChave(nome); if (CULT_CORES[k]) return CULT_CORES[k];
+  if (!extras.has(k)) extras.set(k, CULT_EXTRA[extras.size % CULT_EXTRA.length]); return extras.get(k);
+}
+// cultura de cada talhão na safra escolhida: a última semeadura realizada (ou, sem ela, a última planejada)
+function culturasDaSafra(){
+  const c = PAINEL.cult; if (!c) return null;
+  const alvo = PAINEL.safraCult === SEM_SAFRA ? '' : PAINEL.safraCult, por = new Map();
+  for (const s of c.semeaduras) { if (s.safra !== alvo) continue; (por.get(s.talhao_id) || por.set(s.talhao_id, []).get(s.talhao_id)).push(s); }
+  const extras = new Map(), res = new Map();
+  for (const [tid, l] of por) {
+    const real = l.filter(x => x.status === 'realizada'), base = real.length ? real : l, ult = base[base.length - 1];
+    const nome = ult.cultura || 'Cultura não informada';
+    res.set(tid, { cultura: nome, cultivar: ult.cultivar, data: ult.data_inicio, planejada: !real.length, todas: l, cor: ult.cultura ? corCultura(nome, extras) : '#9AA08F' });
+  }
+  return res;
+}
+async function carregarCulturas(p){
+  if (PAINEL.cultProd === p.id && PAINEL.cult) return;
+  PAINEL.cultErro = '';
+  try {
+    const r = await fetch(`${API_BASE}/propriedades/${p.id}/culturas`), j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(r.status === 404 && !j.detail ? 'Atualize o backend: a rota do mapa de culturas ainda não existe.' : (typeof j.detail === 'string' ? j.detail : `API respondeu ${r.status}`));
+    PAINEL.cult = j; PAINEL.cultProd = p.id;
+    const opts = [...j.safras, ...(j.sem_safra ? [SEM_SAFRA] : [])];
+    if (!opts.includes(PAINEL.safraCult)) {
+      const atual = (SAFRAS_LIST.find(s => s.id === CURRENT_SAFRA_ID) || {}).nome;
+      PAINEL.safraCult = opts.includes(atual) ? atual : (j.safras.find(n => j.semeaduras.some(s => s.safra === n)) || opts[0] || null);
+    }
+  } catch (e) { PAINEL.cult = null; PAINEL.cultErro = e.message; }
+}
+function ferrCulturasHtml(){
+  if (!PAINEL.culturas) return '';
+  if (PAINEL.cultErro) return `<span class="pn-cerro">${escHtml(PAINEL.cultErro)}</span>`;
+  if (!PAINEL.cult) return '<span class="pn-cerro">Carregando…</span>';
+  const opts = [...PAINEL.cult.safras.map(n => [n, 'Safra ' + n]), ...(PAINEL.cult.sem_safra ? [[SEM_SAFRA, 'Semeaduras sem safra']] : [])];
+  if (!opts.length) return '<span class="pn-cerro">Nenhuma safra cadastrada</span>';
+  return `<select id="pnSafraCult" aria-label="Safra do mapa de culturas">${opts.map(([v, t]) => `<option value="${escHtml(v)}" ${v === PAINEL.safraCult ? 'selected' : ''}>${escHtml(t)}</option>`).join('')}</select>`;
+}
+function atualizarFerrCulturas(){ const el = document.getElementById('pnCultSel'); if (el) el.innerHTML = ferrCulturasHtml(); }
+function legendaCulturas(){
+  const el = document.getElementById('pnLegenda'); if (!el) return;
+  const m = PAINEL.culturas && PAINEL.geo ? culturasDaSafra() : null;
+  if (!m) { el.hidden = true; el.innerHTML = ''; return; }
+  const grupos = new Map(); let semArea = 0, semN = 0, plan = false;
+  for (const ft of PAINEL.geo.features) {
+    const c = m.get(ft.properties.id), a = +ft.properties.area_ha || 0;
+    if (!c) { semN++; semArea += a; continue; }
+    if (c.planejada) plan = true;
+    const g = grupos.get(c.cultura) || { cor: c.cor, n: 0, area: 0, cultivares: new Set() };
+    g.n++; g.area += a; if (c.cultivar) g.cultivares.add(c.cultivar); grupos.set(c.cultura, g);
+  }
+  const lst = [...grupos].sort((a, b) => b[1].area - a[1].area);
+  const tit = PAINEL.safraCult === SEM_SAFRA ? 'Semeaduras sem safra' : 'Safra ' + PAINEL.safraCult;
+  el.innerHTML = `<h4>Culturas · ${escHtml(tit)}</h4>${lst.length ? '' : '<p class="pn-lg-vazio">Nenhuma semeadura lançada no Manejo para esta safra.</p>'}
+    <ul>${lst.map(([n, g]) => `<li><i style="background:${g.cor}"></i><span><b>${escHtml(n)}</b><small>${g.cultivares.size ? escHtml([...g.cultivares].join(', ')) : 'cultivar não informada'}</small></span><em>${fmt(g.area, 1)} ha<small>${g.n} talhão(ões)</small></em></li>`).join('')}
+    ${semN ? `<li class="pn-lg-sem"><i></i><span><b>Sem semeadura lançada</b></span><em>${fmt(semArea, 1)} ha<small>${semN} talhão(ões)</small></em></li>` : ''}</ul>
+    ${plan ? '<p class="pn-lg-plan"><i></i> Contorno tracejado: semeadura apenas planejada</p>' : ''}`;
+  el.hidden = false;
+}
 
 let _leafletP = null;
 function carregarLeaflet(){
@@ -2456,8 +2539,8 @@ function panelPainel(){
       <p class="hint">${esc === 'produtor' ? `Produtor · ${p.propriedades.length} propriedade(s)` : `Propriedade de ${escHtml(p.nome)}`}${p.municipio ? ` · ${escHtml(p.municipio)}${p.estado ? '/' + escHtml(p.estado) : ''}` : ''}</p></div>
     <div class="tabs-sub pn-escopo" role="tablist"><button data-pn-escopo="propriedade" class="${esc === 'propriedade' ? 'active' : ''}" ${f ? '' : 'disabled'}>Propriedade</button><button data-pn-escopo="produtor" class="${esc === 'produtor' ? 'active' : ''}">Todo o produtor</button></div></div>
   <div class="tr-kpis" id="pnKpis"></div>
-  <div class="pn-grid"><div class="pn-mapcard"><div id="pnMapa" class="pn-mapa"><div class="hint pn-carr">Carregando imagem de satélite…</div></div>
-      <div class="pn-ferr"><button class="tr-chip" data-pn="rotulos" aria-pressed="${PAINEL.rotulos}">Nomes dos talhões</button><button class="tr-chip" data-pn="ajustar">Enquadrar talhões</button></div></div>
+  <div class="pn-grid"><div class="pn-mapcard"><div id="pnMapa" class="pn-mapa"><div class="hint pn-carr">Carregando imagem de satélite…</div></div><div id="pnLegenda" class="pn-legenda" hidden></div>
+      <div class="pn-ferr"><button class="tr-chip" data-pn="culturas" aria-pressed="${PAINEL.culturas}" data-tip="Mapa de culturas" data-tip-desc="Colore os talhões pela cultura semeada na safra escolhida, conforme as semeaduras lançadas no Manejo.">Culturas</button><span id="pnCultSel" class="pn-cultsel">${ferrCulturasHtml()}</span><button class="tr-chip" data-pn="rotulos" aria-pressed="${PAINEL.rotulos}">Nomes dos talhões</button><button class="tr-chip" data-pn="ajustar">Enquadrar talhões</button></div></div>
     <div class="card pn-lista"><h3>Talhões</h3><div id="pnLista"><p class="hint">Carregando…</p></div></div></div>`;
 }
 
@@ -2476,17 +2559,25 @@ function anelPrincipal(g){ return g.type === 'Polygon' ? g.coordinates[0] : g.co
 async function afterPainel(){
   const {p, f} = painelCtx(); if (!p) return;
   const root = document.querySelector('#panels .panel');
+  root.onchange = e => {
+    if (e.target.id === 'pnSafraCult') { PAINEL.safraCult = e.target.value; desenharTalhoesSat(); legendaCulturas(); painelResumo(); }
+  };
   root.onclick = e => {
     const b = e.target.closest('button'), tr = e.target.closest('tr[data-tal]');
     if (b && b.dataset.pnEscopo && !b.disabled) { PAINEL.escopo = b.dataset.pnEscopo; renderPanel(); return; }
     if (b && b.dataset.pn === 'rotulos') { PAINEL.rotulos = !PAINEL.rotulos; b.setAttribute('aria-pressed', PAINEL.rotulos); desenharTalhoesSat(); return; }
     if (b && b.dataset.pn === 'ajustar') { enquadrarSat(); return; }
+    if (b && b.dataset.pn === 'culturas') {
+      PAINEL.culturas = !PAINEL.culturas; b.setAttribute('aria-pressed', PAINEL.culturas); atualizarFerrCulturas();
+      (PAINEL.culturas ? carregarCulturas(p) : Promise.resolve()).then(() => { if (state.tab !== 'painel') return; atualizarFerrCulturas(); desenharTalhoesSat(); legendaCulturas(); painelResumo(); });
+      return;
+    }
     if (tr) selecionarTalhao(tr.dataset.tal, 'painel');
   };
   if (PAINEL.mapa) { PAINEL.mapa.remove(); PAINEL.mapa = null; }
   let geo;
   try {
-    const [r] = await Promise.all([fetch(`${API_BASE}/propriedades/${p.id}/geojson`), carregarLeaflet()]);
+    const [r] = await Promise.all([fetch(`${API_BASE}/propriedades/${p.id}/geojson`), carregarLeaflet(), PAINEL.culturas ? carregarCulturas(p) : null]);
     if (!r.ok) throw new Error(r.status === 404 ? 'Atualize o backend: a rota do mapa de satélite ainda não existe.' : `API respondeu ${r.status}`);
     geo = await r.json();
   } catch (e) {
@@ -2503,22 +2594,28 @@ async function afterPainel(){
     { maxNativeZoom: 18, maxZoom: 20, attribution: SATELITE.attr }).addTo(mapa);
   mapa.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
   PAINEL.mapa = mapa;
-  desenharTalhoesSat(); enquadrarSat();
+  atualizarFerrCulturas(); desenharTalhoesSat(); enquadrarSat(); legendaCulturas();
   painelResumo();
 }
 function desenharTalhoesSat(){
   const mapa = PAINEL.mapa; if (!mapa || !PAINEL.geo) return;
   if (PAINEL.camada) { PAINEL.camada.remove(); PAINEL.camada = null; }
   const grupo = L.layerGroup().addTo(mapa); PAINEL.camada = grupo;
+  const cm = PAINEL.culturas ? culturasDaSafra() : null;
   for (const ft of PAINEL.geo.features) {
-    const pr = ft.properties, atual = pr.id === CURRENT_TALHAO_ID;
-    const camada = L.geoJSON(ft, { style: { color: atual ? '#B8E994' : '#FFFFFF', weight: atual ? 4 : 3, opacity: 1, fillColor: atual ? '#B8E994' : '#FFFFFF', fillOpacity: atual ? .22 : .06 } });
+    const pr = ft.properties, atual = pr.id === CURRENT_TALHAO_ID, c = cm && cm.get(pr.id);
+    const estilo = !cm ? { color: atual ? '#B8E994' : '#FFFFFF', weight: atual ? 4 : 3, opacity: 1, fillColor: atual ? '#B8E994' : '#FFFFFF', fillOpacity: atual ? .22 : .06 }
+      : c ? { color: atual ? '#FFFFFF' : c.cor, weight: atual ? 4 : 3, opacity: 1, fillColor: c.cor, fillOpacity: c.planejada ? .32 : .55, dashArray: c.planejada ? '7 6' : null }
+      : { color: '#FFFFFF', weight: atual ? 4 : 2, opacity: .9, fillColor: '#FFFFFF', fillOpacity: .04, dashArray: '2 5' };
+    const camada = L.geoJSON(ft, { style: estilo });
+    const cul = c;
     camada.on('click', () => selecionarTalhao(pr.id, 'painel'));
-    camada.bindTooltip(`<b>${escHtml(pr.nome)}</b><br>${escHtml(pr.fazenda)} · ${fmt(pr.area_ha, 1)} ha<br>${pr.n_amostras} amostra(s) · ${pr.n_safras} safra(s)${pr.n_terracos ? ` · ${pr.n_terracos} projeto(s) de terraço` : ''}`, { sticky: true, className: 'pn-tip', direction: 'top', offset: [0, -8] });
+    const linhaCult = !cm ? '' : c ? `<br><span class="pn-tipc" style="--c:${c.cor}">${escHtml(c.cultura)}${c.cultivar ? ' · ' + escHtml(c.cultivar) : ''}</span>${c.planejada ? ' (planejada)' : ''}${c.data ? ` · semeadura ${c.data.split('-').reverse().join('/')}` : ''}${new Set(c.todas.map(x => x.cultura)).size > 1 ? `<br><small>Outras semeaduras: ${escHtml([...new Set(c.todas.map(x => x.cultura).filter(n => n && n !== c.cultura))].join(', '))}</small>` : ''}` : '<br><i>Sem semeadura lançada nesta safra</i>';
+    camada.bindTooltip(`<b>${escHtml(pr.nome)}</b><br>${escHtml(pr.fazenda)} · ${fmt(pr.area_ha, 1)} ha<br>${pr.n_amostras} amostra(s) · ${pr.n_safras} safra(s)${pr.n_terracos ? ` · ${pr.n_terracos} projeto(s) de terraço` : ''}${linhaCult}`, { sticky: true, className: 'pn-tip', direction: 'top', offset: [0, -8] });
     grupo.addLayer(camada);
     if (PAINEL.rotulos) {
       const c = centroAnel(anelPrincipal(ft.geometry));
-      grupo.addLayer(L.marker([c[1], c[0]], { interactive: false, icon: L.divIcon({ className: 'pn-rot', html: `<span>${escHtml(pr.nome)}<small>${fmt(pr.area_ha, 1)} ha</small></span>`, iconSize: null }) }));
+      grupo.addLayer(L.marker([c[1], c[0]], { interactive: false, icon: L.divIcon({ className: 'pn-rot', html: `<span>${escHtml(pr.nome)}<small>${cul ? escHtml(cul.cultura) + (cul.cultivar ? ' · ' + escHtml(cul.cultivar) : '') : fmt(pr.area_ha, 1) + ' ha'}</small></span>`, iconSize: null }) }));
     }
   }
 }
@@ -2533,8 +2630,9 @@ function painelResumo(){
   if (k) k.innerHTML = `<div><b>${fs.length}</b><span>talhões${prod ? ` em ${nFaz} propriedade(s)` : ''}</span></div><div><b>${fmt(area, 1)} ha</b><span>área total</span></div>
     <div><b>${comAm} de ${fs.length}</b><span>talhões com amostras de solo</span></div><div><b>${fs.reduce((s, x) => s + x.n_safras, 0)}</b><span>safras vinculadas</span></div><div><b>${terr}</b><span>projetos de terraceamento</span></div>`;
   if (!l) return;
+  const cm = PAINEL.culturas ? culturasDaSafra() : null;
   if (!fs.length) { l.innerHTML = '<p class="hint">Nenhum talhão com limite cadastrado aqui. Use “Adicionar → Talhão” na lista lateral.</p>'; const m = document.getElementById('pnMapa'); if (m && !PAINEL.mapa) m.innerHTML = ''; return; }
-  l.innerHTML = `<div style="overflow-x:auto"><table class="pn-tab"><thead><tr><th>Talhão</th>${prod ? '<th>Propriedade</th>' : ''}<th class="num">ha</th><th class="num">Amostras</th></tr></thead><tbody>${fs.map(x => `<tr data-tal="${escHtml(x.id)}" class="${x.id === CURRENT_TALHAO_ID ? 'on' : ''}" tabindex="0"><td>${escHtml(x.nome)}</td>${prod ? `<td>${escHtml(x.fazenda)}</td>` : ''}<td class="num">${fmt(x.area_ha, 1)}</td><td class="num">${x.n_amostras}</td></tr>`).join('')}</tbody></table></div>
+  l.innerHTML = `<div style="overflow-x:auto"><table class="pn-tab"><thead><tr><th>Talhão</th>${prod ? '<th>Propriedade</th>' : ''}<th class="num">ha</th>${cm ? '<th>Cultura</th>' : '<th class="num">Amostras</th>'}</tr></thead><tbody>${fs.map(x => `<tr data-tal="${escHtml(x.id)}" class="${x.id === CURRENT_TALHAO_ID ? 'on' : ''}" tabindex="0"><td>${escHtml(x.nome)}</td>${prod ? `<td>${escHtml(x.fazenda)}</td>` : ''}<td class="num">${fmt(x.area_ha, 1)}</td>${cm ? (c => `<td>${c ? `<span class="pn-tcult"><i style="background:${c.cor}"></i>${escHtml(c.cultura)}</span>` : '<span class="hint">—</span>'}</td>`)(cm.get(x.id)) : `<td class="num">${x.n_amostras}</td>`}</tr>`).join('')}</tbody></table></div>
     <p class="hint" style="margin-top:8px">Clique num talhão (no mapa ou na lista) para abri-lo.</p>`;
 }
 document.addEventListener('keydown', e => { const tr = e.target.closest && e.target.closest('tr[data-tal]'); if (tr && e.key === 'Enter') selecionarTalhao(tr.dataset.tal, 'painel'); });
