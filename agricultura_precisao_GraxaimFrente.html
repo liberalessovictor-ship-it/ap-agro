@@ -113,6 +113,10 @@
   .leaflet-container .lf-ctrl{ margin-top:62px !important; display:flex; gap:6px; flex-wrap:wrap; align-items:center; background:rgba(255,255,255,.94); padding:6px 8px; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.18); }
   .lf-opac{ display:flex; align-items:center; gap:6px; font-size:12px; text-transform:none; letter-spacing:0; color:var(--ink); margin:0; }
   .lf-opac input{ width:90px; padding:0; border:0; background:none; }
+  .lf-satgrp{ display:flex; align-items:center; gap:0; }
+  .lf-satgrp .lf-opac{ max-width:0; overflow:hidden; opacity:0; white-space:nowrap; transition:max-width .25s ease, opacity .2s ease, margin .25s ease; }
+  .lf-satgrp:hover .lf-opac, .lf-satgrp:focus-within .lf-opac{ max-width:220px; opacity:1; margin-left:8px; }
+  @media (hover:none){ .lf-satgrp .lf-opac{ max-width:220px; opacity:1; margin-left:8px; } }
   .lf-zonas .zone-path{ pointer-events:auto !important; cursor:crosshair; }
   .lf-pt{ position:relative; }
   .lf-pt i{ position:absolute; left:-6px; top:-6px; width:12px; height:12px; border-radius:50%; background:#fff; border:2px solid #23291F; box-sizing:border-box; }
@@ -2669,8 +2673,8 @@ async function iniciarMapaLeaflet(id){
   // controles sobre o mapa
   const Ctrl = L.Control.extend({ onAdd(){
     const d = L.DomUtil.create('div', 'lf-ctrl');
-    d.innerHTML = `<button class="tr-chip" data-lf="sat" aria-pressed="${SAT_ON}">Satélite</button>
-      <label class="lf-opac">${reg.rotuloCamada || 'Zonas'} <input type="range" min="20" max="100" step="5" value="${Math.round(LF_OPAC * 100)}" aria-label="Opacidade das zonas"></label>
+    d.innerHTML = `<div class="lf-satgrp"><button class="tr-chip" data-lf="sat" aria-pressed="${SAT_ON}" title="Passe o cursor para ajustar a transparência">Satélite</button>
+      <label class="lf-opac">${reg.rotuloCamada || 'Zonas'} <input type="range" min="20" max="100" step="5" value="${Math.round(LF_OPAC * 100)}" aria-label="Opacidade das zonas"></label></div>
       ${grade ? `<button class="tr-chip" data-lf="info" aria-pressed="${LF_INFO}">Informações</button>` : ''}
       <button class="tr-chip" data-lf="ajustar">Enquadrar</button>`;
     L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
