@@ -1074,6 +1074,7 @@ def dados_completos_app(talhao_id: str, safra_id: str | None = None, usuario_id:
         "elements_meta": elements_meta,
         "geo": {
             "viewBox": [0, 0, round(W, 1), round(H, 1)],
+            "bbox": [minx, miny, maxx, maxy],          # lon/lat do viewBox (fundo de satélite)
             "field": field_norm,
             "zones": zones_norm,
             "points": points_norm,
@@ -1465,7 +1466,7 @@ def mapa_propriedade(propriedade_id: str, usuario_id: str = Depends(get_usuario_
     talhoes = [{"id": r["id"], "nome": r["nome"], "fazenda": r["fazenda"], "area_ha": float(r["area_ha"]),
                 "n_safras": r["n_safras"], "n_amostras": r["n_amostras"], "anel": [norm(c) for c in a]}
                for r, a in zip(rows, aneis)]
-    return {"propriedade": prop, "viewBox": [0, 0, round(W, 1), round(H, 1)],
+    return {"propriedade": prop, "viewBox": [0, 0, round(W, 1), round(H, 1)], "bbox": [minx, miny, maxx, maxy],
             "area_total_ha": round(sum(t["area_ha"] for t in talhoes), 2), "talhoes": talhoes}
 
 
