@@ -28,7 +28,7 @@ DB = dict(
 )
 
 app = FastAPI(
-    title="TERRANEXO — API de Agricultura de Precisão",
+    title="Agricultura de Precisão — API",
     description="Backend espacial (PostGIS) para talhões, amostras de solo, classificação e prescrições.",
     version="0.1.0",
 )
@@ -233,137 +233,6 @@ def excluir_propriedade(propriedade_id: str, usuario_id: str = Depends(get_usuar
         return {"excluido": True, **info}
 
 
-# ============================================================
-# Navegador: Produtor → Propriedade → Talhão
-# (no banco: propriedades = produtor, fazendas = propriedade)
-# ============================================================
-@app.get("/arvore")
-def arvore(usuario_id: str = Depends(get_usuario_atual)):
-    """Toda a hierarquia do usuário numa chamada só, para a lista lateral do app."""
-    with get_cursor() as cur:
-        cur.execute("""
-            SELECT p.id AS pid, p.nome AS pnome, p.municipio, p.estado,
-                   f.id AS fid, f.nome AS fnome,
-                   t.id AS tid, t.nome AS tnome, t.area_ha,
-                   (SELECT count(*) FROM amostras a WHERE a.talhao_id = t.id) AS n_amostras
-            FROM propriedades p
-            LEFT JOIN fazendas f ON f.propriedade_id = p.id
-            LEFT JOIN talhoes t ON t.fazenda_id = f.id
-            WHERE p.usuario_id = %s
-            ORDER BY lower(p.nome), lower(f.nome), lower(t.nome);
-        """, (usuario_id,))
-        rows = cur.fetchall()
-    produtores, idx_p, idx_f = [], {}, {}
-    for r in rows:
-        if r["pid"] not in idx_p:
-            idx_p[r["pid"]] = {"id": r["pid"], "nome": r["pnome"], "municipio": r["municipio"] or "",
-                               "estado": r["estado"] or "", "area_ha": 0.0, "propriedades": []}
-            produtores.append(idx_p[r["pid"]])
-        prod = idx_p[r["pid"]]
-        if r["fid"] and r["fid"] not in idx_f:
-            idx_f[r["fid"]] = {"id": r["fid"], "nome": r["fnome"], "area_ha": 0.0, "talhoes": []}
-            prod["propriedades"].append(idx_f[r["fid"]])
-        if r["tid"]:
-            area = float(r["area_ha"] or 0)
-            idx_f[r["fid"]]["talhoes"].append({"id": r["tid"], "nome": r["tnome"], "area_ha": round(area, 2),
-                                               "n_amostras": r["n_amostras"]})
-            idx_f[r["fid"]]["area_ha"] += area
-            prod["area_ha"] += area
-    for p_ in produtores:
-        p_["area_ha"] = round(p_["area_ha"], 2)
-        for f_ in p_["propriedades"]:
-            f_["area_ha"] = round(f_["area_ha"], 2)
-    return produtores
-
-
-@app.get("/propriedades/{propriedade_id}/geojson")
-def talhoes_geojson(propriedade_id: str, usuario_id: str = Depends(get_usuario_atual)):
-    """
-    Limites de todos os talhões do produtor (tabela propriedades) em GeoJSON (lon/lat),
-    com a propriedade (tabela fazendas) de cada um — usado no Dashboard sobre imagem de satélite.
-    """
-    with get_cursor() as cur:
-        if not _dono_propriedade(cur, propriedade_id, usuario_id):
-            raise HTTPException(404, "Produtor não encontrado.")
-        cur.execute("SELECT to_regclass('projetos_terraceamento') IS NOT NULL AS ok;")
-        tem_terraco = cur.fetchone()["ok"]
-        sub_terraco = ("(SELECT count(*) FROM projetos_terraceamento pt WHERE pt.talhao_id = t.id)"
-                       if tem_terraco else "0")
-        cur.execute(f"""
-            SELECT t.id, t.nome, t.area_ha, f.id AS fazenda_id, f.nome AS fazenda,
-                   (SELECT count(*) FROM safras s WHERE s.talhao_id = t.id) AS n_safras,
-                   (SELECT count(*) FROM amostras a WHERE a.talhao_id = t.id) AS n_amostras,
-                   {sub_terraco} AS n_terracos,
-                   ST_AsGeoJSON(t.geom, 7)::json AS g
-            FROM talhoes t JOIN fazendas f ON f.id = t.fazenda_id
-            WHERE f.propriedade_id = %s AND t.geom IS NOT NULL
-            ORDER BY lower(f.nome), lower(t.nome);
-        """, (propriedade_id,))
-        rows = cur.fetchall()
-    return {"type": "FeatureCollection", "features": [
-        {"type": "Feature", "geometry": r.pop("g"),
-         "properties": {**r, "area_ha": round(float(r["area_ha"] or 0), 2)}} for r in rows]}
-
-
-@app.patch("/propriedades/{propriedade_id}")
-def editar_produtor(propriedade_id: str, nome: str | None = Form(None), municipio: str | None = Form(None),
-                    estado: str | None = Form(None), usuario_id: str = Depends(get_usuario_atual)):
-    """Edita o produtor (tabela propriedades)."""
-    campos = {k: v.strip() for k, v in {"nome": nome, "municipio": municipio, "estado": estado}.items() if v is not None}
-    if "nome" in campos and not campos["nome"]:
-        raise HTTPException(400, "O nome não pode ficar vazio.")
-    with get_cursor() as cur:
-        if not _dono_propriedade(cur, propriedade_id, usuario_id):
-            raise HTTPException(404, "Produtor não encontrado.")
-        if campos:
-            if "nome" in campos:
-                campos["produtor"] = campos["nome"]
-            sets = ", ".join(f"{k} = %s" for k in campos)
-            cur.execute(f"UPDATE propriedades SET {sets} WHERE id = %s;", (*campos.values(), propriedade_id))
-        cur.execute("SELECT id, nome, municipio, estado FROM propriedades WHERE id = %s;", (propriedade_id,))
-        return cur.fetchone()
-
-
-@app.patch("/fazendas/{fazenda_id}")
-def editar_fazenda(fazenda_id: str, nome: str = Form(...), usuario_id: str = Depends(get_usuario_atual)):
-    if not nome.strip():
-        raise HTTPException(400, "O nome não pode ficar vazio.")
-    with get_cursor() as cur:
-        if not _dono_fazenda(cur, fazenda_id, usuario_id):
-            raise HTTPException(404, "Propriedade não encontrada.")
-        cur.execute("UPDATE fazendas SET nome = %s WHERE id = %s RETURNING id, nome;", (nome.strip(), fazenda_id))
-        return cur.fetchone()
-
-
-@app.delete("/fazendas/{fazenda_id}")
-def excluir_fazenda(fazenda_id: str, usuario_id: str = Depends(get_usuario_atual)):
-    """Exclui a propriedade (tabela fazendas) e tudo embaixo dela (talhões, safras, amostras...)."""
-    with get_cursor() as cur:
-        if not _dono_fazenda(cur, fazenda_id, usuario_id):
-            raise HTTPException(404, "Propriedade não encontrada.")
-        cur.execute("""SELECT f.nome, (SELECT count(*) FROM talhoes t WHERE t.fazenda_id = f.id) AS n_talhoes
-                       FROM fazendas f WHERE f.id = %s;""", (fazenda_id,))
-        info = cur.fetchone()
-        cur.execute("DELETE FROM fazendas WHERE id = %s;", (fazenda_id,))
-        return {"excluido": True, **info}
-
-
-@app.patch("/talhoes/{talhao_id}")
-def editar_talhao(talhao_id: str, nome: str | None = Form(None), sistema_plantio: str | None = Form(None),
-                  usuario_id: str = Depends(get_usuario_atual)):
-    campos = {k: v.strip() for k, v in {"nome": nome, "sistema_plantio": sistema_plantio}.items() if v is not None}
-    if "nome" in campos and not campos["nome"]:
-        raise HTTPException(400, "O nome não pode ficar vazio.")
-    with get_cursor() as cur:
-        if not _dono_talhao(cur, talhao_id, usuario_id):
-            raise HTTPException(404, "Talhão não encontrado.")
-        if campos:
-            sets = ", ".join(f"{k} = %s" for k in campos)
-            cur.execute(f"UPDATE talhoes SET {sets} WHERE id = %s;", (*campos.values(), talhao_id))
-        cur.execute("SELECT id, nome, sistema_plantio, area_ha FROM talhoes WHERE id = %s;", (talhao_id,))
-        return cur.fetchone()
-
-
 def _parse_kml_polygon(kml_text: str):
     """Extrai o primeiro polígono <coordinates> de um KML e devolve WKT (lon lat, ...)."""
     m = re.search(r"<coordinates>(.*?)</coordinates>", kml_text, re.S)
@@ -447,58 +316,15 @@ def excluir_talhao(talhao_id: str, usuario_id: str = Depends(get_usuario_atual))
 
 
 @app.post("/talhoes/{talhao_id}/safras")
-def criar_safra(talhao_id: str, nome: str = Form(""), cultura: str = Form(""),
+def criar_safra(talhao_id: str, nome: str = Form(...), cultura: str = Form(""),
                  cultivar: str = Form(""), produtividade_esperada: float | None = Form(None),
-                 cad_safra_id: str | None = Form(None), cultura_id: str | None = Form(None),
-                 cultivar_id: str | None = Form(None), usuario_id: str = Depends(get_usuario_atual)):
-    """
-    Vincula uma safra ao talhão. O caminho normal é escolher nos cadastros básicos
-    (cad_safra_id, cultura_id, cultivar_id); os nomes são copiados do cadastro.
-    Ainda aceita nome/cultura em texto, para compatibilidade.
-    """
+                 usuario_id: str = Depends(get_usuario_atual)):
     with get_cursor() as cur:
         if not _dono_talhao(cur, talhao_id, usuario_id):
             raise HTTPException(404, "Talhão não encontrado.")
-        data_inicio = None
-        if cad_safra_id or cultura_id or cultivar_id:
-            try:
-                if cad_safra_id:
-                    cur.execute("SELECT nome, data_inicio FROM cad_safras WHERE id = %s AND usuario_id = %s;", (cad_safra_id, usuario_id))
-                    r = cur.fetchone()
-                    if not r:
-                        raise HTTPException(400, "Safra não encontrada nos cadastros básicos.")
-                    nome, data_inicio = r["nome"], r["data_inicio"]
-                    cur.execute("SELECT 1 FROM safras WHERE talhao_id = %s AND cad_safra_id = %s;", (talhao_id, cad_safra_id))
-                    if cur.fetchone():
-                        raise HTTPException(409, f"O talhão já tem a safra {nome}.")
-                if cultura_id:
-                    cur.execute("SELECT nome FROM cad_culturas WHERE id = %s AND usuario_id = %s;", (cultura_id, usuario_id))
-                    r = cur.fetchone()
-                    if not r:
-                        raise HTTPException(400, "Cultura não encontrada nos cadastros básicos.")
-                    cultura = r["nome"]
-                if cultivar_id:
-                    cur.execute("""SELECT cv.nome FROM cad_cultivares cv JOIN cad_culturas c ON c.id = cv.cultura_id
-                                   WHERE cv.id = %s AND c.usuario_id = %s AND (%s::uuid IS NULL OR c.id = %s::uuid);""",
-                                (cultivar_id, usuario_id, cultura_id, cultura_id))
-                    r = cur.fetchone()
-                    if not r:
-                        raise HTTPException(400, "Cultivar não encontrada para essa cultura.")
-                    cultivar = r["nome"]
-            except psycopg2.errors.UndefinedTable:
-                raise HTTPException(409, CADASTROS_DICA_SQL)
-        if not (nome or "").strip():
-            raise HTTPException(400, "Escolha a safra.")
-        if cad_safra_id or cultura_id or cultivar_id:
-            cur.execute("""INSERT INTO safras (talhao_id, nome, cultura, cultivar, produtividade_esperada, data_inicio,
-                                               cad_safra_id, cultura_id, cultivar_id)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id, nome, cultura, cultivar;""",
-                        (talhao_id, nome.strip(), cultura, cultivar, produtividade_esperada, data_inicio,
-                         cad_safra_id, cultura_id, cultivar_id))
-        else:
-            cur.execute("""INSERT INTO safras (talhao_id, nome, cultura, cultivar, produtividade_esperada)
-                           VALUES (%s,%s,%s,%s,%s) RETURNING id, nome, cultura;""",
-                        (talhao_id, nome.strip(), cultura, cultivar, produtividade_esperada))
+        cur.execute("""INSERT INTO safras (talhao_id, nome, cultura, cultivar, produtividade_esperada)
+                       VALUES (%s,%s,%s,%s,%s) RETURNING id, nome, cultura;""",
+                    (talhao_id, nome, cultura, cultivar, produtividade_esperada))
         return cur.fetchone()
 
 
@@ -508,7 +334,7 @@ def listar_safras(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
         if not _dono_talhao(cur, talhao_id, usuario_id):
             raise HTTPException(404, "Talhão não encontrado.")
         cur.execute("""
-            SELECT s.id, s.nome, s.cultura, s.cultivar, s.produtividade_esperada, s.cad_safra_id,
+            SELECT s.id, s.nome, s.cultura, s.cultivar, s.produtividade_esperada,
                    (SELECT count(*) FROM amostras a WHERE a.safra_id = s.id) AS n_amostras
             FROM safras s WHERE s.talhao_id = %s ORDER BY s.data_inicio DESC NULLS LAST, s.nome DESC;
         """, (talhao_id,))
@@ -1074,7 +900,6 @@ def dados_completos_app(talhao_id: str, safra_id: str | None = None, usuario_id:
         "elements_meta": elements_meta,
         "geo": {
             "viewBox": [0, 0, round(W, 1), round(H, 1)],
-            "bbox": [minx, miny, maxx, maxy],          # lon/lat do viewBox (fundo de satélite)
             "field": field_norm,
             "zones": zones_norm,
             "points": points_norm,
@@ -1250,22 +1075,238 @@ def exportar_shapefile(talhao_id: str, body: ExportShapefileBody, usuario_id: st
 # ============================================================
 # Relevo — modelo digital de elevação (MDE) + curvas de nível
 # ============================================================
-# Em vez de pegar a altitude só nos pontos de amostra, monta uma GRADE REGULAR
-# de pontos cobrindo o talhão (~30 m), busca a altitude de cada um e guarda a
-# grade no banco. O desenho da superfície suave e das curvas de nível é feito
-# no app a partir dessa grade.
-import math, time, urllib.request, urllib.parse, urllib.error, json as _json_mod
+# O modelo é uma GRADE REGULAR de altitudes cobrindo o talhão, guardada em talhoes.relevo.
+# A superfície suave e as curvas de nível são desenhadas no app a partir dessa grade.
+# Três jeitos de montar a grade:
+#   1. Copernicus GLO-30 (automático): lê direto do repositório aberto da AWS (COG, sem chave).
+#   2. SRTM 30 m via Open Topo Data: reserva, se o Copernicus não responder.
+#   3. MDT importado pelo usuário: GeoTIFF (drone, topografia, órgão público) ou pontos X,Y,Z
+#      em CSV/TXT/XYZ (telemetria RTK de máquina, levantamento a pé).
+import math, time, tempfile, shutil, warnings, urllib.request, urllib.parse, urllib.error, json as _json_mod
+import numpy as np
+import shapely
 import psycopg2.errors
+from typing import Optional
 from psycopg2.extras import Json
 from shapely.geometry import Point
 from shapely.prepared import prep
 
-DEM_DATASET = "srtm30m"                      # Open Topo Data, dataset SRTM (~30 m)
-DEM_FONTE = "SRTM 30 m (Open Topo Data)"
+DEM_DATASET = "srtm30m"                      # Open Topo Data (reserva)
 DEM_RESOLUCAO_BASE_M = 30.0
-DEM_MAX_PONTOS = 1200   # API pública: 100 pontos por chamada e 1 chamada por segundo
+DEM_MAX_PONTOS_API = 1200                    # API pública: 100 pontos por chamada e 1 chamada por segundo
+DEM_MAX_PONTOS = 80000                       # fontes locais (raster/pontos): sem limite de API
+MDT_MAX_BYTES = 500 * 1024 * 1024
+COPERNICUS_BASE = os.getenv("COPERNICUS_BASE_URL", "https://copernicus-dem-30m.s3.amazonaws.com")
+
+AVISO_30M = ("Modelo de superfície de ~30 m (inclui copas de árvores e construções), com erro vertical de alguns metros. "
+             "Serve para a forma geral do relevo; não use para dimensionar terraços ou drenagem. "
+             "Para isso, importe um MDT de drone ou de topografia.")
+AVISO_MDT = ("MDT importado: a precisão vertical é a do levantamento que gerou o arquivo. "
+             "Se o arquivo for de superfície (MDS) em vez de terreno (MDT), copas e construções entram nas altitudes.")
 
 
+# ---------- Grade ----------
+def _escolher_espacamento(poly, esp0, max_pontos):
+    """Menor espaçamento (m) >= esp0 que mantém a grade dentro de max_pontos células."""
+    minx, miny, maxx, maxy = poly.bounds
+    lat0 = (miny + maxy) / 2
+    larg = (maxx - minx) * 111320.0 * math.cos(math.radians(lat0))
+    alt = (maxy - miny) * 111320.0
+    esp = max(esp0, math.sqrt(max(larg * alt, 1.0) / max_pontos))
+    while ((larg / esp) + 4) * ((alt / esp) + 4) > max_pontos:
+        esp *= 1.05
+    return esp
+
+
+def _montar_grade(poly, esp_m):
+    """Grade regular (lon/lat) sobre o talhão + margem de 1,5 célula (a suavização precisa de vizinhos na borda).
+    Devolve (definição da grade, dict de arrays com i, j, lat, lon, dentro) só das células dentro da margem."""
+    lat0 = (poly.bounds[1] + poly.bounds[3]) / 2
+    m_lat = 111320.0
+    m_lon = 111320.0 * math.cos(math.radians(lat0))
+    buf = poly.buffer(1.5 * esp_m / m_lat)
+    bx0, by0, bx1, by1 = buf.bounds
+    dlon, dlat = esp_m / m_lon, esp_m / m_lat
+    nx = int(math.ceil((bx1 - bx0) / dlon)) + 1
+    ny = int(math.ceil((by1 - by0) / dlat)) + 1
+    I, J = np.meshgrid(np.arange(nx), np.arange(ny))
+    LON, LAT = bx0 + I * dlon, by0 + J * dlat
+    na_margem = shapely.contains_xy(buf, LON, LAT)
+    dentro = shapely.contains_xy(poly, LON, LAT)
+    sel = na_margem
+    return ({"lon0": bx0, "lat0": by0, "dlon": dlon, "dlat": dlat, "nx": nx, "ny": ny},
+            {"i": I[sel], "j": J[sel], "lat": LAT[sel], "lon": LON[sel], "dentro": dentro[sel]})
+
+
+def _preencher_vazios(Z):
+    """Células sem dado (fora da margem do talhão) recebem a média dos vizinhos já conhecidos,
+    repetindo até cobrir a grade — só pra suavização ter o que ler nas bordas."""
+    Z = Z.copy()
+    for _ in range(max(Z.shape)):
+        nan = np.isnan(Z)
+        if not nan.any():
+            break
+        P = np.pad(Z, 1, constant_values=np.nan)
+        pilha = np.stack([P[dj:dj + Z.shape[0], di:di + Z.shape[1]] for dj in range(3) for di in range(3)])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            m = np.nanmean(pilha, axis=0)
+        novos = nan & ~np.isnan(m)
+        if not novos.any():
+            break
+        Z[novos] = m[novos]
+    return Z
+
+
+def _fechar_relevo(grade, pts, elev, esp, fonte, tipo, aviso, extra=None, cobertura_min=0.5):
+    """Monta o dicionário que vai pra talhoes.relevo a partir das altitudes amostradas (NaN = sem dado)."""
+    elev = np.asarray(elev, dtype=float)
+    dentro = pts["dentro"]
+    n_dentro = int(dentro.sum())
+    validos_dentro = int((dentro & ~np.isnan(elev)).sum())
+    cobertura = validos_dentro / n_dentro if n_dentro else 0.0
+    if validos_dentro == 0 or cobertura < cobertura_min:
+        raise HTTPException(422, f"A fonte de altitude cobre só {cobertura * 100:.0f}% do talhão — "
+                                 "confira se o arquivo é da área certa e está georreferenciado.")
+    Z = np.full((grade["ny"], grade["nx"]), np.nan)
+    Z[pts["j"], pts["i"]] = elev
+    Z = _preencher_vazios(Z)
+    if np.isnan(Z).any():
+        Z[np.isnan(Z)] = np.nanmean(Z)
+    vals_dentro = elev[dentro & ~np.isnan(elev)]
+    return {"fonte": fonte, "tipo": tipo, "aviso": aviso, "resolucao_m": round(float(esp), 1),
+            "cobertura": round(cobertura, 3), "gerado_em": datetime.now(timezone.utc).isoformat(),
+            "zmin": round(float(vals_dentro.min()), 2), "zmax": round(float(vals_dentro.max()), 2),
+            **grade, **(extra or {}), "z": np.round(Z, 2).tolist()}
+
+
+def _salvar_relevo(talhao_id, relevo):
+    with get_cursor() as cur:
+        try:
+            cur.execute("UPDATE talhoes SET relevo = %s WHERE id = %s;", (Json(relevo), talhao_id))
+        except psycopg2.errors.UndefinedColumn:
+            raise HTTPException(409, "A coluna 'relevo' ainda não existe no banco. Rode no SQL Editor do Supabase: "
+                                     "ALTER TABLE talhoes ADD COLUMN IF NOT EXISTS relevo JSONB;")
+
+
+def _poligono_do_talhao(talhao_id, usuario_id):
+    with get_cursor() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        cur.execute("SELECT ST_AsGeoJSON(geom)::json AS g FROM talhoes WHERE id = %s;", (talhao_id,))
+        return shp_shape(cur.fetchone()["g"])
+    # (a conexão fecha aqui: a parte lenta — rede, leitura de arquivo — roda sem segurá-la)
+
+
+# ---------- Amostragem de raster (GeoTIFF local ou COG remoto) ----------
+def _bilinear(arr, k, l):
+    """Interpolação bilinear em arr (linhas x colunas) nas posições fracionárias k (coluna) e l (linha).
+    Vizinhos sem dado (NaN) ficam de fora da média; se sobrar menos da metade do peso, devolve NaN."""
+    h, w = arr.shape
+    out = np.full(k.shape, np.nan)
+    ok = (k >= -0.5) & (k <= w - 0.5) & (l >= -0.5) & (l <= h - 0.5)
+    if not ok.any():
+        return out
+    kk, ll = k[ok], l[ok]
+    k0, l0 = np.floor(kk).astype(int), np.floor(ll).astype(int)
+    fk, fl = kk - k0, ll - l0
+    k0c, k1c = np.clip(k0, 0, w - 1), np.clip(k0 + 1, 0, w - 1)
+    l0c, l1c = np.clip(l0, 0, h - 1), np.clip(l0 + 1, 0, h - 1)
+    vs = [arr[l0c, k0c], arr[l0c, k1c], arr[l1c, k0c], arr[l1c, k1c]]
+    ws = [(1 - fk) * (1 - fl), fk * (1 - fl), (1 - fk) * fl, fk * fl]
+    num = np.zeros(kk.shape)
+    den = np.zeros(kk.shape)
+    for v, wgt in zip(vs, ws):
+        bom = ~np.isnan(v)
+        num += np.where(bom, v, 0.0) * wgt
+        den += np.where(bom, wgt, 0.0)
+    with np.errstate(all="ignore"):
+        res = np.where(den >= 0.5, num / den, np.nan)
+    out[ok] = res
+    return out
+
+
+def _resolucao_nativa_m(ds, lat_ref):
+    rx, ry = abs(ds.res[0]), abs(ds.res[1])
+    if ds.crs.is_geographic:
+        return min(rx * 111320.0 * math.cos(math.radians(lat_ref)), ry * 111320.0)
+    try:
+        fator = ds.crs.linear_units_factor[1]
+    except Exception:
+        fator = 1.0
+    return min(rx, ry) * fator
+
+
+def _abrir_raster(origem):
+    import rasterio
+    ds = rasterio.open(origem)
+    if ds.crs is None:
+        ds.close()
+        raise ValueError("O arquivo não tem sistema de coordenadas (CRS). Exporte o MDT já georreferenciado.")
+    return ds
+
+
+def _amostrar_raster(ds, lats, lons, esp_m):
+    """Altitude (NaN se não houver) do raster nos pontos lat/lon. Lê só a janela que cobre os pontos e,
+    se o raster for bem mais fino que a grade (drone, por exemplo), reduz por média na leitura —
+    memória fica limitada e o resultado é uma média local, não um pixel isolado."""
+    from rasterio.windows import Window
+    from rasterio.enums import Resampling
+    from pyproj import Transformer
+    lats, lons = np.asarray(lats, float), np.asarray(lons, float)
+    if ds.crs.to_epsg() == 4326:
+        xs, ys = lons, lats
+    else:
+        xs, ys = Transformer.from_crs(4326, ds.crs, always_xy=True).transform(lons, lats)
+    cols, rows = ~ds.transform * (np.asarray(xs), np.asarray(ys))
+    cmin, cmax = int(math.floor(cols.min())) - 2, int(math.ceil(cols.max())) + 2
+    rmin, rmax = int(math.floor(rows.min())) - 2, int(math.ceil(rows.max())) + 2
+    cmin, rmin = max(cmin, 0), max(rmin, 0)
+    cmax, rmax = min(cmax, ds.width), min(rmax, ds.height)
+    if cmax <= cmin or rmax <= rmin:
+        return np.full(lats.shape, np.nan)
+    w, h = cmax - cmin, rmax - rmin
+    f = max(1, int((esp_m / 2.0) / max(_resolucao_nativa_m(ds, float(lats.mean())), 1e-6)))
+    out_w, out_h = max(1, math.ceil(w / f)), max(1, math.ceil(h / f))
+    arr = ds.read(1, window=Window(cmin, rmin, w, h), out_shape=(out_h, out_w),
+                  resampling=Resampling.average, masked=True)
+    arr = np.ma.filled(arr.astype("float32"), np.nan)
+    arr[(arr < -1000) | (arr > 9000)] = np.nan       # nodata típico sem declaração (-9999, -32768, 3.4e38)
+    sx, sy = w / out_w, h / out_h
+    return _bilinear(arr, (cols - cmin) / sx - 0.5, (rows - rmin) / sy - 0.5)
+
+
+# ---------- Fonte 1: Copernicus GLO-30 ----------
+def _nome_tile_copernicus(lat_i, lon_i):
+    return (f"Copernicus_DSM_COG_10_{'N' if lat_i >= 0 else 'S'}{abs(lat_i):02d}_00_"
+            f"{'E' if lon_i >= 0 else 'W'}{abs(lon_i):03d}_00_DEM")
+
+
+def _elev_copernicus(lats, lons, esp_m):
+    import rasterio
+    lats, lons = np.asarray(lats, float), np.asarray(lons, float)
+    out = np.full(lats.shape, np.nan)
+    li, lj = np.floor(lats).astype(int), np.floor(lons).astype(int)
+    try:                                  # garante certificados HTTPS em imagens Docker enxutas
+        import certifi
+        ca = {"CURL_CA_BUNDLE": certifi.where()}
+    except Exception:
+        ca = {}
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif",
+                      GDAL_HTTP_TIMEOUT="40", GDAL_HTTP_MAX_RETRY="3", GDAL_HTTP_RETRY_DELAY="2",
+                      AWS_NO_SIGN_REQUEST="YES", **ca):
+        for a, b in sorted({(int(x), int(y)) for x, y in zip(li, lj)}):
+            nome = _nome_tile_copernicus(a, b)
+            sel = (li == a) & (lj == b)
+            ds = _abrir_raster(f"{COPERNICUS_BASE}/{nome}/{nome}.tif")
+            try:
+                out[sel] = _amostrar_raster(ds, lats[sel], lons[sel], esp_m)
+            finally:
+                ds.close()
+    return out
+
+
+# ---------- Fonte 2: SRTM via Open Topo Data (reserva) ----------
 def _buscar_elevacoes(coords):
     """coords: lista de (lat, lon). Devolve a altitude (float ou None) de cada ponto, na mesma ordem."""
     out = []
@@ -1293,99 +1334,199 @@ def _buscar_elevacoes(coords):
     return out
 
 
-def _montar_grade(poly, esp_m):
-    """Grade regular (lon/lat) sobre o talhão + uma margem de 1,5 célula, pra suavização
-    funcionar também na borda. Devolve (definição da grade, lista de pontos (i,j,lat,lon,dentro))."""
-    lat0 = (poly.bounds[1] + poly.bounds[3]) / 2
-    m_lat = 111320.0
-    m_lon = 111320.0 * math.cos(math.radians(lat0))
-    buf = poly.buffer(1.5 * esp_m / m_lat)
-    pbuf, ppoly = prep(buf), prep(poly)
-    bx0, by0, bx1, by1 = buf.bounds
-    dlon, dlat = esp_m / m_lon, esp_m / m_lat
-    nx = int(math.ceil((bx1 - bx0) / dlon)) + 1
-    ny = int(math.ceil((by1 - by0) / dlat)) + 1
-    pontos = []
-    for j in range(ny):
-        lat = by0 + j * dlat
-        for i in range(nx):
-            lon = bx0 + i * dlon
-            pt = Point(lon, lat)
-            if pbuf.contains(pt):
-                pontos.append((i, j, lat, lon, ppoly.contains(pt)))
-    return {"lon0": bx0, "lat0": by0, "dlon": dlon, "dlat": dlat, "nx": nx, "ny": ny}, pontos
+def _relevo_srtm(poly, aviso_extra=""):
+    esp = _escolher_espacamento(poly, DEM_RESOLUCAO_BASE_M, DEM_MAX_PONTOS_API)
+    grade, pts = _montar_grade(poly, esp)
+    elevs = _buscar_elevacoes(list(zip(pts["lat"].tolist(), pts["lon"].tolist())))
+    elev = np.array([np.nan if e is None else float(e) for e in elevs])
+    return _fechar_relevo(grade, pts, elev, esp, "SRTM 30 m (Open Topo Data)", "srtm", (aviso_extra + " " + AVISO_30M).strip())
 
 
-def _preencher_vazios(z, nx, ny):
-    """Células sem dado (fora da margem do talhão) recebem a média dos vizinhos já conhecidos,
-    repetindo até cobrir a grade inteira — só pra suavização ter o que ler nas bordas."""
-    for _ in range(max(nx, ny)):
-        novos = []
-        for j in range(ny):
-            for i in range(nx):
-                if z[j][i] is None:
-                    viz = [z[jj][ii]
-                           for jj in range(max(0, j - 1), min(ny, j + 2))
-                           for ii in range(max(0, i - 1), min(nx, i + 2))
-                           if z[jj][ii] is not None]
-                    if viz:
-                        novos.append((j, i, sum(viz) / len(viz)))
-        if not novos:
-            break
-        for j, i, v in novos:
-            z[j][i] = round(v, 1)
-    return z
+def _relevo_copernicus(poly):
+    esp = _escolher_espacamento(poly, DEM_RESOLUCAO_BASE_M, DEM_MAX_PONTOS)
+    grade, pts = _montar_grade(poly, esp)
+    elev = _elev_copernicus(pts["lat"], pts["lon"], esp)
+    return _fechar_relevo(grade, pts, elev, esp, "Copernicus GLO-30 (30 m)", "copernicus", AVISO_30M,
+                          extra={"datum_vertical": "EGM2008"})
 
 
 @app.post("/talhoes/{talhao_id}/relevo/gerar")
-def gerar_relevo(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
+def gerar_relevo(talhao_id: str, fonte: str = "copernicus", usuario_id: str = Depends(get_usuario_atual)):
     """
-    Gera (ou atualiza) o modelo de elevação do talhão: busca a altitude numa grade
-    de ~30 m e salva em talhoes.relevo. Talhões grandes usam células maiores pra
-    caber no limite da API pública. Leva de alguns segundos a ~30 s.
+    Gera (ou atualiza) o modelo de elevação do talhão a partir de dados públicos de ~30 m.
+    fonte=copernicus (padrão) lê o Copernicus GLO-30; se ele não responder, cai no SRTM via Open Topo Data
+    e avisa isso no próprio modelo. fonte=srtm usa direto o SRTM.
     """
-    with get_cursor() as cur:
-        if not _dono_talhao(cur, talhao_id, usuario_id):
-            raise HTTPException(404, "Talhão não encontrado.")
-        cur.execute("SELECT ST_AsGeoJSON(geom)::json AS g FROM talhoes WHERE id = %s;", (talhao_id,))
-        poly = shp_shape(cur.fetchone()["g"])
-    # a conexão com o banco já foi fechada: a parte lenta (rede) roda sem segurá-la
-
-    esp = DEM_RESOLUCAO_BASE_M
-    while True:
-        grade, pontos = _montar_grade(poly, esp)
-        if len(pontos) <= DEM_MAX_PONTOS:
-            break
-        esp *= 1.25
-
-    try:
-        elevs = _buscar_elevacoes([(p[2], p[3]) for p in pontos])
-    except Exception as e:
-        raise HTTPException(502, f"Não consegui buscar as altitudes no serviço externo (Open Topo Data): {e}")
-
-    nx, ny = grade["nx"], grade["ny"]
-    z = [[None] * nx for _ in range(ny)]
-    dentro = []
-    for (i, j, lat, lon, dentro_poly), e in zip(pontos, elevs):
-        if e is None:
-            continue
-        z[j][i] = round(float(e), 1)
-        if dentro_poly:
-            dentro.append(z[j][i])
-    if not dentro:
-        raise HTTPException(502, "O serviço não devolveu altitudes para a área do talhão.")
-    z = _preencher_vazios(z, nx, ny)
-
-    relevo = {"fonte": DEM_FONTE, "resolucao_m": round(esp, 1),
-              "gerado_em": datetime.now(timezone.utc).isoformat(),
-              "zmin": min(dentro), "zmax": max(dentro), **grade, "z": z}
-    with get_cursor() as cur:
+    if fonte not in ("copernicus", "srtm"):
+        raise HTTPException(422, "fonte deve ser 'copernicus' ou 'srtm'.")
+    poly = _poligono_do_talhao(talhao_id, usuario_id)
+    relevo, motivo = None, None
+    if fonte == "copernicus":
         try:
-            cur.execute("UPDATE talhoes SET relevo = %s WHERE id = %s;", (Json(relevo), talhao_id))
-        except psycopg2.errors.UndefinedColumn:
-            raise HTTPException(409, "A coluna 'relevo' ainda não existe no banco. Rode no SQL Editor do Supabase: "
-                                     "ALTER TABLE talhoes ADD COLUMN IF NOT EXISTS relevo JSONB;")
-    return {"pontos": len(pontos), "resolucao_m": relevo["resolucao_m"], "zmin": relevo["zmin"], "zmax": relevo["zmax"]}
+            relevo = _relevo_copernicus(poly)
+        except HTTPException:
+            raise
+        except Exception as e:
+            motivo = f"{type(e).__name__}: {str(e)[:140]}"
+    if relevo is None:
+        try:
+            aviso = f"O Copernicus não respondeu ({motivo}); usei o SRTM." if motivo else ""
+            relevo = _relevo_srtm(poly, aviso)
+        except HTTPException:
+            raise
+        except Exception as e:
+            detalhe = f" Copernicus: {motivo}." if motivo else ""
+            raise HTTPException(502, f"Não consegui buscar as altitudes nos serviços externos.{detalhe} SRTM: {e}")
+    _salvar_relevo(talhao_id, relevo)
+    return {"fonte": relevo["fonte"], "tipo": relevo["tipo"], "fallback": bool(motivo), "aviso": relevo["aviso"],
+            "resolucao_m": relevo["resolucao_m"], "cobertura": relevo["cobertura"],
+            "zmin": relevo["zmin"], "zmax": relevo["zmax"]}
+
+
+# ---------- Fonte 3: MDT importado ----------
+def _ler_pontos_xyz(caminho, poly, epsg):
+    """Lê CSV/TXT/XYZ com colunas X,Y,Z. Devolve (lons, lats, zs, descrição do sistema de coordenadas)."""
+    from pyproj import Transformer
+    def _ler(header):
+        return pd.read_csv(caminho, sep=None, engine="python", header=header, dtype=str)
+    df = _ler(0)
+    def _num(s):
+        return pd.to_numeric(s.astype(str).str.strip().str.replace(",", ".", regex=False), errors="coerce")
+    nomes = [str(c).strip().lower() for c in df.columns]
+    if sum(_num(pd.Series([n])).notna().iloc[0] for n in nomes) >= 3:     # primeira linha já é número: sem cabeçalho
+        df = _ler(None)
+        nomes = list(range(df.shape[1]))
+    def achar(cands):
+        for c in cands:
+            for i, n in enumerate(nomes):
+                if n == c:
+                    return i
+        return None
+    ix = achar(["x", "lon", "long", "longitude", "lng", "easting", "leste", "e"])
+    iy = achar(["y", "lat", "latitude", "northing", "norte", "n"])
+    iz = achar(["z", "alt", "altitude", "elev", "elevacao", "elevação", "elevation", "h", "height", "cota"])
+    if None in (ix, iy, iz):
+        if df.shape[1] < 3:
+            raise HTTPException(422, "O arquivo precisa de 3 colunas: X (ou longitude), Y (ou latitude) e Z (altitude).")
+        ix, iy, iz = 0, 1, 2   # sem nomes reconhecíveis: assume a ordem X, Y, Z
+    x, y, z = _num(df.iloc[:, ix]), _num(df.iloc[:, iy]), _num(df.iloc[:, iz])
+    bom = x.notna() & y.notna() & z.notna()
+    x, y, z = x[bom].to_numpy(float), y[bom].to_numpy(float), z[bom].to_numpy(float)
+    if len(x) < 10:
+        raise HTTPException(422, f"Só consegui ler {len(x)} pontos válidos (X, Y, Z numéricos).")
+    c = poly.centroid
+    if epsg is None and np.all(np.abs(x) <= 180) and np.all(np.abs(y) <= 90):
+        # graus: decide se é (lon, lat) ou (lat, lon) pela proximidade ao talhão
+        if np.median(np.hypot(x - c.x, y - c.y)) <= 1.0:
+            return x, y, z, "WGS84/SIRGAS (lon, lat)"
+        if np.median(np.hypot(y - c.x, x - c.y)) <= 1.0:
+            return y, x, z, "WGS84/SIRGAS (lat, lon — invertido)"
+        raise HTTPException(422, "Os pontos estão em graus, mas longe deste talhão. Confira se são da área certa.")
+    if epsg is None:
+        zona = int((c.x + 180) // 6) + 1
+        epsg = (32700 if c.y < 0 else 32600) + zona      # UTM WGS84 da zona do talhão
+        origem = f"UTM zona {zona}{'S' if c.y < 0 else 'N'} (EPSG:{epsg}, assumido)"
+    else:
+        origem = f"EPSG:{epsg}"
+    try:
+        lon, lat = Transformer.from_crs(epsg, 4326, always_xy=True).transform(x, y)
+    except Exception:
+        raise HTTPException(422, f"EPSG:{epsg} inválido.")
+    lon, lat = np.asarray(lon), np.asarray(lat)
+    if np.median(np.hypot(lon - c.x, lat - c.y)) > 1.0 or not np.isfinite(lon).all():
+        raise HTTPException(422, f"Os pontos não caem perto deste talhão no sistema {origem}. "
+                                 "Informe o EPSG correto (ex.: 31982 para SIRGAS 2000 / UTM 22S).")
+    return lon, lat, z, origem
+
+
+def _relevo_de_pontos(poly, lon, lat, z, origem, esp_usuario):
+    from scipy.interpolate import LinearNDInterpolator
+    from scipy.spatial import cKDTree
+    m_lat = 111320.0
+    m_lon = 111320.0 * math.cos(math.radians(poly.centroid.y))
+    px, py = lon * m_lon, lat * m_lat
+    # só pontos perto do talhão (margem de 100 m) — o resto do arquivo não interessa
+    pad = 100.0
+    minx, miny, maxx, maxy = poly.bounds
+    perto = (px >= minx * m_lon - pad) & (px <= maxx * m_lon + pad) & (py >= miny * m_lat - pad) & (py <= maxy * m_lat + pad)
+    px, py, z = px[perto], py[perto], z[perto]
+    if len(px) < 10:
+        raise HTTPException(422, "Quase nenhum ponto do arquivo cai dentro ou perto do talhão.")
+    area = poly.area * m_lon * m_lat
+    esp = esp_usuario or max(2.0, math.sqrt(area / len(px)))
+    esp = _escolher_espacamento(poly, esp, DEM_MAX_PONTOS)
+    # arquivos enormes: mantém 1 ponto por célula de esp/2 (evita triangulação pesada sem perder forma)
+    if len(px) > 300000:
+        _, keep = np.unique(np.stack([np.round(px / (esp / 2)), np.round(py / (esp / 2))], axis=1), axis=0, return_index=True)
+        px, py, z = px[keep], py[keep], z[keep]
+    grade, pts = _montar_grade(poly, esp)
+    gx, gy = pts["lon"] * m_lon, pts["lat"] * m_lat
+    interp = LinearNDInterpolator(np.column_stack([px, py]), z)
+    elev = np.asarray(interp(gx, gy), float)
+    # não inventa relevo onde não há medição: descarta células longe de qualquer ponto
+    dist, _ = cKDTree(np.column_stack([px, py])).query(np.column_stack([gx, gy]))
+    elev[dist > max(4 * esp, 30.0)] = np.nan
+    return _fechar_relevo(grade, pts, elev, esp, f"MDT importado — pontos ({len(px)} usados)", "mdt_pontos", AVISO_MDT,
+                          extra={"sistema_entrada": origem, "n_pontos": int(len(px))})
+
+
+@app.post("/talhoes/{talhao_id}/relevo/importar")
+def importar_relevo(talhao_id: str, arquivo: UploadFile = File(...), epsg: Optional[int] = Form(None),
+                    resolucao_m: Optional[float] = Form(None), usuario_id: str = Depends(get_usuario_atual)):
+    """
+    Monta o modelo de elevação a partir de um MDT do usuário.
+    - GeoTIFF (.tif/.tiff): drone, topografia, órgão público. O sistema de coordenadas vem do próprio arquivo.
+    - Pontos X,Y,Z (.csv/.txt/.xyz): telemetria RTK, levantamento a pé. Em graus (lon/lat) ou em UTM
+      (informe o EPSG se não for a zona do talhão).
+    resolucao_m (opcional) força o espaçamento da grade; por padrão usa a resolução do próprio arquivo.
+    """
+    poly = _poligono_do_talhao(talhao_id, usuario_id)
+    nome = (arquivo.filename or "").lower()
+    ext = nome.rsplit(".", 1)[-1] if "." in nome else ""
+    if ext not in ("tif", "tiff", "csv", "txt", "xyz"):
+        raise HTTPException(415, "Formato não suportado. Envie GeoTIFF (.tif) ou pontos X,Y,Z (.csv, .txt, .xyz).")
+    if resolucao_m is not None and not (0.5 <= resolucao_m <= 100):
+        raise HTTPException(422, "resolucao_m deve ficar entre 0,5 e 100 metros.")
+    pasta = tempfile.mkdtemp(prefix="mdt_")
+    try:
+        caminho = os.path.join(pasta, "entrada." + ext)
+        total = 0
+        with open(caminho, "wb") as f:
+            while True:
+                bloco = arquivo.file.read(1024 * 1024)
+                if not bloco:
+                    break
+                total += len(bloco)
+                if total > MDT_MAX_BYTES:
+                    raise HTTPException(413, "Arquivo maior que 500 MB. Recorte o MDT no talhão (com margem) ou reduza a resolução para 1–2 m.")
+                f.write(bloco)
+        if ext in ("tif", "tiff"):
+            try:
+                ds = _abrir_raster(caminho)
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+            except Exception as e:
+                raise HTTPException(422, "Não consegui abrir o arquivo como GeoTIFF. Confira se ele não está corrompido "
+                                         "e foi exportado como GeoTIFF (.tif) georreferenciado.")
+            try:
+                nativa = _resolucao_nativa_m(ds, poly.centroid.y)
+                esp = _escolher_espacamento(poly, resolucao_m or max(nativa, 1.0), DEM_MAX_PONTOS)
+                grade, pts = _montar_grade(poly, esp)
+                elev = _amostrar_raster(ds, pts["lat"], pts["lon"], esp)
+                crs = ds.crs.to_string()
+            finally:
+                ds.close()
+            relevo = _fechar_relevo(grade, pts, elev, esp, f"MDT importado — GeoTIFF ({arquivo.filename})", "mdt_geotiff",
+                                    AVISO_MDT, extra={"resolucao_origem_m": round(float(nativa), 2), "sistema_entrada": crs},
+                                    cobertura_min=0.5)
+        else:
+            lon, lat, z, origem = _ler_pontos_xyz(caminho, poly, epsg)
+            relevo = _relevo_de_pontos(poly, lon, lat, z, origem, resolucao_m)
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+    _salvar_relevo(talhao_id, relevo)
+    return {"fonte": relevo["fonte"], "tipo": relevo["tipo"], "aviso": relevo["aviso"], "resolucao_m": relevo["resolucao_m"],
+            "cobertura": relevo["cobertura"], "zmin": relevo["zmin"], "zmax": relevo["zmax"]}
 
 
 @app.get("/talhoes/{talhao_id}/relevo")
@@ -1409,9 +1550,10 @@ def obter_relevo(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
     minx, maxx, miny, maxy = min(lons), max(lons), min(lats), max(lats)
     W, H = _viewbox(minx, maxx, miny, maxy)
     return {
-        "disponivel": True, "fonte": rel["fonte"], "resolucao_m": rel["resolucao_m"], "gerado_em": rel["gerado_em"],
+        "disponivel": True, "fonte": rel["fonte"], "tipo": rel.get("tipo", "srtm"), "aviso": rel.get("aviso") or AVISO_30M,
+        "cobertura": rel.get("cobertura"), "resolucao_origem_m": rel.get("resolucao_origem_m"),
+        "resolucao_m": rel["resolucao_m"], "gerado_em": rel["gerado_em"],
         "zmin": rel["zmin"], "zmax": rel["zmax"], "nx": rel["nx"], "ny": rel["ny"], "z": rel["z"],
-        "lon0": rel["lon0"], "lat0": rel["lat0"], "dlon": rel["dlon"], "dlat": rel["dlat"],
         "gx0": (rel["lon0"] - minx) / (maxx - minx) * W,
         "gdx": rel["dlon"] / (maxx - minx) * W,
         "gy0": H - (rel["lat0"] - miny) / (maxy - miny) * H,
@@ -1466,752 +1608,5 @@ def mapa_propriedade(propriedade_id: str, usuario_id: str = Depends(get_usuario_
     talhoes = [{"id": r["id"], "nome": r["nome"], "fazenda": r["fazenda"], "area_ha": float(r["area_ha"]),
                 "n_safras": r["n_safras"], "n_amostras": r["n_amostras"], "anel": [norm(c) for c in a]}
                for r, a in zip(rows, aneis)]
-    return {"propriedade": prop, "viewBox": [0, 0, round(W, 1), round(H, 1)], "bbox": [minx, miny, maxx, maxy],
+    return {"propriedade": prop, "viewBox": [0, 0, round(W, 1), round(H, 1)],
             "area_total_ha": round(sum(t["area_ha"] for t in talhoes), 2), "talhoes": talhoes}
-
-
-# ============================================================
-# Terraceamento — MDT do talhão, projetos e linhas de terraço
-# ============================================================
-# O cálculo das linhas (curvas de nível, traçado em gradiente, espaçamento IAC)
-# roda no app; aqui o backend guarda o MDT recortado pelo talhão, os projetos
-# e as linhas finais com geometria 3D no PostGIS.
-# Tabelas: rodar migracoes/002_terraceamento.sql no SQL Editor do Supabase.
-import gzip
-import numpy as np
-from typing import Literal
-from fastapi.responses import Response as _Resp
-
-TERRACO_DICA_SQL = ("As tabelas de terraceamento ainda não existem no banco. Rode no SQL Editor do Supabase "
-                    "o conteúdo do arquivo migracoes/002_terraceamento.sql.")
-MDT_MAX_CELULAS = 6_000_000
-
-
-@contextmanager
-def _cursor_terraco():
-    try:
-        with get_cursor() as cur:
-            yield cur
-    except psycopg2.errors.UndefinedTable:
-        raise HTTPException(409, TERRACO_DICA_SQL)
-
-
-def _dono_mdt(cur, mdt_id: str, usuario_id: str):
-    cur.execute("""SELECT m.talhao_id FROM mdts m JOIN talhoes t ON t.id = m.talhao_id
-                   JOIN fazendas f ON f.id = t.fazenda_id JOIN propriedades p ON p.id = f.propriedade_id
-                   WHERE m.id = %s AND p.usuario_id = %s;""", (mdt_id, usuario_id))
-    r = cur.fetchone()
-    return r["talhao_id"] if r else None
-
-
-def _dono_projeto_terraco(cur, projeto_id: str, usuario_id: str):
-    cur.execute("""SELECT pt.talhao_id FROM projetos_terraceamento pt JOIN talhoes t ON t.id = pt.talhao_id
-                   JOIN fazendas f ON f.id = t.fazenda_id JOIN propriedades p ON p.id = f.propriedade_id
-                   WHERE pt.id = %s AND p.usuario_id = %s;""", (projeto_id, usuario_id))
-    r = cur.fetchone()
-    return r["talhao_id"] if r else None
-
-
-MDT_CAMPOS = "id, talhao_id, nome, origem, largura, altura, x0, y0, dx, dy, crs, resolucao_m, zmin, zmax, area_ha, criado_em"
-
-
-@app.post("/talhoes/{talhao_id}/mdts")
-async def criar_mdt(talhao_id: str, meta: str = Form(...), arquivo: UploadFile = File(...),
-                    usuario_id: str = Depends(get_usuario_atual)):
-    """
-    Recebe o MDT já lido e recortado pelo talhão no app: `meta` (JSON com nome,
-    origem, largura, altura, x0, y0, dx, dy, crs, resolucao_m, area_ha) e
-    `arquivo` com a grade em Float32 little-endian (NaN = sem dado).
-    """
-    import json as _json
-    try:
-        m = _json.loads(meta)
-        w, h = int(m["largura"]), int(m["altura"])
-        x0, y0, dx, dy = (float(m[k]) for k in ("x0", "y0", "dx", "dy"))
-        crs = m["crs"]
-        assert isinstance(crs, dict) and crs.get("kind") in ("utm", "geo")
-    except Exception:
-        raise HTTPException(400, "Metadados do MDT inválidos.")
-    if w < 3 or h < 3 or w * h > MDT_MAX_CELULAS:
-        raise HTTPException(400, f"Grade do MDT fora do limite (3×3 a {MDT_MAX_CELULAS:,} células).")
-    bruto = await arquivo.read()
-    if len(bruto) != w * h * 4:
-        raise HTTPException(400, "Tamanho dos dados não confere com largura × altura.")
-    z = np.frombuffer(bruto, dtype="<f4")
-    validos = z[np.isfinite(z)]
-    if validos.size == 0:
-        raise HTTPException(400, "O MDT não tem nenhuma célula com cota dentro do talhão.")
-    with _cursor_terraco() as cur:
-        if not _dono_talhao(cur, talhao_id, usuario_id):
-            raise HTTPException(404, "Talhão não encontrado.")
-        cur.execute(f"""INSERT INTO mdts (talhao_id, nome, origem, largura, altura, x0, y0, dx, dy, crs,
-                                         resolucao_m, zmin, zmax, area_ha, dados)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {MDT_CAMPOS};""",
-                    (talhao_id, str(m.get("nome") or "MDT")[:200], str(m.get("origem") or "geotiff")[:20], w, h,
-                     x0, y0, dx, dy, Json(crs), m.get("resolucao_m"), float(validos.min()), float(validos.max()),
-                     m.get("area_ha"), psycopg2.Binary(gzip.compress(bruto, 6))))
-        return cur.fetchone()
-
-
-@app.get("/talhoes/{talhao_id}/mdts")
-def listar_mdts(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
-    with _cursor_terraco() as cur:
-        if not _dono_talhao(cur, talhao_id, usuario_id):
-            raise HTTPException(404, "Talhão não encontrado.")
-        cur.execute(f"SELECT {MDT_CAMPOS} FROM mdts WHERE talhao_id = %s ORDER BY criado_em DESC;", (talhao_id,))
-        return cur.fetchall()
-
-
-@app.get("/mdts/{mdt_id}/dados")
-def baixar_mdt(mdt_id: str, usuario_id: str = Depends(get_usuario_atual)):
-    """Grade do MDT em Float32 little-endian (largura × altura, linha 0 = norte)."""
-    with _cursor_terraco() as cur:
-        if not _dono_mdt(cur, mdt_id, usuario_id):
-            raise HTTPException(404, "MDT não encontrado.")
-        cur.execute("SELECT dados FROM mdts WHERE id = %s;", (mdt_id,))
-        dados = bytes(cur.fetchone()["dados"])
-    return _Resp(content=gzip.decompress(dados), media_type="application/octet-stream")
-
-
-@app.delete("/mdts/{mdt_id}")
-def excluir_mdt(mdt_id: str, usuario_id: str = Depends(get_usuario_atual)):
-    with _cursor_terraco() as cur:
-        if not _dono_mdt(cur, mdt_id, usuario_id):
-            raise HTTPException(404, "MDT não encontrado.")
-        cur.execute("SELECT count(*) AS n FROM projetos_terraceamento WHERE mdt_id = %s;", (mdt_id,))
-        n = cur.fetchone()["n"]
-        if n:
-            raise HTTPException(409, f"Este MDT é usado por {n} projeto(s) de terraceamento. Exclua os projetos antes.")
-        cur.execute("DELETE FROM mdts WHERE id = %s;", (mdt_id,))
-    return {"excluido": True}
-
-
-class LinhaTerracoBody(BaseModel):
-    numero: int
-    tipo: Literal["nivel", "gradiente"]
-    cota: float
-    gradiente_pct: float | None = None
-    gradiente_medido: float | None = None
-    sentido: str | None = None
-    comprimento_m: float | None = None
-    declividade_media: float | None = None
-    alertas: list[str] = []
-    coords: list[list[float]]          # [[lon, lat, cota], ...]
-
-
-class ProjetoTerracoBody(BaseModel):
-    nome: str | None = None
-    tipo: Literal["nivel", "gradiente", "misto"] | None = None
-    responsavel: str | None = None
-    safra_id: str | None = None
-    mdt_id: str | None = None
-    parametros: dict | None = None
-    estado: list | None = None
-    status: str | None = None
-    linhas: list[LinhaTerracoBody] | None = None
-
-
-PROJ_CAMPOS = ("pt.id, pt.talhao_id, pt.safra_id, pt.mdt_id, pt.nome, pt.tipo, pt.responsavel, pt.parametros, "
-               "pt.status, pt.criado_em, pt.atualizado_em")
-
-
-def _checar_mdt_safra(cur, talhao_id, mdt_id, safra_id):
-    if mdt_id:
-        cur.execute("SELECT 1 FROM mdts WHERE id = %s AND talhao_id = %s;", (mdt_id, talhao_id))
-        if not cur.fetchone():
-            raise HTTPException(400, "O MDT informado não pertence a este talhão.")
-    if safra_id:
-        cur.execute("SELECT 1 FROM safras WHERE id = %s AND talhao_id = %s;", (safra_id, talhao_id))
-        if not cur.fetchone():
-            raise HTTPException(400, "A safra informada não pertence a este talhão.")
-
-
-@app.get("/talhoes/{talhao_id}/terraceamento")
-def listar_projetos_terraco(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
-    with _cursor_terraco() as cur:
-        if not _dono_talhao(cur, talhao_id, usuario_id):
-            raise HTTPException(404, "Talhão não encontrado.")
-        cur.execute(f"""SELECT {PROJ_CAMPOS}, count(l.id) AS n_linhas, COALESCE(sum(l.comprimento_m),0) AS comprimento_total_m
-                        FROM projetos_terraceamento pt LEFT JOIN linhas_terraco l ON l.projeto_id = pt.id
-                        WHERE pt.talhao_id = %s GROUP BY pt.id ORDER BY pt.atualizado_em DESC;""", (talhao_id,))
-        return cur.fetchall()
-
-
-@app.post("/talhoes/{talhao_id}/terraceamento")
-def criar_projeto_terraco(talhao_id: str, body: ProjetoTerracoBody, usuario_id: str = Depends(get_usuario_atual)):
-    if not (body.nome or "").strip():
-        raise HTTPException(400, "Dê um nome ao projeto.")
-    with _cursor_terraco() as cur:
-        if not _dono_talhao(cur, talhao_id, usuario_id):
-            raise HTTPException(404, "Talhão não encontrado.")
-        _checar_mdt_safra(cur, talhao_id, body.mdt_id, body.safra_id)
-        cur.execute("""INSERT INTO projetos_terraceamento (talhao_id, safra_id, mdt_id, nome, tipo, responsavel, parametros)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id;""",
-                    (talhao_id, body.safra_id, body.mdt_id, body.nome.strip()[:200], body.tipo or "nivel",
-                     (body.responsavel or "")[:200], Json(body.parametros or {})))
-        pid = cur.fetchone()["id"]
-        cur.execute(f"SELECT {PROJ_CAMPOS}, pt.estado FROM projetos_terraceamento pt WHERE pt.id = %s;", (pid,))
-        return cur.fetchone()
-
-
-@app.get("/terraceamento/{projeto_id}")
-def obter_projeto_terraco(projeto_id: str, usuario_id: str = Depends(get_usuario_atual)):
-    with _cursor_terraco() as cur:
-        if not _dono_projeto_terraco(cur, projeto_id, usuario_id):
-            raise HTTPException(404, "Projeto não encontrado.")
-        cur.execute(f"SELECT {PROJ_CAMPOS}, pt.estado FROM projetos_terraceamento pt WHERE pt.id = %s;", (projeto_id,))
-        return cur.fetchone()
-
-
-@app.put("/terraceamento/{projeto_id}")
-def salvar_projeto_terraco(projeto_id: str, body: ProjetoTerracoBody, usuario_id: str = Depends(get_usuario_atual)):
-    """Atualiza só os campos enviados. Se `linhas` vier, substitui todas as linhas do projeto."""
-    with _cursor_terraco() as cur:
-        talhao_id = _dono_projeto_terraco(cur, projeto_id, usuario_id)
-        if not talhao_id:
-            raise HTTPException(404, "Projeto não encontrado.")
-        dados = body.model_dump(exclude_unset=True)
-        if "nome" in dados and not (dados["nome"] or "").strip():
-            raise HTTPException(400, "O nome do projeto não pode ficar vazio.")
-        _checar_mdt_safra(cur, talhao_id, dados.get("mdt_id"), dados.get("safra_id"))
-        sets, vals = [], []
-        for campo in ("nome", "tipo", "responsavel", "safra_id", "mdt_id", "status"):
-            if campo in dados:
-                sets.append(f"{campo} = %s"); vals.append(dados[campo])
-        for campo in ("parametros", "estado"):
-            if campo in dados:
-                sets.append(f"{campo} = %s"); vals.append(Json(dados[campo]))
-        sets.append("atualizado_em = now()")
-        cur.execute(f"UPDATE projetos_terraceamento SET {', '.join(sets)} WHERE id = %s;", (*vals, projeto_id))
-        if body.linhas is not None:
-            cur.execute("DELETE FROM linhas_terraco WHERE projeto_id = %s;", (projeto_id,))
-            for l in body.linhas:
-                pts = [c for c in l.coords if len(c) >= 3 and all(math.isfinite(v) for v in c[:3])]
-                if len(pts) < 2:
-                    continue
-                geo = _json_mod.dumps({"type": "LineString", "coordinates": [[c[0], c[1], c[2]] for c in pts]})
-                cur.execute("""INSERT INTO linhas_terraco (projeto_id, numero, tipo, cota, gradiente_pct, gradiente_medido,
-                                   sentido, comprimento_m, declividade_media, alertas, geom)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, ST_SetSRID(ST_GeomFromGeoJSON(%s),4326));""",
-                            (projeto_id, l.numero, l.tipo, l.cota, l.gradiente_pct, l.gradiente_medido, l.sentido,
-                             l.comprimento_m, l.declividade_media, Json(l.alertas), geo))
-        cur.execute("SELECT count(*) AS n, COALESCE(sum(comprimento_m),0) AS total FROM linhas_terraco WHERE projeto_id = %s;", (projeto_id,))
-        r = cur.fetchone()
-    return {"salvo": True, "n_linhas": r["n"], "comprimento_total_m": float(r["total"])}
-
-
-@app.delete("/terraceamento/{projeto_id}")
-def excluir_projeto_terraco(projeto_id: str, usuario_id: str = Depends(get_usuario_atual)):
-    with _cursor_terraco() as cur:
-        if not _dono_projeto_terraco(cur, projeto_id, usuario_id):
-            raise HTTPException(404, "Projeto não encontrado.")
-        cur.execute("SELECT nome FROM projetos_terraceamento WHERE id = %s;", (projeto_id,))
-        nome = cur.fetchone()["nome"]
-        cur.execute("DELETE FROM projetos_terraceamento WHERE id = %s;", (projeto_id,))
-    return {"excluido": True, "nome": nome}
-
-
-@app.get("/terraceamento/{projeto_id}/geojson")
-def projeto_terraco_geojson(projeto_id: str, usuario_id: str = Depends(get_usuario_atual)):
-    """Linhas do projeto como GeoJSON (lon, lat, cota) — para QGIS ou outros sistemas."""
-    with _cursor_terraco() as cur:
-        if not _dono_projeto_terraco(cur, projeto_id, usuario_id):
-            raise HTTPException(404, "Projeto não encontrado.")
-        cur.execute("""SELECT numero, tipo, cota, gradiente_pct, gradiente_medido, sentido, comprimento_m,
-                              declividade_media, alertas, ST_AsGeoJSON(geom)::json AS g
-                       FROM linhas_terraco WHERE projeto_id = %s ORDER BY numero;""", (projeto_id,))
-        rows = cur.fetchall()
-    return {"type": "FeatureCollection", "features": [
-        {"type": "Feature", "geometry": r.pop("g"), "properties": r} for r in rows]}
-
-
-
-# ============================================================
-# Cadastros básicos: safras, culturas e cultivares, fertilizantes e corretivos
-# Cada usuário tem os seus. Tabelas: migracoes/003_cadastros_basicos.sql
-# ============================================================
-from datetime import date as _date
-
-CADASTROS_DICA_SQL = ("As tabelas de cadastros básicos ainda não existem no banco. Rode no SQL Editor do Supabase "
-                      "o conteúdo do arquivo migracoes/003_cadastros_basicos.sql.")
-
-
-@contextmanager
-def _cursor_cad():
-    try:
-        with get_cursor() as cur:
-            yield cur
-    except psycopg2.errors.UndefinedTable:
-        raise HTTPException(409, CADASTROS_DICA_SQL)
-    except psycopg2.errors.UniqueViolation:
-        raise HTTPException(409, "Já existe um cadastro com esse nome.")
-
-
-def _cadastros(cur, usuario_id):
-    cur.execute("""SELECT s.id, s.nome, s.data_inicio, s.data_fim,
-                          (SELECT count(*) FROM safras t WHERE t.cad_safra_id = s.id) AS n_talhoes
-                   FROM cad_safras s WHERE s.usuario_id = %s ORDER BY s.nome DESC;""", (usuario_id,))
-    safras = cur.fetchall()
-    cur.execute("SELECT id, nome FROM cad_culturas WHERE usuario_id = %s ORDER BY lower(nome);", (usuario_id,))
-    culturas = cur.fetchall()
-    cur.execute("""SELECT cv.id, cv.cultura_id, cv.nome, cv.ciclo FROM cad_cultivares cv
-                   JOIN cad_culturas c ON c.id = cv.cultura_id WHERE c.usuario_id = %s ORDER BY lower(cv.nome);""", (usuario_id,))
-    cultivares = cur.fetchall()
-    for c in culturas:
-        c["cultivares"] = [cv for cv in cultivares if cv["cultura_id"] == c["id"]]
-    cur.execute("""SELECT id, tipo, nome, n, p2o5, k2o, s, cao, mgo, prnt FROM cad_insumos
-                   WHERE usuario_id = %s ORDER BY tipo, lower(nome);""", (usuario_id,))
-    return {"safras": safras, "culturas": culturas, "insumos": cur.fetchall()}
-
-
-@app.get("/cadastros")
-def listar_cadastros(usuario_id: str = Depends(get_usuario_atual)):
-    """Todos os cadastros básicos do usuário numa chamada só."""
-    with _cursor_cad() as cur:
-        return _cadastros(cur, usuario_id)
-
-
-CULTURAS_PADRAO = ["Soja", "Milho", "Trigo", "Aveia", "Feijão", "Arroz", "Sorgo", "Canola", "Cevada", "Azevém"]
-INSUMOS_PADRAO = [
-    ("fertilizante", "Ureia", 45, 0, 0, 0, 0, 0, None),
-    ("fertilizante", "MAP (11-52-00)", 11, 52, 0, 1, 0, 0, None),
-    ("fertilizante", "DAP (18-46-00)", 18, 46, 0, 0, 0, 0, None),
-    ("fertilizante", "Superfosfato Simples (SSP)", 0, 18, 0, 12, 0, 0, None),
-    ("fertilizante", "Superfosfato Triplo (TSP)", 0, 41, 0, 1, 0, 0, None),
-    ("fertilizante", "Cloreto de Potássio (KCl)", 0, 0, 60, 0, 0, 0, None),
-    ("fertilizante", "Sulfato de Amônio", 21, 0, 0, 24, 0, 0, None),
-    ("fertilizante", "NPK 05-20-20", 5, 20, 20, 0, 0, 0, None),
-    ("corretivo", "Calcário dolomítico (PRNT 80%)", 0, 0, 0, 0, 28, 14, 80),
-    ("corretivo", "Calcário calcítico (PRNT 85%)", 0, 0, 0, 0, 45, 3, 85),
-    ("corretivo", "Calcário filler (PRNT 95%)", 0, 0, 0, 0, 30, 15, 95),
-]
-
-
-@app.post("/cadastros/padrao")
-def carregar_cadastros_padrao(usuario_id: str = Depends(get_usuario_atual)):
-    """Preenche listas vazias com valores de referência: safras atual e seguinte, culturas e insumos comuns."""
-    hoje = _date.today()
-    ano = hoje.year if hoje.month >= 7 else hoje.year - 1
-    with _cursor_cad() as cur:
-        cur.execute("SELECT count(*) AS n FROM cad_safras WHERE usuario_id = %s;", (usuario_id,))
-        if cur.fetchone()["n"] == 0:
-            for a in (ano, ano + 1):
-                cur.execute("""INSERT INTO cad_safras (usuario_id, nome, data_inicio, data_fim) VALUES (%s,%s,%s,%s)
-                               ON CONFLICT DO NOTHING;""", (usuario_id, f"{a}/{str(a + 1)[-2:]}", _date(a, 7, 1), _date(a + 1, 6, 30)))
-        cur.execute("SELECT count(*) AS n FROM cad_culturas WHERE usuario_id = %s;", (usuario_id,))
-        if cur.fetchone()["n"] == 0:
-            for c in CULTURAS_PADRAO:
-                cur.execute("INSERT INTO cad_culturas (usuario_id, nome) VALUES (%s,%s) ON CONFLICT DO NOTHING;", (usuario_id, c))
-        cur.execute("SELECT count(*) AS n FROM cad_insumos WHERE usuario_id = %s;", (usuario_id,))
-        if cur.fetchone()["n"] == 0:
-            for t in INSUMOS_PADRAO:
-                cur.execute("""INSERT INTO cad_insumos (usuario_id, tipo, nome, n, p2o5, k2o, s, cao, mgo, prnt)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING;""", (usuario_id, *t))
-        return _cadastros(cur, usuario_id)
-
-
-class CadSafraBody(BaseModel):
-    nome: str
-    data_inicio: _date | None = None
-    data_fim: _date | None = None
-
-
-class CadCulturaBody(BaseModel):
-    nome: str
-
-
-class CadCultivarBody(BaseModel):
-    cultura_id: str
-    nome: str
-    ciclo: str = ""
-
-
-class CadInsumoBody(BaseModel):
-    tipo: Literal["fertilizante", "corretivo"]
-    nome: str
-    n: float = 0
-    p2o5: float = 0
-    k2o: float = 0
-    s: float = 0
-    cao: float = 0
-    mgo: float = 0
-    prnt: float | None = None
-
-
-def _nome_ok(nome: str) -> str:
-    nome = (nome or "").strip()
-    if not nome:
-        raise HTTPException(400, "Informe o nome.")
-    return nome[:200]
-
-
-def _garantias_ok(b: "CadInsumoBody"):
-    for k in ("n", "p2o5", "k2o", "s", "cao", "mgo"):
-        if not 0 <= getattr(b, k) <= 100:
-            raise HTTPException(400, "As garantias devem ficar entre 0 e 100%.")
-    if b.tipo == "corretivo" and (b.prnt is None or not 0 < b.prnt <= 150):
-        raise HTTPException(400, "Informe o PRNT do corretivo (%).")
-
-
-@app.post("/cadastros/safras")
-def criar_cad_safra(body: CadSafraBody, usuario_id: str = Depends(get_usuario_atual)):
-    if body.data_inicio and body.data_fim and body.data_fim < body.data_inicio:
-        raise HTTPException(400, "A data de fim é anterior à de início.")
-    with _cursor_cad() as cur:
-        cur.execute("""INSERT INTO cad_safras (usuario_id, nome, data_inicio, data_fim) VALUES (%s,%s,%s,%s)
-                       RETURNING id, nome, data_inicio, data_fim;""", (usuario_id, _nome_ok(body.nome), body.data_inicio, body.data_fim))
-        return cur.fetchone()
-
-
-@app.put("/cadastros/safras/{cid}")
-def editar_cad_safra(cid: str, body: CadSafraBody, usuario_id: str = Depends(get_usuario_atual)):
-    if body.data_inicio and body.data_fim and body.data_fim < body.data_inicio:
-        raise HTTPException(400, "A data de fim é anterior à de início.")
-    nome = _nome_ok(body.nome)
-    with _cursor_cad() as cur:
-        cur.execute("""UPDATE cad_safras SET nome = %s, data_inicio = %s, data_fim = %s WHERE id = %s AND usuario_id = %s
-                       RETURNING id, nome, data_inicio, data_fim;""", (nome, body.data_inicio, body.data_fim, cid, usuario_id))
-        r = cur.fetchone()
-        if not r:
-            raise HTTPException(404, "Safra não encontrada.")
-        cur.execute("UPDATE safras SET nome = %s WHERE cad_safra_id = %s;", (nome, cid))   # mantém os talhões coerentes
-        return r
-
-
-@app.delete("/cadastros/safras/{cid}")
-def excluir_cad_safra(cid: str, usuario_id: str = Depends(get_usuario_atual)):
-    with _cursor_cad() as cur:
-        cur.execute("SELECT nome FROM cad_safras WHERE id = %s AND usuario_id = %s;", (cid, usuario_id))
-        r = cur.fetchone()
-        if not r:
-            raise HTTPException(404, "Safra não encontrada.")
-        cur.execute("SELECT count(*) AS n FROM safras WHERE cad_safra_id = %s;", (cid,))
-        n = cur.fetchone()["n"]
-        if n:
-            raise HTTPException(409, f"A safra {r['nome']} está em uso em {n} talhão(ões). Exclua a safra nesses talhões antes.")
-        cur.execute("DELETE FROM cad_safras WHERE id = %s;", (cid,))
-        return {"excluido": True}
-
-
-@app.post("/cadastros/culturas")
-def criar_cad_cultura(body: CadCulturaBody, usuario_id: str = Depends(get_usuario_atual)):
-    with _cursor_cad() as cur:
-        cur.execute("INSERT INTO cad_culturas (usuario_id, nome) VALUES (%s,%s) RETURNING id, nome;", (usuario_id, _nome_ok(body.nome)))
-        return {**cur.fetchone(), "cultivares": []}
-
-
-@app.put("/cadastros/culturas/{cid}")
-def editar_cad_cultura(cid: str, body: CadCulturaBody, usuario_id: str = Depends(get_usuario_atual)):
-    nome = _nome_ok(body.nome)
-    with _cursor_cad() as cur:
-        cur.execute("UPDATE cad_culturas SET nome = %s WHERE id = %s AND usuario_id = %s RETURNING id, nome;", (nome, cid, usuario_id))
-        r = cur.fetchone()
-        if not r:
-            raise HTTPException(404, "Cultura não encontrada.")
-        cur.execute("UPDATE safras SET cultura = %s WHERE cultura_id = %s;", (nome, cid))
-        return r
-
-
-@app.delete("/cadastros/culturas/{cid}")
-def excluir_cad_cultura(cid: str, usuario_id: str = Depends(get_usuario_atual)):
-    """Exclui a cultura e as cultivares dela. As safras dos talhões guardam o nome em texto."""
-    with _cursor_cad() as cur:
-        cur.execute("DELETE FROM cad_culturas WHERE id = %s AND usuario_id = %s RETURNING nome;", (cid, usuario_id))
-        if not cur.fetchone():
-            raise HTTPException(404, "Cultura não encontrada.")
-        return {"excluido": True}
-
-
-def _dono_cultura(cur, cultura_id, usuario_id):
-    cur.execute("SELECT 1 FROM cad_culturas WHERE id = %s AND usuario_id = %s;", (cultura_id, usuario_id))
-    return cur.fetchone() is not None
-
-
-@app.post("/cadastros/cultivares")
-def criar_cad_cultivar(body: CadCultivarBody, usuario_id: str = Depends(get_usuario_atual)):
-    with _cursor_cad() as cur:
-        if not _dono_cultura(cur, body.cultura_id, usuario_id):
-            raise HTTPException(404, "Cultura não encontrada.")
-        cur.execute("""INSERT INTO cad_cultivares (cultura_id, nome, ciclo) VALUES (%s,%s,%s)
-                       RETURNING id, cultura_id, nome, ciclo;""", (body.cultura_id, _nome_ok(body.nome), body.ciclo.strip()[:100]))
-        return cur.fetchone()
-
-
-@app.put("/cadastros/cultivares/{cid}")
-def editar_cad_cultivar(cid: str, body: CadCultivarBody, usuario_id: str = Depends(get_usuario_atual)):
-    nome = _nome_ok(body.nome)
-    with _cursor_cad() as cur:
-        if not _dono_cultura(cur, body.cultura_id, usuario_id):
-            raise HTTPException(404, "Cultura não encontrada.")
-        cur.execute("""UPDATE cad_cultivares cv SET nome = %s, ciclo = %s, cultura_id = %s
-                       FROM cad_culturas c WHERE cv.id = %s AND c.id = cv.cultura_id AND c.usuario_id = %s
-                       RETURNING cv.id, cv.cultura_id, cv.nome, cv.ciclo;""",
-                    (nome, body.ciclo.strip()[:100], body.cultura_id, cid, usuario_id))
-        r = cur.fetchone()
-        if not r:
-            raise HTTPException(404, "Cultivar não encontrada.")
-        cur.execute("UPDATE safras SET cultivar = %s WHERE cultivar_id = %s;", (nome, cid))
-        return r
-
-
-@app.delete("/cadastros/cultivares/{cid}")
-def excluir_cad_cultivar(cid: str, usuario_id: str = Depends(get_usuario_atual)):
-    with _cursor_cad() as cur:
-        cur.execute("""DELETE FROM cad_cultivares cv USING cad_culturas c
-                       WHERE cv.id = %s AND c.id = cv.cultura_id AND c.usuario_id = %s RETURNING cv.id;""", (cid, usuario_id))
-        if not cur.fetchone():
-            raise HTTPException(404, "Cultivar não encontrada.")
-        return {"excluido": True}
-
-
-INSUMO_CAMPOS = "id, tipo, nome, n, p2o5, k2o, s, cao, mgo, prnt"
-
-
-@app.post("/cadastros/insumos")
-def criar_cad_insumo(body: CadInsumoBody, usuario_id: str = Depends(get_usuario_atual)):
-    _garantias_ok(body)
-    with _cursor_cad() as cur:
-        cur.execute(f"""INSERT INTO cad_insumos (usuario_id, tipo, nome, n, p2o5, k2o, s, cao, mgo, prnt)
-                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {INSUMO_CAMPOS};""",
-                    (usuario_id, body.tipo, _nome_ok(body.nome), body.n, body.p2o5, body.k2o, body.s, body.cao, body.mgo,
-                     body.prnt if body.tipo == "corretivo" else None))
-        return cur.fetchone()
-
-
-@app.put("/cadastros/insumos/{cid}")
-def editar_cad_insumo(cid: str, body: CadInsumoBody, usuario_id: str = Depends(get_usuario_atual)):
-    _garantias_ok(body)
-    with _cursor_cad() as cur:
-        cur.execute(f"""UPDATE cad_insumos SET tipo=%s, nome=%s, n=%s, p2o5=%s, k2o=%s, s=%s, cao=%s, mgo=%s, prnt=%s
-                        WHERE id = %s AND usuario_id = %s RETURNING {INSUMO_CAMPOS};""",
-                    (body.tipo, _nome_ok(body.nome), body.n, body.p2o5, body.k2o, body.s, body.cao, body.mgo,
-                     body.prnt if body.tipo == "corretivo" else None, cid, usuario_id))
-        r = cur.fetchone()
-        if not r:
-            raise HTTPException(404, "Insumo não encontrado.")
-        return r
-
-
-@app.delete("/cadastros/insumos/{cid}")
-def excluir_cad_insumo(cid: str, usuario_id: str = Depends(get_usuario_atual)):
-    with _cursor_cad() as cur:
-        cur.execute("DELETE FROM cad_insumos WHERE id = %s AND usuario_id = %s RETURNING id;", (cid, usuario_id))
-        if not cur.fetchone():
-            raise HTTPException(404, "Insumo não encontrado.")
-        return {"excluido": True}
-
-
-# ============================================================
-# Manejo: operações no talhão (semeadura, adubação, pulverização, colheita, outras)
-# Tabela: migracoes/004_manejo.sql. Campos comuns em colunas; as informações técnicas
-# de cada tipo ficam em `dados` (jsonb), montadas pelo app.
-# ============================================================
-MANEJO_DICA_SQL = ("A tabela de operações de manejo ainda não existe no banco. Rode no SQL Editor do Supabase "
-                   "o conteúdo do arquivo migracoes/004_manejo.sql.")
-import json as _json_op
-
-
-@contextmanager
-def _cursor_manejo():
-    try:
-        with get_cursor() as cur:
-            yield cur
-    except psycopg2.errors.UndefinedTable:
-        raise HTTPException(409, MANEJO_DICA_SQL)
-
-
-class OperacaoBody(BaseModel):
-    tipo: Literal["semeadura", "adubacao", "pulverizacao", "colheita", "outra"]
-    status: Literal["planejada", "realizada"] = "realizada"
-    data_inicio: _date
-    data_fim: _date | None = None
-    safra_id: str | None = None
-    cad_safra_id: str | None = None     # safra dos cadastros básicos (preferido): vincula/cria a safra do talhão
-    area_ha: float | None = None
-    responsavel: str = ""
-    operador: str = ""
-    maquina: str = ""
-    custo_ha: float | None = None
-    observacoes: str = ""
-    dados: dict = {}
-
-
-def _validar_operacao(b: OperacaoBody):
-    if b.data_fim and b.data_fim < b.data_inicio:
-        raise HTTPException(400, "A data de término é anterior à de início.")
-    if b.area_ha is not None and not 0 < b.area_ha < 100000:
-        raise HTTPException(400, "Área inválida.")
-    if b.custo_ha is not None and b.custo_ha < 0:
-        raise HTTPException(400, "O custo não pode ser negativo.")
-    if len(_json_op.dumps(b.dados)) > 20000:
-        raise HTTPException(400, "Informações técnicas grandes demais.")
-
-
-OP_CAMPOS = ("id, talhao_id, safra_id, tipo, status, data_inicio, data_fim, area_ha, responsavel, operador, maquina, "
-             "custo_ha, observacoes, dados, criado_em, atualizado_em")
-
-
-def _dono_operacao(cur, op_id: str, usuario_id: str):
-    cur.execute("""SELECT o.talhao_id FROM operacoes o JOIN talhoes t ON t.id = o.talhao_id
-                   JOIN fazendas f ON f.id = t.fazenda_id JOIN propriedades p ON p.id = f.propriedade_id
-                   WHERE o.id = %s AND p.usuario_id = %s;""", (op_id, usuario_id))
-    r = cur.fetchone()
-    return r["talhao_id"] if r else None
-
-
-import uuid as _uuid_mod
-
-
-def _resolver_safra_operacao(cur, talhao_id, usuario_id, body: OperacaoBody):
-    """
-    Devolve o safra_id do talhão para a operação. Com cad_safra_id (safra dos cadastros básicos),
-    usa a safra do talhão já ligada a ela — ou com o mesmo nome — e cria se ainda não existir.
-    Numa semeadura, preenche a cultura/cultivar da safra do talhão se ela estiver sem.
-    """
-    def _uuid_ok(v):
-        try: _uuid_mod.UUID(str(v)); return True
-        except (ValueError, TypeError): return False
-    if not body.cad_safra_id:
-        if body.safra_id and not _uuid_ok(body.safra_id):
-            raise HTTPException(400, "Safra inválida.")
-        _checar_safra_talhao(cur, talhao_id, body.safra_id)
-        return body.safra_id
-    if not _uuid_ok(body.cad_safra_id):
-        raise HTTPException(400, "Safra inválida.")
-    cur.execute("SELECT id, nome, data_inicio FROM cad_safras WHERE id = %s AND usuario_id = %s;", (body.cad_safra_id, usuario_id))
-    cad = cur.fetchone()
-    if not cad:
-        raise HTTPException(400, "Safra não encontrada nos cadastros básicos.")
-    cur.execute("""SELECT id, cad_safra_id, coalesce(cultura, '') AS cultura FROM safras
-                   WHERE talhao_id = %s AND (cad_safra_id = %s OR (cad_safra_id IS NULL AND nome = %s))
-                   ORDER BY cad_safra_id IS NULL LIMIT 1;""", (talhao_id, cad["id"], cad["nome"]))
-    s = cur.fetchone()
-    if s:
-        sid = s["id"]
-        if not s["cad_safra_id"]:
-            cur.execute("UPDATE safras SET cad_safra_id = %s WHERE id = %s;", (cad["id"], sid))
-        cultura_atual = s["cultura"]
-    else:
-        cur.execute("INSERT INTO safras (talhao_id, nome, data_inicio, cad_safra_id) VALUES (%s,%s,%s,%s) RETURNING id;",
-                    (talhao_id, cad["nome"], cad["data_inicio"], cad["id"]))
-        sid = cur.fetchone()["id"]; cultura_atual = ""
-    d = body.dados or {}
-    if body.tipo == "semeadura" and d.get("cultura") and not cultura_atual:
-        cid = d.get("cultura_id") if _uuid_ok(d.get("cultura_id")) else None
-        vid = d.get("cultivar_id") if _uuid_ok(d.get("cultivar_id")) else None
-        if cid:
-            cur.execute("SELECT 1 FROM cad_culturas WHERE id = %s AND usuario_id = %s;", (cid, usuario_id))
-            if not cur.fetchone(): cid = vid = None
-        if vid:
-            cur.execute("SELECT 1 FROM cad_cultivares WHERE id = %s AND cultura_id = %s;", (vid, cid))
-            if not cur.fetchone(): vid = None
-        cur.execute("UPDATE safras SET cultura = %s, cultivar = %s, cultura_id = %s, cultivar_id = %s WHERE id = %s;",
-                    (str(d["cultura"])[:120], str(d.get("cultivar") or "")[:120], cid, vid, sid))
-    return sid
-
-
-def _checar_safra_talhao(cur, talhao_id, safra_id):
-    if safra_id:
-        cur.execute("SELECT 1 FROM safras WHERE id = %s AND talhao_id = %s;", (safra_id, talhao_id))
-        if not cur.fetchone():
-            raise HTTPException(400, "A safra informada não pertence a este talhão.")
-
-
-@app.get("/talhoes/{talhao_id}/operacoes")
-def listar_operacoes(talhao_id: str, safra_id: str | None = None, usuario_id: str = Depends(get_usuario_atual)):
-    with _cursor_manejo() as cur:
-        if not _dono_talhao(cur, talhao_id, usuario_id):
-            raise HTTPException(404, "Talhão não encontrado.")
-        if safra_id:
-            cur.execute(f"SELECT {OP_CAMPOS} FROM operacoes WHERE talhao_id = %s AND safra_id = %s ORDER BY data_inicio DESC, criado_em DESC;", (talhao_id, safra_id))
-        else:
-            cur.execute(f"SELECT {OP_CAMPOS} FROM operacoes WHERE talhao_id = %s ORDER BY data_inicio DESC, criado_em DESC;", (talhao_id,))
-        return cur.fetchall()
-
-
-@app.post("/talhoes/{talhao_id}/operacoes")
-def criar_operacao(talhao_id: str, body: OperacaoBody, usuario_id: str = Depends(get_usuario_atual)):
-    _validar_operacao(body)
-    with _cursor_manejo() as cur:
-        if not _dono_talhao(cur, talhao_id, usuario_id):
-            raise HTTPException(404, "Talhão não encontrado.")
-        safra_id = _resolver_safra_operacao(cur, talhao_id, usuario_id, body)
-        cur.execute(f"""INSERT INTO operacoes (talhao_id, safra_id, tipo, status, data_inicio, data_fim, area_ha, responsavel,
-                                               operador, maquina, custo_ha, observacoes, dados)
-                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {OP_CAMPOS};""",
-                    (talhao_id, safra_id, body.tipo, body.status, body.data_inicio, body.data_fim, body.area_ha,
-                     body.responsavel.strip()[:200], body.operador.strip()[:200], body.maquina.strip()[:200],
-                     body.custo_ha, body.observacoes.strip()[:4000], Json(body.dados)))
-        return cur.fetchone()
-
-
-@app.put("/operacoes/{op_id}")
-def editar_operacao(op_id: str, body: OperacaoBody, usuario_id: str = Depends(get_usuario_atual)):
-    _validar_operacao(body)
-    with _cursor_manejo() as cur:
-        talhao_id = _dono_operacao(cur, op_id, usuario_id)
-        if not talhao_id:
-            raise HTTPException(404, "Operação não encontrada.")
-        safra_id = _resolver_safra_operacao(cur, talhao_id, usuario_id, body)
-        cur.execute(f"""UPDATE operacoes SET safra_id=%s, tipo=%s, status=%s, data_inicio=%s, data_fim=%s, area_ha=%s,
-                               responsavel=%s, operador=%s, maquina=%s, custo_ha=%s, observacoes=%s, dados=%s, atualizado_em=now()
-                        WHERE id = %s RETURNING {OP_CAMPOS};""",
-                    (safra_id, body.tipo, body.status, body.data_inicio, body.data_fim, body.area_ha,
-                     body.responsavel.strip()[:200], body.operador.strip()[:200], body.maquina.strip()[:200],
-                     body.custo_ha, body.observacoes.strip()[:4000], Json(body.dados), op_id))
-        return cur.fetchone()
-
-
-@app.delete("/operacoes/{op_id}")
-def excluir_operacao(op_id: str, usuario_id: str = Depends(get_usuario_atual)):
-    with _cursor_manejo() as cur:
-        if not _dono_operacao(cur, op_id, usuario_id):
-            raise HTTPException(404, "Operação não encontrada.")
-        cur.execute("DELETE FROM operacoes WHERE id = %s;", (op_id,))
-    return {"excluido": True}
-
-
-@app.get("/propriedades/{propriedade_id}/culturas")
-def mapa_culturas(propriedade_id: str, usuario_id: str = Depends(get_usuario_atual)):
-    """
-    Semeaduras lançadas no Manejo para todos os talhões do produtor, agrupáveis por safra —
-    alimenta o mapa de culturas do Dashboard. Também devolve a lista de safras disponíveis
-    (cadastro básico + safras já vinculadas aos talhões).
-    """
-    with get_cursor() as cur:
-        if not _dono_propriedade(cur, propriedade_id, usuario_id):
-            raise HTTPException(404, "Produtor não encontrado.")
-        cur.execute("SELECT to_regclass('cad_safras') IS NOT NULL AS c, to_regclass('operacoes') IS NOT NULL AS o;")
-        tem = cur.fetchone()
-        if not tem["o"]:
-            raise HTTPException(409, MANEJO_DICA_SQL)
-        nome_safra = "coalesce(cs.nome, s.nome)" if tem["c"] else "s.nome"
-        join_cs = "LEFT JOIN cad_safras cs ON cs.id = s.cad_safra_id" if tem["c"] else ""
-        cur.execute(f"""
-            SELECT o.id, o.talhao_id, {nome_safra} AS safra, o.status, o.data_inicio, o.area_ha,
-                   coalesce(nullif(o.dados->>'cultura', ''), s.cultura, '') AS cultura,
-                   coalesce(nullif(o.dados->>'cultivar', ''), '') AS cultivar
-            FROM operacoes o
-            JOIN talhoes t ON t.id = o.talhao_id
-            JOIN fazendas f ON f.id = t.fazenda_id
-            LEFT JOIN safras s ON s.id = o.safra_id {join_cs}
-            WHERE f.propriedade_id = %s AND o.tipo = 'semeadura'
-            ORDER BY o.data_inicio;
-        """, (propriedade_id,))
-        sem = cur.fetchall()
-        cur.execute(f"""
-            SELECT DISTINCT {nome_safra} AS nome FROM safras s {join_cs}
-            JOIN talhoes t ON t.id = s.talhao_id JOIN fazendas f ON f.id = t.fazenda_id
-            WHERE f.propriedade_id = %s
-        """, (propriedade_id,))
-        nomes = {r["nome"] for r in cur.fetchall() if r["nome"]}
-        if tem["c"]:
-            cur.execute("SELECT nome FROM cad_safras WHERE usuario_id = %s;", (usuario_id,))
-            nomes |= {r["nome"] for r in cur.fetchall()}
-    for r in sem:
-        r["data_inicio"] = r["data_inicio"].isoformat() if r["data_inicio"] else None
-        r["area_ha"] = float(r["area_ha"]) if r["area_ha"] is not None else None
-        r["safra"] = r["safra"] or ""
-    nomes |= {r["safra"] for r in sem if r["safra"]}
-    return {"safras": sorted(nomes, reverse=True), "semeaduras": sem,
-            "sem_safra": any(not r["safra"] for r in sem)}
