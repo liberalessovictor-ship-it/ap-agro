@@ -28,7 +28,7 @@ DB = dict(
 )
 
 app = FastAPI(
-    title="Agricultura de Precisão — API",
+    title="TERRANEXO — API de Agricultura de Precisão",
     description="Backend espacial (PostGIS) para talhões, amostras de solo, classificação e prescrições.",
     version="0.1.0",
 )
