@@ -508,7 +508,7 @@ def listar_safras(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
         if not _dono_talhao(cur, talhao_id, usuario_id):
             raise HTTPException(404, "Talhão não encontrado.")
         cur.execute("""
-            SELECT s.id, s.nome, s.cultura, s.cultivar, s.produtividade_esperada,
+            SELECT s.id, s.nome, s.cultura, s.cultivar, s.produtividade_esperada, s.cad_safra_id,
                    (SELECT count(*) FROM amostras a WHERE a.safra_id = s.id) AS n_amostras
             FROM safras s WHERE s.talhao_id = %s ORDER BY s.data_inicio DESC NULLS LAST, s.nome DESC;
         """, (talhao_id,))
@@ -2026,6 +2026,7 @@ class OperacaoBody(BaseModel):
     data_inicio: _date
     data_fim: _date | None = None
     safra_id: str | None = None
+    cad_safra_id: str | None = None     # safra dos cadastros básicos (preferido): vincula/cria a safra do talhão
     area_ha: float | None = None
     responsavel: str = ""
     operador: str = ""
@@ -2058,6 +2059,57 @@ def _dono_operacao(cur, op_id: str, usuario_id: str):
     return r["talhao_id"] if r else None
 
 
+import uuid as _uuid_mod
+
+
+def _resolver_safra_operacao(cur, talhao_id, usuario_id, body: OperacaoBody):
+    """
+    Devolve o safra_id do talhão para a operação. Com cad_safra_id (safra dos cadastros básicos),
+    usa a safra do talhão já ligada a ela — ou com o mesmo nome — e cria se ainda não existir.
+    Numa semeadura, preenche a cultura/cultivar da safra do talhão se ela estiver sem.
+    """
+    def _uuid_ok(v):
+        try: _uuid_mod.UUID(str(v)); return True
+        except (ValueError, TypeError): return False
+    if not body.cad_safra_id:
+        if body.safra_id and not _uuid_ok(body.safra_id):
+            raise HTTPException(400, "Safra inválida.")
+        _checar_safra_talhao(cur, talhao_id, body.safra_id)
+        return body.safra_id
+    if not _uuid_ok(body.cad_safra_id):
+        raise HTTPException(400, "Safra inválida.")
+    cur.execute("SELECT id, nome, data_inicio FROM cad_safras WHERE id = %s AND usuario_id = %s;", (body.cad_safra_id, usuario_id))
+    cad = cur.fetchone()
+    if not cad:
+        raise HTTPException(400, "Safra não encontrada nos cadastros básicos.")
+    cur.execute("""SELECT id, cad_safra_id, coalesce(cultura, '') AS cultura FROM safras
+                   WHERE talhao_id = %s AND (cad_safra_id = %s OR (cad_safra_id IS NULL AND nome = %s))
+                   ORDER BY cad_safra_id IS NULL LIMIT 1;""", (talhao_id, cad["id"], cad["nome"]))
+    s = cur.fetchone()
+    if s:
+        sid = s["id"]
+        if not s["cad_safra_id"]:
+            cur.execute("UPDATE safras SET cad_safra_id = %s WHERE id = %s;", (cad["id"], sid))
+        cultura_atual = s["cultura"]
+    else:
+        cur.execute("INSERT INTO safras (talhao_id, nome, data_inicio, cad_safra_id) VALUES (%s,%s,%s,%s) RETURNING id;",
+                    (talhao_id, cad["nome"], cad["data_inicio"], cad["id"]))
+        sid = cur.fetchone()["id"]; cultura_atual = ""
+    d = body.dados or {}
+    if body.tipo == "semeadura" and d.get("cultura") and not cultura_atual:
+        cid = d.get("cultura_id") if _uuid_ok(d.get("cultura_id")) else None
+        vid = d.get("cultivar_id") if _uuid_ok(d.get("cultivar_id")) else None
+        if cid:
+            cur.execute("SELECT 1 FROM cad_culturas WHERE id = %s AND usuario_id = %s;", (cid, usuario_id))
+            if not cur.fetchone(): cid = vid = None
+        if vid:
+            cur.execute("SELECT 1 FROM cad_cultivares WHERE id = %s AND cultura_id = %s;", (vid, cid))
+            if not cur.fetchone(): vid = None
+        cur.execute("UPDATE safras SET cultura = %s, cultivar = %s, cultura_id = %s, cultivar_id = %s WHERE id = %s;",
+                    (str(d["cultura"])[:120], str(d.get("cultivar") or "")[:120], cid, vid, sid))
+    return sid
+
+
 def _checar_safra_talhao(cur, talhao_id, safra_id):
     if safra_id:
         cur.execute("SELECT 1 FROM safras WHERE id = %s AND talhao_id = %s;", (safra_id, talhao_id))
@@ -2083,11 +2135,11 @@ def criar_operacao(talhao_id: str, body: OperacaoBody, usuario_id: str = Depends
     with _cursor_manejo() as cur:
         if not _dono_talhao(cur, talhao_id, usuario_id):
             raise HTTPException(404, "Talhão não encontrado.")
-        _checar_safra_talhao(cur, talhao_id, body.safra_id)
+        safra_id = _resolver_safra_operacao(cur, talhao_id, usuario_id, body)
         cur.execute(f"""INSERT INTO operacoes (talhao_id, safra_id, tipo, status, data_inicio, data_fim, area_ha, responsavel,
                                                operador, maquina, custo_ha, observacoes, dados)
                         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {OP_CAMPOS};""",
-                    (talhao_id, body.safra_id, body.tipo, body.status, body.data_inicio, body.data_fim, body.area_ha,
+                    (talhao_id, safra_id, body.tipo, body.status, body.data_inicio, body.data_fim, body.area_ha,
                      body.responsavel.strip()[:200], body.operador.strip()[:200], body.maquina.strip()[:200],
                      body.custo_ha, body.observacoes.strip()[:4000], Json(body.dados)))
         return cur.fetchone()
@@ -2100,11 +2152,11 @@ def editar_operacao(op_id: str, body: OperacaoBody, usuario_id: str = Depends(ge
         talhao_id = _dono_operacao(cur, op_id, usuario_id)
         if not talhao_id:
             raise HTTPException(404, "Operação não encontrada.")
-        _checar_safra_talhao(cur, talhao_id, body.safra_id)
+        safra_id = _resolver_safra_operacao(cur, talhao_id, usuario_id, body)
         cur.execute(f"""UPDATE operacoes SET safra_id=%s, tipo=%s, status=%s, data_inicio=%s, data_fim=%s, area_ha=%s,
                                responsavel=%s, operador=%s, maquina=%s, custo_ha=%s, observacoes=%s, dados=%s, atualizado_em=now()
                         WHERE id = %s RETURNING {OP_CAMPOS};""",
-                    (body.safra_id, body.tipo, body.status, body.data_inicio, body.data_fim, body.area_ha,
+                    (safra_id, body.tipo, body.status, body.data_inicio, body.data_fim, body.area_ha,
                      body.responsavel.strip()[:200], body.operador.strip()[:200], body.maquina.strip()[:200],
                      body.custo_ha, body.observacoes.strip()[:4000], Json(body.dados), op_id))
         return cur.fetchone()
