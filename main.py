@@ -2117,3 +2117,49 @@ def excluir_operacao(op_id: str, usuario_id: str = Depends(get_usuario_atual)):
             raise HTTPException(404, "Operação não encontrada.")
         cur.execute("DELETE FROM operacoes WHERE id = %s;", (op_id,))
     return {"excluido": True}
+
+
+@app.get("/propriedades/{propriedade_id}/culturas")
+def mapa_culturas(propriedade_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    """
+    Semeaduras lançadas no Manejo para todos os talhões do produtor, agrupáveis por safra —
+    alimenta o mapa de culturas do Dashboard. Também devolve a lista de safras disponíveis
+    (cadastro básico + safras já vinculadas aos talhões).
+    """
+    with get_cursor() as cur:
+        if not _dono_propriedade(cur, propriedade_id, usuario_id):
+            raise HTTPException(404, "Produtor não encontrado.")
+        cur.execute("SELECT to_regclass('cad_safras') IS NOT NULL AS c, to_regclass('operacoes') IS NOT NULL AS o;")
+        tem = cur.fetchone()
+        if not tem["o"]:
+            raise HTTPException(409, MANEJO_DICA_SQL)
+        nome_safra = "coalesce(cs.nome, s.nome)" if tem["c"] else "s.nome"
+        join_cs = "LEFT JOIN cad_safras cs ON cs.id = s.cad_safra_id" if tem["c"] else ""
+        cur.execute(f"""
+            SELECT o.id, o.talhao_id, {nome_safra} AS safra, o.status, o.data_inicio, o.area_ha,
+                   coalesce(nullif(o.dados->>'cultura', ''), s.cultura, '') AS cultura,
+                   coalesce(nullif(o.dados->>'cultivar', ''), '') AS cultivar
+            FROM operacoes o
+            JOIN talhoes t ON t.id = o.talhao_id
+            JOIN fazendas f ON f.id = t.fazenda_id
+            LEFT JOIN safras s ON s.id = o.safra_id {join_cs}
+            WHERE f.propriedade_id = %s AND o.tipo = 'semeadura'
+            ORDER BY o.data_inicio;
+        """, (propriedade_id,))
+        sem = cur.fetchall()
+        cur.execute(f"""
+            SELECT DISTINCT {nome_safra} AS nome FROM safras s {join_cs}
+            JOIN talhoes t ON t.id = s.talhao_id JOIN fazendas f ON f.id = t.fazenda_id
+            WHERE f.propriedade_id = %s
+        """, (propriedade_id,))
+        nomes = {r["nome"] for r in cur.fetchall() if r["nome"]}
+        if tem["c"]:
+            cur.execute("SELECT nome FROM cad_safras WHERE usuario_id = %s;", (usuario_id,))
+            nomes |= {r["nome"] for r in cur.fetchall()}
+    for r in sem:
+        r["data_inicio"] = r["data_inicio"].isoformat() if r["data_inicio"] else None
+        r["area_ha"] = float(r["area_ha"]) if r["area_ha"] is not None else None
+        r["safra"] = r["safra"] or ""
+    nomes |= {r["safra"] for r in sem if r["safra"]}
+    return {"safras": sorted(nomes, reverse=True), "semeaduras": sem,
+            "sem_safra": any(not r["safra"] for r in sem)}
