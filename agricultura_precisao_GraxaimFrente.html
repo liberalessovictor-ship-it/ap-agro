@@ -1775,9 +1775,9 @@ const MODULOS = [
 const MOD = Object.fromEntries(MODULOS.map(m=>[m.id,m]));
 const TITLES = Object.fromEntries(MODULOS.map(m=>[m.id,[m.t,m.d]]));
 
-// Barra superior: 2 menus. "Agricultura de Precisão" abre os submódulos; "Terraceamento" abre direto.
+// Barra superior: Dashboard, Agricultura de Precisão (com submenus) e Terraceamento. "Agricultura de Precisão" abre os submódulos; "Terraceamento" abre direto.
 const AP_GRUPOS = [
-  ['Fertilidade', ['dashboard', 'mapa', 'relevo']],
+  ['Fertilidade', ['mapa', 'relevo']],
   ['Recomendações', ['calagem', 'npk', 'fertilizantes']],
   ['Prescrição', ['taxavariavel', 'economico', 'exportacao']],
   ['Talhões e safras', ['safras', 'propriedade', 'cadastro']],
@@ -1788,7 +1788,8 @@ function toolbarHtml(){
   const apOn = AP_IDS.includes(state.tab);
   const item = id => { const m = MOD[id], ok = DATA || id === 'cadastros';
     return `<button role="menuitem" class="tb-item ${id===state.tab?'on':''}" data-tab="${id}" ${ok?'':'disabled'}>${ico(id)}<span><b>${escHtml(m.t)}</b><small>${escHtml(m.d)}</small></span></button>`; };
-  return `<div class="tb-menuwrap">
+  return `<button class="tb-btn tb-top ${state.tab==='dashboard'?'on':''}" data-tab="dashboard" data-tip="Dashboard" data-tip-desc="${escHtml(MOD.dashboard.d)}" aria-label="Dashboard" ${DATA?'':'disabled'}>${ico('dashboard')}</button>
+    <div class="tb-menuwrap">
       <button class="tb-btn tb-top ${apOn?'on':''}" id="tbAp" data-menu="ap" aria-haspopup="menu" aria-expanded="false" data-tip="Agricultura de Precisão" data-tip-desc="Fertilidade, recomendações, prescrição em taxa variável, safras e cadastros." aria-label="Agricultura de Precisão">${ico('mapa')}<svg class="ico tb-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
       <div class="tb-drop" id="tbApMenu" role="menu" aria-label="Agricultura de Precisão" hidden>
         <div class="tb-drop-h">Agricultura de Precisão${DATA ? '' : '<small>Selecione um talhão para abrir os módulos.</small>'}</div>
