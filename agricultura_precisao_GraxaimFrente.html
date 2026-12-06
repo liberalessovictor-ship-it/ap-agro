@@ -126,6 +126,9 @@
   #relevoLegenda.lf-sob > div{ margin-top:0 !important; }
   @media (max-width:900px){ #relevoLegenda.lf-sob{ width:calc(100% - 24px); } }
   #relevoLegenda:empty{ display:none; }
+  .pr-salvar{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:-4px 0 12px; }
+  .ex-safra{ margin:14px 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft); }
+  tr.ex-on td{ background:#EEF3E6; }
   .rl-abas{ display:inline-flex; margin:0 0 0 8px; vertical-align:middle; } .rl-abas button{ font-size:11.5px; padding:4px 10px; } .rl-abas:empty{ display:none; }
   .rl-pt i{ position:absolute; width:14px; height:14px; left:-7px; top:-7px; border-radius:50%; background:#fff; border:3px solid #1d1a14; box-sizing:border-box; }
   .rl-pt b{ position:absolute; left:9px; top:-24px; font:700 14px 'IBM Plex Mono',monospace; color:#1d1a14; text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff; }
@@ -3600,6 +3603,152 @@ function afterPrescricao(){
   on('tvMax', 'onchange', v => { state.tv.max = parseFloat(v) || 99999; });
   on('tvStep', 'onchange', v => { state.tv.step = parseFloat(v) || 1; });
   const rs = document.getElementById('prExtrReset'); if (rs) rs.onclick = e => { e.preventDefault(); if (PR.extr[k]) delete PR.extr[k][PR.nut]; prSalvarExtr(); renderPanel(); };
+  if (typeof prescDepois === 'function') prescDepois();
+}
+
+/* ================= REPOSITÓRIO DE PRESCRIÇÕES e EXPORTAÇÃO ================= */
+const PRESC = { lista: [], talhao: null, erro: '', sel: 'atual' };
+async function prescCarregar(forcar){
+  if (!forcar && PRESC.talhao === CURRENT_TALHAO_ID) return;
+  PRESC.erro = '';
+  try { PRESC.lista = await cadReq('GET', `/talhoes/${CURRENT_TALHAO_ID}/prescricoes`); PRESC.talhao = CURRENT_TALHAO_ID; }
+  catch (e) { PRESC.lista = []; PRESC.erro = e.message; PRESC.talhao = CURRENT_TALHAO_ID; }
+}
+const prescTipoNome = t => t === 'P' ? 'Fósforo (P₂O₅)' : t === 'K' ? 'Potássio (K₂O)' : 'Calcário';
+// prescrição atual da tela Prescrição, no formato salvo
+function prescAtual(){
+  const cal = state.tv.fonte === 'calagem', f = cal ? null : prProduto();
+  const zonas = sortedSamples().map(s => { const p = cal ? null : prPartes(s);
+    return { numero_ponto: s.id, lat: s.lat, lon: s.lon, area_ha: s.area_ha, correcao: p ? +p.corr.toFixed(2) : null, reposicao: p ? +p.rep.toFixed(2) : null,
+      nutriente: p ? +p.total.toFixed(2) : null, dose: +tvClamp(tvDoseFor(s)).toFixed(2) }; });
+  const area = zonas.reduce((a, z) => a + (z.area_ha || 0), 0), kg = zonas.reduce((a, z) => a + z.dose * (z.area_ha || 0), 0);
+  const attr = cal ? null : dgAtributo(PR.nut);
+  return { tipo: cal ? 'calcario' : PR.nut, produto: cal ? 'Calcário' : (f ? f.nome : ''), cultura: cal ? '' : (PR.cultura || ''),
+    parametros: cal ? { min: state.tv.min, max: state.tv.max, step: state.tv.step } : {
+      modelo: PR.modelo, safras: PR.safras, produtividade: PR.prod, extracao: prExtracao(PR.nut), garantia: f ? (PR.nut === 'P' ? f.P2O5 : f.K2O) : null,
+      atributo: attr, alvo: attr ? dgAlvo(attr) : null, profundidade: DG.prof, eficiencia: PR.nut === 'P' ? DG.efP : DG.efK,
+      min: state.tv.min, max: state.tv.max, step: state.tv.step },
+    zonas, totais: { area_ha: +area.toFixed(3), total_kg: +kg.toFixed(1), dose_media: area ? +(kg / area).toFixed(1) : 0,
+      nutriente_medio: cal ? null : +(zonas.reduce((a, z) => a + z.nutriente * (z.area_ha || 0), 0) / (area || 1)).toFixed(1) } };
+}
+const prModeloNome = m => ({ correcao_reposicao: 'Correção + reposição', correcao: 'Somente correção', reposicao: 'Somente reposição' })[m] || '—';
+async function prescSalvarDialogo(){
+  if (!CAD.carregado || CAD.erro) await cadCarregar();
+  const p = prescAtual(), safTal = SAFRAS_LIST.find(x => x.id === CURRENT_SAFRA_ID);
+  const cadSaf = safTal && (CAD.safras.find(x => x.id === safTal.cad_safra_id) || CAD.safras.find(x => x.nome === safTal.nome));
+  const nomeSug = p.tipo === 'calcario' ? 'Calcário' : `${prescTipoNome(p.tipo).split(' ')[0]}${p.cultura ? ' · ' + p.cultura : ''} · ${p.produto}`;
+  abrirDialogo(`<h3>Salvar prescrição</h3>
+    <p class="hint" style="margin-top:0">Fica guardada no histórico do talhão, por safra e cultura, e pode ser exportada depois na tela Exportação.</p>
+    <div class="field"><label>Nome</label><input type="text" name="nome" value="${escHtml(nomeSug)}" required></div>
+    <div class="row"><div class="field"><label>Safra de aplicação (cadastros básicos)</label><select name="safra">${[['', 'Selecione…'], ...CAD.safras.map(s => [s.id, s.nome])].map(([v, t]) => `<option value="${escHtml(v)}" ${cadSaf && cadSaf.id === v ? 'selected' : ''}>${escHtml(t)}</option>`).join('')}</select></div>
+      <div class="field"><label>Cultura</label><input type="text" name="cultura" value="${escHtml(p.cultura)}" ${p.tipo === 'calcario' ? '' : 'readonly'}></div></div>
+    <p class="hint">${escHtml(prescTipoNome(p.tipo))} · ${escHtml(p.produto)} · dose média ${fmt(p.totais.dose_media, 0)} kg/ha · ${fmt(p.totais.total_kg / 1000, 2)} t no talhão${p.tipo !== 'calcario' ? ` · ${escHtml(prModeloNome(p.parametros.modelo))}${p.parametros.safras > 1 ? `, correção em ${p.parametros.safras} safras` : ''}` : ''}</p>`,
+  async f => {
+    const g = n => f.elements[n].value.trim();
+    if (!g('safra')) throw new Error('Selecione a safra de aplicação.');
+    await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/prescricoes`, { ...p, nome: g('nome'), cultura: g('cultura'), cad_safra_id: g('safra'), amostras_safra_id: CURRENT_SAFRA_ID || null });
+    await Promise.all([prescCarregar(true), loadSafrasList(CURRENT_TALHAO_ID)]); renderContext();
+    const m = document.getElementById('prSalvoMsg'); if (m) m.textContent = 'Prescrição salva no histórico.';
+  });
+}
+// liga o botão "Salvar prescrição" na tela Prescrição
+function prescDepois(){
+  const side = document.getElementById('prSide'); if (!side) return;
+  side.querySelector('h3').insertAdjacentHTML('afterend', `<div class="pr-salvar"><button class="btn" id="prSalvar">Salvar prescrição</button><button class="btn ghost" data-tab="exportacao">Histórico e exportação</button><span id="prSalvoMsg" class="hint"></span></div>`);
+  document.getElementById('prSalvar').onclick = () => prescSalvarDialogo();
+}
+
+/* ---------- Exportação: prescrição atual ou do histórico ---------- */
+function prescFonte(){
+  if (PRESC.sel === 'atual') { const p = prescAtual(); return { ...p, nome: 'Prescrição atual (não salva)', amostras_safra_id: CURRENT_SAFRA_ID }; }
+  return PRESC.lista.find(x => x.id === PRESC.sel) || null;
+}
+function panelExportacaoRepo(){
+  if (PRESC.talhao !== CURRENT_TALHAO_ID) return `<div class="hint" style="padding:40px 0;text-align:center">Carregando prescrições…</div>`;
+  const P = prescFonte() || (PRESC.sel = 'atual', prescFonte());
+  const grupos = new Map(); [...PRESC.lista].sort((a, b) => (b.safra_nome || '').localeCompare(a.safra_nome || '') || (b.criado_em > a.criado_em ? 1 : -1)).forEach(x => { const k = x.safra_nome || 'Sem safra'; (grupos.get(k) || grupos.set(k, []).get(k)).push(x); });
+  return `<div class="grid cols-2">
+    <div class="card">
+      <h3>Exportar prescrição</h3>
+      <div class="field"><label>Prescrição</label><select id="exSel">
+        <option value="atual" ${PRESC.sel === 'atual' ? 'selected' : ''}>Prescrição atual da tela Prescrição (não salva)</option>
+        ${[...grupos].map(([sf, l]) => `<optgroup label="Safra ${escHtml(sf)}">${l.map(x => `<option value="${x.id}" ${PRESC.sel === x.id ? 'selected' : ''}>${escHtml(x.nome)} — ${new Date(x.criado_em).toLocaleDateString('pt-BR')}</option>`).join('')}</optgroup>`).join('')}
+      </select></div>
+      <p class="hint">${escHtml(prescTipoNome(P.tipo))} · ${escHtml(P.produto || '')}${P.cultura ? ' · ' + escHtml(P.cultura) : ''}${P.safra_nome ? ' · safra ' + escHtml(P.safra_nome) : ''} · dose média ${fmt(P.totais.dose_media, 0)} kg/ha · ${fmt(P.totais.total_kg / 1000, 2)} t</p>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn" id="btnCsv">Baixar CSV</button>
+        <button class="btn ghost" id="btnGeojson">Baixar GeoJSON</button>
+        <button class="btn ghost" id="btnShapefile">Baixar Shapefile (.zip)</button>
+      </div>
+      <div id="shpMsg" class="hint" style="margin-top:8px;"></div>
+      <table style="margin-top:12px"><thead><tr><th>Zona</th><th class="num">ha</th><th class="num">Lat</th><th class="num">Lon</th><th class="num">Dose (kg/ha)</th></tr></thead>
+        <tbody>${P.zonas.map(z => `<tr><td>#${escHtml(String(z.numero_ponto))}</td><td class="num">${fmt(z.area_ha, 2)}</td><td class="num">${(+z.lat).toFixed(6)}</td><td class="num">${(+z.lon).toFixed(6)}</td><td class="num">${fmt(z.dose, 0)}</td></tr>`).join('')}</tbody></table>
+      <div class="note" style="margin-top:14px;">O <b>Shapefile</b> (.shp+.shx+.dbf+.prj, zipados) é o formato que monitores e softwares de GIS importam: cada polígono é uma zona de aplicação com a dose no atributo <code class="mono">dose</code>. CSV e GeoJSON servem para conferência.</div>
+    </div>
+    <div class="card">
+      <h3>Histórico de prescrições do talhão</h3>
+      ${PRESC.erro ? `<div class="note">${escHtml(PRESC.erro)}</div>` : !PRESC.lista.length ? `<p class="hint">Nenhuma prescrição salva ainda. Na tela <b>Prescrição</b>, use “Salvar prescrição”.</p><button class="btn ghost" data-tab="taxavariavel">Ir para Prescrição</button>` :
+      [...grupos].map(([sf, l]) => `<h4 class="ex-safra">Safra ${escHtml(sf)}</h4><table><thead><tr><th>Prescrição</th><th class="num">Média</th><th class="num">Total</th><th></th></tr></thead><tbody>
+        ${l.map(x => `<tr class="${PRESC.sel === x.id ? 'ex-on' : ''}"><td><b>${escHtml(x.nome)}</b><br><small class="hint">${new Date(x.criado_em).toLocaleDateString('pt-BR')} · ${escHtml(prescTipoNome(x.tipo))}${x.cultura ? ' · ' + escHtml(x.cultura) : ''}${x.tipo !== 'calcario' ? ' · ' + escHtml(prModeloNome(x.parametros.modelo)) + (x.parametros.safras > 1 ? ` (${x.parametros.safras} safras)` : '') + (x.parametros.produtividade ? ` · ${fmt(x.parametros.produtividade, 1)} t/ha` : '') : ''}</small></td>
+          <td class="num">${fmt(x.totais.dose_media, 0)}<br><small class="hint">kg/ha</small></td><td class="num">${fmt(x.totais.total_kg / 1000, 2)}<br><small class="hint">t</small></td>
+          <td class="tr-btns"><button class="btn ghost cad-mini" data-ex-sel="${x.id}">Exportar</button><button class="btn ghost cad-mini" data-ex-abrir="${x.id}" ${x.amostras_safra_id && x.amostras_safra_id !== CURRENT_SAFRA_ID ? 'data-outra="1"' : ''}>Abrir</button><button class="btn ghost cad-mini tr-dan" data-ex-del="${x.id}">Excluir</button></td></tr>`).join('')}</tbody></table>`).join('')}
+    </div></div>`;
+}
+function prescAbrir(x){
+  const p = x.parametros || {};
+  if (x.tipo === 'calcario') state.tv.fonte = 'calagem';
+  else {
+    PR.nut = x.tipo; state.tv.fonte = x.tipo === 'P' ? 'npk_p' : 'npk_k';
+    PR.modelo = p.modelo || PR.modelo; PR.safras = p.safras || 1; PR.cultura = x.cultura || PR.cultura; PR.prod = p.produtividade ?? null;
+    if (p.profundidade) DG.prof = p.profundidade;
+    if (p.eficiencia) { if (x.tipo === 'P') DG.efP = p.eficiencia; else DG.efK = p.eficiencia; }
+    if (p.atributo && p.alvo !== null && p.alvo !== undefined && p.alvo !== dgAlvoTabela(p.atributo)) DG.alvo[p.atributo] = p.alvo;
+    const k = dgChave(PR.cultura), ref = PR_EXTRACAO[k];
+    if (p.extracao !== null && p.extracao !== undefined && (!ref || ref[x.tipo] !== p.extracao)) { PR.extr[k] = { ...(PR.extr[k] || {}), [x.tipo]: p.extracao }; prSalvarExtr(); }
+    if (x.produto) { if (x.tipo === 'P') state.fertP = x.produto; else state.fertK = x.produto; }
+  }
+  ['min', 'max', 'step'].forEach(c => { if (p[c] !== undefined) state.tv[c] = p[c]; });
+  setTab('taxavariavel');
+}
+async function afterExportacaoRepo(){
+  if (PRESC.talhao !== CURRENT_TALHAO_ID) { await prescCarregar(); if (state.tab === 'exportacao') renderPanel(); return; }
+  const root = document.querySelector('#panels .panel'), P = prescFonte(); if (!root || !P) return;
+  document.getElementById('exSel').onchange = e => { PRESC.sel = e.target.value; renderPanel(); };
+  const base = `prescricao_${P.tipo === 'calcario' ? 'calcario' : P.tipo}${P.safra_nome ? '_' + P.safra_nome.replace(/\W+/g, '-') : ''}`;
+  document.getElementById('btnCsv').onclick = () => {
+    let csv = 'zona,lat,lon,area_ha,correcao_kg_ha,reposicao_kg_ha,nutriente_kg_ha,dose_kg_ha,produto,safra,cultura\n';
+    P.zonas.forEach(z => { csv += [z.numero_ponto, z.lat, z.lon, z.area_ha, z.correcao ?? '', z.reposicao ?? '', z.nutriente ?? '', z.dose, `"${P.produto || ''}"`, `"${P.safra_nome || ''}"`, `"${P.cultura || ''}"`].join(',') + '\n'; });
+    download(base + '.csv', csv, 'text/csv');
+  };
+  document.getElementById('btnGeojson').onclick = () => {
+    const fc = { type: 'FeatureCollection', features: P.zonas.map(z => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [+z.lon, +z.lat] },
+      properties: { zona: z.numero_ponto, area_ha: z.area_ha, dose_kg_ha: z.dose, nutriente_kg_ha: z.nutriente, produto: P.produto, safra: P.safra_nome || null, cultura: P.cultura || null, talhao: DATA.talhao.nome } })) };
+    download(base + '.geojson', JSON.stringify(fc, null, 2), 'application/geo+json');
+  };
+  document.getElementById('btnShapefile').onclick = async () => {
+    const msg = document.getElementById('shpMsg'); msg.textContent = 'Gerando shapefile no servidor…';
+    try {
+      const resp = await fetch(`${API_BASE}/talhoes/${CURRENT_TALHAO_ID}/exportacao/shapefile`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ safra_id: P.amostras_safra_id || null, fonte: P.tipo === 'calcario' ? 'calcario' : (P.produto || P.tipo), unidade: 'kg/ha', doses: P.zonas.map(z => ({ numero_ponto: String(z.numero_ponto), dose: z.dose })) }) });
+      if (!resp.ok) { const err = await resp.json().catch(() => ({ detail: resp.status })); msg.textContent = 'Erro: ' + (err.detail || resp.status); return; }
+      const blob = await resp.blob(), url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = base + '.zip'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+      msg.textContent = 'Pronto — contém .shp, .shx, .dbf e .prj (WGS84).';
+    } catch (e) { msg.textContent = 'Falha ao gerar: ' + e.message; }
+  };
+  root.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.exSel) { PRESC.sel = b.dataset.exSel; renderPanel(); }
+    if (b.dataset.exAbrir) {
+      const x = PRESC.lista.find(y => y.id === b.dataset.exAbrir); if (!x) return;
+      if (b.dataset.outra && !b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Recalcular?'; b.title = 'Foi feita com amostras de outra safra: abrir recalcula com as amostras da safra atual'; return; }
+      prescAbrir(x);
+    }
+    if (b.dataset.exDel) {
+      if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmar'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Excluir'; } }, 4000); return; }
+      try { await cadReq('DELETE', `/prescricoes/${b.dataset.exDel}`); if (PRESC.sel === b.dataset.exDel) PRESC.sel = 'atual'; await prescCarregar(true); renderPanel(); } catch (err) { alert(err.message); }
+    }
+  };
 }
 
 /* ================= HELPERS ================= */
@@ -4843,7 +4992,7 @@ const PANEL_FN = {
   fertilizantes: {render:panelFertilizantes, after:afterFertilizantes},
   taxavariavel: {render:panelPrescricao, after:afterPrescricao},
   economico: {render:panelEconomico, after:afterEconomico},
-  exportacao: {render:panelExportacao, after:afterExportacao},
+  exportacao: {render:panelExportacaoRepo, after:afterExportacaoRepo},
   cadastro: {render:panelCadastro, after:afterCadastro},
   safras: {render:panelSafras, after:afterSafras},
 };
