@@ -515,6 +515,7 @@
   .rel-terr-grid{ display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:16px; align-items:start; margin-bottom:10px; }
   .rel-dl{ display:grid; grid-template-columns:max-content 1fr; gap:4px 12px; font-size:12px; margin:0; } .rel-dl dt{ color:var(--ink-soft); } .rel-dl dd{ margin:0; font-weight:500; }
   .rel-box-terraco .rel-box-cab{ border-color:#2B6CB0; }
+  .rel-cor{ display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
   .rel-op{ border-left:4px solid var(--c); padding:4px 10px; margin-bottom:8px; font-size:12.5px; break-inside:avoid; }
   .rel-op dl{ display:grid; grid-template-columns:max-content 1fr max-content 1fr; gap:2px 12px; margin:4px 0 0; font-size:11.5px; } .rel-op dt{ color:var(--ink-soft); } .rel-op dd{ margin:0; }
   .rel-rodape{ border-top:1px solid var(--line); margin-top:24px; padding-top:8px; font-size:10.5px; color:var(--ink-soft); }
@@ -527,7 +528,7 @@
     .rel-box{ border:0; padding:0; margin:0 0 10px; }
     .rel-box.rel-pag{ break-before:page; }
     .rel-box-cab{ break-after:avoid; page-break-after:avoid; }
-    .rel-box-relevo, .rel-box-manejo{ break-inside:avoid; page-break-inside:avoid; } .rel-terr{ break-inside:avoid; }
+    .rel-box-manejo{ break-inside:avoid; page-break-inside:avoid; } .rel-terr{ break-inside:avoid; }
     * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   }
   .hub-vazio{ max-width:520px; margin:40px auto; text-align:center; display:grid; justify-items:center; gap:8px; padding:32px; }
@@ -1865,7 +1866,7 @@ async function loadData(talhaoId, safraId) {
   DATA = { talhao: payload.talhao, samples: payload.samples, elements_meta: payload.elements_meta, limites: payload.limites || {} };
   GEO = payload.geo;
   CURRENT_TALHAO_ID = talhaoId;
-  ELEMENT_LIST = Object.keys(DATA.elements_meta);
+  ELEMENT_LIST = Object.keys(DATA.elements_meta).filter(a => !ehElevacao(a));
   if (!ELEMENT_LIST.includes(state.mapElement)) state.mapElement = ELEMENT_LIST[0] || null;
   await loadSafrasList(talhaoId);
   if (!safraId && SAFRAS_LIST.length) CURRENT_SAFRA_ID = SAFRAS_LIST[0].id;
@@ -3809,12 +3810,14 @@ async function afterExportacaoRepo(){
 }
 
 /* ================= RELATÓRIOS: seleção do conteúdo + documento para imprimir / salvar em PDF ================= */
+// atributos de altitude/elevação das amostras não entram nos boxes de fertilidade (relevo tem tela e box próprios)
+const ehElevacao = a => /altitude|eleva[cç][aã]o|altimetr|^cota\b|^z$/i.test(String(a || '').trim());
 const REL = {
   etapa: 'selecao', fazenda: '', talhoes: null, safra: '', titulo: 'Relatório técnico', responsavel: '', obs: '',
   sec: { dash_culturas: true, dash_cultivares: true, dash_quadro: true, ap_resumo: true, ap_fert: true, ap_calagem: false, ap_diag: true,
          ap_presc: true, ap_relevo: false, mj_ops: true, tr_proj: false },
   fertAttrs: null, diagNut: { P: true, K: true }, mjTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true },
-  mjDetalhes: true, paginas: true, terrSel: null, terrLista: null, terrChave: '', trLinhas: true, prescSel: null, prescLista: [], carregando: false, html: '', erro: '',
+  relModos: { superficie: true, declividade: true, classificacao: true }, mjDetalhes: true, paginas: true, terrSel: null, terrLista: null, terrChave: '', trLinhas: true, prescSel: null, prescLista: [], carregando: false, html: '', erro: '',
 };
 const REL_GRUPOS = [
   ['Dashboard', 'painel', [['dash_culturas', 'Mapa de culturas'], ['dash_cultivares', 'Mapa de cultivares'], ['dash_quadro', 'Quadro de talhões (área, cultura e cultivar)']]],
@@ -3846,8 +3849,8 @@ function panelRelatorios(){
   if (REL.etapa === 'relatorio') return relTelaDocumento();
   if (REL.talhoes === null) { REL.fazenda = f ? f.id : ''; REL.talhoes = new Set(CURRENT_TALHAO_ID && relTalhoesDisp().some(t => t.id === CURRENT_TALHAO_ID) ? [CURRENT_TALHAO_ID] : relTalhoesDisp().map(t => t.id)); }
   if (!REL.safra) { const s = SAFRAS_LIST.find(x => x.id === CURRENT_SAFRA_ID); REL.safra = s ? s.nome : (CAD.safras[0] ? CAD.safras[0].nome : ''); }
-  if (!REL.fertAttrs) { const l = Object.keys((DATA && DATA.elements_meta) || {}); REL.fertAttrs = new Set(l.filter(a => /f[oó]sforo|pot[aá]ssio|satura|argila|mat[eé]ria|ph/i.test(a)).slice(0, 6)); if (!REL.fertAttrs.size) l.slice(0, 4).forEach(a => REL.fertAttrs.add(a)); }
-  const tals = relTalhoesDisp(), attrs = Object.keys((DATA && DATA.elements_meta) || {});
+  if (!REL.fertAttrs) { const l = Object.keys((DATA && DATA.elements_meta) || {}).filter(a => !ehElevacao(a)); REL.fertAttrs = new Set(l.filter(a => /f[oó]sforo|pot[aá]ssio|satura|argila|mat[eé]ria|ph/i.test(a)).slice(0, 6)); if (!REL.fertAttrs.size) l.slice(0, 4).forEach(a => REL.fertAttrs.add(a)); }
+  const tals = relTalhoesDisp(), attrs = Object.keys((DATA && DATA.elements_meta) || {}).filter(a => !ehElevacao(a));
   const safras = [...new Set([...CAD.safras.map(s => s.nome), ...SAFRAS_LIST.map(s => s.nome)])].sort().reverse();
   const prescVis = REL.prescLista.filter(x => REL.talhoes.has(x.talhao_id) && (!REL.safra || x.safra_nome === REL.safra));
   if (REL.prescSel === null) REL.prescSel = new Set(prescVis.map(x => x.id));
@@ -3863,6 +3866,7 @@ function panelRelatorios(){
       return `<div class="rel-sub">${REL.terrLista.length ? REL.terrLista.map(x => `<label class="rel-chk"><input type="checkbox" data-rel-terr="${x.id}" ${REL.terrSel.has(x.id) ? 'checked' : ''}> ${escHtml(x.talhao)} — ${escHtml(x.nome)} <small class="hint">${+x.n_linhas ? `${x.n_linhas} linha(s) · ${fmt(+x.comprimento_total_m, 0)} m` : 'sem linhas demarcadas'}</small></label>`).join('')
         + `<label class="rel-chk"><input type="checkbox" data-rel-trlin ${REL.trLinhas ? 'checked' : ''}> Tabela das linhas</label>` : '<span class="hint">Nenhum projeto nos talhões escolhidos.</span>'}</div>`;
     }
+    if (k === 'ap_relevo') return `<div class="rel-sub">${[['superficie', 'Superfície de elevação'], ['declividade', 'Declividade'], ['classificacao', 'Classes de relevo (Embrapa)']].map(([m, t]) => `<label class="rel-chk"><input type="checkbox" data-rel-rmodo="${m}" ${REL.relModos[m] ? 'checked' : ''}> ${t}</label>`).join('')}</div>`;
     if (k === 'mj_ops') return `<div class="rel-sub">${Object.entries(OP_TIPOS).map(([t, v]) => `<label class="rel-chk"><input type="checkbox" data-rel-op="${t}" ${REL.mjTipos[t] ? 'checked' : ''}> ${v.t}</label>`).join('')}<label class="rel-chk"><input type="checkbox" data-rel-mjdet ${REL.mjDetalhes ? 'checked' : ''}> Informações técnicas completas</label></div>`;
     return '';
   };
@@ -3881,7 +3885,7 @@ function panelRelatorios(){
     </div>
     <div class="card"><h3>Conteúdo</h3>
       <div class="rel-grupos">${REL_GRUPOS.map(([g, icone, itens]) => `<section class="rel-grupo"><header>${ico(icone)}<b>${g}</b></header>${itens.map(([k, t]) => chk(k, t) + extra(k)).join('')}</section>`).join('')}</div>
-      <label class="rel-chk" style="margin-top:10px"><input type="checkbox" data-rel-pag ${REL.paginas ? 'checked' : ''}> Fertilidade, Diagnóstico, Prescrição e Terraceamento em páginas separadas na impressão</label>
+      <label class="rel-chk" style="margin-top:10px"><input type="checkbox" data-rel-pag ${REL.paginas ? 'checked' : ''}> Fertilidade, Diagnóstico, Prescrição, Relevo e Terraceamento em páginas separadas na impressão</label>
       <div class="rel-acoes"><button class="btn" id="relGerar" ${REL.talhoes.size ? '' : 'disabled'}>Gerar relatório</button><span class="hint">${REL.talhoes.size} talhão(ões) · safra ${escHtml(REL.safra || '—')}</span></div>
       ${REL.erro ? `<div class="note" style="margin-top:10px">${escHtml(REL.erro)}</div>` : ''}
     </div></div>`;
@@ -3910,6 +3914,7 @@ async function afterRelatorios(){
     else if ('relPag' in d) REL.paginas = e.target.checked;
     else if (d.relTerr) e.target.checked ? REL.terrSel.add(d.relTerr) : REL.terrSel.delete(d.relTerr);
     else if ('relTrlin' in d) REL.trLinhas = e.target.checked;
+    else if (d.relRmodo) REL.relModos[d.relRmodo] = e.target.checked;
     else return;
     renderPanel();
   };
@@ -3987,23 +3992,40 @@ function relMapaZonas(colorFn){
   const m = renderFieldMapSvg(colorFn).match(/<svg[\s\S]*<\/svg>/);
   return m ? m[0].replace('class="fieldmap"', 'class="fieldmap rel-mapa"') : '';
 }
-function relSvgRelevo(R){
-  const W = GEO.viewBox[2], H = GEO.viewBox[3], passo = 5, cols = Math.ceil(W / passo) + 1, rows = Math.ceil(H / passo) + 1;
-  const campo = new Float32Array(cols * rows); for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) campo[r * cols + c] = amostrarRelevo(R, c * passo, r * passo);
-  const amp = Math.max(R.zmax - R.zmin, 0.1), cv = document.createElement('canvas'); cv.width = cols; cv.height = rows;
-  const ctx = cv.getContext('2d'), img = ctx.createImageData(cols, rows);
-  for (let k = 0; k < campo.length; k++) { const h = interpolarCor(RAMP_ELEV, Math.max(0, Math.min(1, (campo[k] - R.zmin) / amp))); img.data[k * 4] = parseInt(h.slice(1, 3), 16); img.data[k * 4 + 1] = parseInt(h.slice(3, 5), 16); img.data[k * 4 + 2] = parseInt(h.slice(5, 7), 16); img.data[k * 4 + 3] = 255; }
-  ctx.putImageData(img, 0, 0);
-  const eq = equidistanciaAuto(amp), cont = gerarContornos({ campo, cols, rows, passo }, R.zmin, R.zmax, eq), fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z';
-  const sat = satSvg(GEO.bbox, GEO.viewBox), uid = 'rr' + Math.random().toString(36).slice(2, 8);
-  return { eq, svg: `<svg class="fieldmap rel-mapa" viewBox="${(sat ? sat.vb : GEO.viewBox).join(' ')}" xmlns="http://www.w3.org/2000/svg">${sat ? sat.html : ''}
+// relevo do talhão carregado (GEO): superfície, declividade e classes de relevo, como na tela Relevo
+function relRelevo(R){
+  const W = GEO.viewBox[2], H = GEO.viewBox[3], passo = 4, cols = Math.ceil(W / passo) + 1, rows = Math.ceil(H / passo) + 1, N = cols * rows;
+  const mpu = R.resolucao_m / Math.abs(R.gdx), pm = passo * mpu;
+  const campo = new Float32Array(N); for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) campo[r * cols + c] = amostrarRelevo(R, c * passo, r * passo);
+  const decl = new Float32Array(N);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const c0 = Math.max(c - 1, 0), c1 = Math.min(c + 1, cols - 1), r0 = Math.max(r - 1, 0), r1 = Math.min(r + 1, rows - 1);
+    decl[r * cols + c] = 100 * Math.hypot((campo[r * cols + c1] - campo[r * cols + c0]) / ((c1 - c0) * pm), (campo[r1 * cols + c] - campo[r0 * cols + c]) / ((r1 - r0) * pm));
+  }
+  { const tmp = Float32Array.from(decl); for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { let a = 0, n = 0;
+      for (let rr = Math.max(r - 1, 0); rr <= Math.min(r + 1, rows - 1); rr++) for (let cc = Math.max(c - 1, 0); cc <= Math.min(c + 1, cols - 1); cc++) { a += tmp[rr * cols + cc]; n++; } decl[r * cols + c] = a / n; } }
+  const dentro = [], area = new Array(CLASSES_DECL.length).fill(0);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (pontoNoPoligono(c * passo, r * passo, GEO.field)) { const v = decl[r * cols + c]; dentro.push(v); area[classeDecl(v)] += pm * pm / 10000; }
+  dentro.sort((a, b) => a - b);
+  const nD = dentro.length || 1, dMed = dentro.reduce((a, b) => a + b, 0) / nD, dMax = dentro[dentro.length - 1] || 0, p95 = dentro[Math.min(dentro.length - 1, Math.floor(nD * .95))] || 0;
+  const smax = Math.max(3, Math.ceil(p95)), aTot = area.reduce((a, b) => a + b, 0) || 1, fA = (DATA && DATA.talhao && DATA.talhao.area_ha) ? DATA.talhao.area_ha / aTot : 1;
+  const amp = Math.max(R.zmax - R.zmin, .1), eq = equidistanciaAuto(amp), cont = gerarContornos({ campo, cols, rows, passo }, R.zmin, R.zmax, eq);
+  const fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z', sat = satSvg(GEO.bbox, GEO.viewBox);
+  const lutE = [], lutD = []; for (let k = 0; k < 256; k++) { lutE.push(hexRgb(interpolarCor(RAMP_ELEV, k / 255))); lutD.push(hexRgb(interpolarCor(RAMP_DECL, k / 255))); }
+  const lutC = CLASSES_DECL.map(c => hexRgb(c.cor));
+  const imagem = modo => { const cv = document.createElement('canvas'); cv.width = cols; cv.height = rows; const ctx = cv.getContext('2d'), img = ctx.createImageData(cols, rows);
+    for (let k = 0; k < N; k++) { const c = modo === 'declividade' ? lutD[Math.round(Math.max(0, Math.min(1, decl[k] / smax)) * 255)] : modo === 'classificacao' ? lutC[classeDecl(decl[k])] : lutE[Math.round(Math.max(0, Math.min(1, (campo[k] - R.zmin) / amp)) * 255)];
+      img.data[k * 4] = c[0]; img.data[k * 4 + 1] = c[1]; img.data[k * 4 + 2] = c[2]; img.data[k * 4 + 3] = 255; }
+    ctx.putImageData(img, 0, 0); return cv.toDataURL('image/png'); };
+  const svg = modo => { const uid = 'rr' + Math.random().toString(36).slice(2, 8), claro = modo === 'superficie';
+    return `<svg class="fieldmap rel-mapa" viewBox="${(sat ? sat.vb : GEO.viewBox).join(' ')}" xmlns="http://www.w3.org/2000/svg">${sat ? sat.html : ''}
     <defs><clipPath id="${uid}"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#${uid})">
-    <image href="${cv.toDataURL('image/png')}" x="${-passo / 2}" y="${-passo / 2}" width="${cols * passo}" height="${rows * passo}" preserveAspectRatio="none"/>
-    <path d="${cont.finas}" fill="none" stroke="rgba(30,20,10,.45)" stroke-width="1.2"/><path d="${cont.mestras}" fill="none" stroke="rgba(30,20,10,.85)" stroke-width="2.4"/>
-    ${cont.rotulos.map(l => `<text x="${l.x.toFixed(1)}" y="${l.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-family="IBM Plex Mono, monospace" font-size="15" font-weight="600" fill="#1d1a14" stroke="#fff" stroke-width="4" paint-order="stroke">${l.txt}</text>`).join('')}
-    </g><path d="${fieldD}" fill="none" stroke="#fff" stroke-width="3"/></svg>` };
+    <image href="${imagem(modo)}" x="${-passo / 2}" y="${-passo / 2}" width="${cols * passo}" height="${rows * passo}" preserveAspectRatio="none"/>
+    <path d="${cont.finas}" fill="none" stroke="rgba(30,20,10,${claro ? .45 : .25})" stroke-width="1.2"/><path d="${cont.mestras}" fill="none" stroke="rgba(30,20,10,${claro ? .85 : .55})" stroke-width="2.4"/>
+    ${claro ? cont.rotulos.map(l => `<text x="${l.x.toFixed(1)}" y="${l.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-family="IBM Plex Mono, monospace" font-size="15" font-weight="600" fill="#1d1a14" stroke="#fff" stroke-width="4" paint-order="stroke">${l.txt}</text>`).join('') : ''}
+    </g><path d="${fieldD}" fill="none" stroke="#fff" stroke-width="3"/></svg>`; };
+  return { eq, svg, smax, dMed, dMax, area: area.map(a => a * fA), aTot: aTot * fA };
 }
-
 async function relMontar(){
   REL._geoProd = null;
   const { p } = relCtx(), tals = relTalhoesDisp().filter(t => REL.talhoes.has(t.id));
@@ -4059,12 +4081,12 @@ async function relMontar(){
         const temAmostras = DATA.samples.length > 0;
         if (!temAmostras && (REL.sec.ap_resumo || REL.sec.ap_fert || REL.sec.ap_calagem || REL.sec.ap_diag)) cx.fert += `<p class="hint">Sem amostras de solo ${sf ? 'na safra ' + escHtml(REL.safra) : '(o talhão não tem a safra ' + escHtml(REL.safra) + ')'}.</p>`;
         if (temAmostras && REL.sec.ap_resumo) {
-          const lin = Object.keys(DATA.elements_meta).sort().map(a => { const v = DATA.samples.map(s => sampleValue(s, a)).filter(x => x !== null && x !== undefined);
+          const lin = Object.keys(DATA.elements_meta).filter(a => !ehElevacao(a)).sort().map(a => { const v = DATA.samples.map(s => sampleValue(s, a)).filter(x => x !== null && x !== undefined);
             if (!v.length) return null; const m = v.reduce((x, y) => x + y, 0) / v.length, dp = Math.sqrt(v.reduce((x, y) => x + (y - m) ** 2, 0) / Math.max(1, v.length - 1));
             return [escHtml(a), escHtml(DATA.elements_meta[a].unidade || ''), fmt(Math.min(...v), 2), fmt(m, 2), fmt(Math.max(...v), 2), m ? fmt(100 * dp / Math.abs(m), 0) + '%' : '—']; }).filter(Boolean);
           cx.fert += `<div class="rel-bloco"><h3>Resumo da amostragem de solo</h3><p class="hint">${DATA.samples.length} amostras · ${fmt(DATA.talhao.area_ha, 2)} ha · ${fmt(DATA.talhao.area_ha / DATA.samples.length, 2)} ha por amostra${sf ? ' · safra ' + escHtml(sf.nome) : ''}</p>${relTab(['Atributo', 'Unidade', 'Mínimo', 'Média', 'Máximo', 'CV'], lin, [2, 3, 4, 5])}</div>`;
         }
-        if (temAmostras && REL.sec.ap_fert) for (const a of [...REL.fertAttrs].filter(a => DATA.elements_meta[a])) {
+        if (temAmostras && REL.sec.ap_fert) for (const a of [...REL.fertAttrs].filter(a => DATA.elements_meta[a] && !ehElevacao(a))) {
           const temCl = DATA.samples.some(s => sampleClass(s, a)), v = DATA.samples.map(s => sampleValue(s, a)).filter(x => x !== null && x !== undefined), mn = Math.min(...v), mx = Math.max(...v);
           const area = {}; DATA.samples.forEach(s => { const c = sampleClass(s, a); if (c) area[c] = (area[c] || 0) + (s.area_ha || 0); });
           cx.fert += `<div class="rel-bloco rel-meia"><h3>${escHtml(a)} <small>${escHtml(DATA.elements_meta[a].unidade || '')}</small></h3>${relMapaZonas(s => temCl ? CLASS_HEX[sampleClass(s, a)] : corContinua(sampleValue(s, a), mn, mx, a))}
@@ -4092,8 +4114,15 @@ async function relMontar(){
         }
         if (REL.sec.ap_relevo) {
           const R = await cadReq('GET', `/talhoes/${t.id}/relevo`).catch(() => null);
-          if (R && R.disponivel) { const r = relSvgRelevo(R);
-            cx.relevo += `<div class="rel-bloco rel-meia"><h3>Relevo <small>m</small></h3>${r.svg}${relRampa(RAMP_ELEV, fmt(R.zmin, 1) + ' m', fmt(R.zmax, 1) + ' m')}<p class="hint">Amplitude ${fmt(R.zmax - R.zmin, 1)} m · curvas a cada ${fmt(r.eq, 1)} m · ${escHtml(R.fonte || '')}</p></div>`; }
+          if (R && R.disponivel) {
+            const rv = relRelevo(R), baixa = R.tipo === 'copernicus' || R.tipo === 'srtm' || R.tipo === undefined;
+            if (REL.relModos.superficie) cx.relevo += `<div class="rel-bloco rel-meia"><h3>Superfície de elevação <small>m</small></h3>${rv.svg('superficie')}${relRampa(RAMP_ELEV, fmt(R.zmin, 1) + ' m', fmt(R.zmax, 1) + ' m')}
+              <p class="hint">Amplitude ${fmt(R.zmax - R.zmin, 1)} m · curvas a cada ${fmt(rv.eq, 1)} m · ${escHtml(R.fonte || '')}${R.resolucao_m ? ' · grade de ' + fmt(R.resolucao_m, R.resolucao_m < 10 ? 1 : 0) + ' m' : ''}</p></div>`;
+            if (REL.relModos.declividade) cx.relevo += `<div class="rel-bloco rel-meia"><h3>Declividade <small>%</small></h3>${rv.svg('declividade')}${relRampa(RAMP_DECL, '0%', fmt(rv.smax, 0) + '% ou mais')}
+              <p class="hint">Declividade média ${fmt(rv.dMed, 1)}% · máxima ${fmt(rv.dMax, 1)}%${baixa ? ' · modelo de ~30 m suaviza declives curtos' : ''}</p></div>`;
+            if (REL.relModos.classificacao) cx.relevo += `<div class="rel-bloco rel-meia"><h3>Classes de relevo <small>Embrapa</small></h3>${rv.svg('classificacao')}
+              ${relTab(['Classe', 'Faixa', 'ha', '%'], CLASSES_DECL.map((c, k) => [`<i class="rel-cor" style="background:${c.cor}"></i>${c.nome}`, c.faixa, fmt(rv.area[k], 1), fmt(100 * rv.area[k] / (rv.aTot || 1), 1)]), [2, 3])}</div>`;
+          }
           else cx.relevo += `<p class="hint">Relevo: o talhão ainda não tem modelo de elevação.</p>`;
         }
       }
@@ -4131,8 +4160,8 @@ async function relMontar(){
         }
       }
       const BOX = [['fert', 'Fertilidade', 'Amostragem de solo e mapas de fertilidade'], ['diag', 'Diagnóstico', 'Necessidade de correção (calagem e P/K até a classe Alto)'],
-        ['presc', 'Prescrição', 'Prescrições salvas para a safra'], ['relevo', 'Relevo', ''], ['manejo', 'Manejo', ''], ['terraco', 'Terraceamento', '']].filter(([k]) => cx[k]);
-      h += `<section class="rel-sec rel-talhao">${BOX.map(([k, tit, sub], i) => `<div class="rel-box rel-box-${k} ${i && REL.paginas && (['fert', 'diag', 'presc'].includes(k) || (k === 'terraco' && cx.terraco.includes('<svg'))) ? 'rel-pag' : ''}">
+        ['presc', 'Prescrição', 'Prescrições salvas para a safra'], ['relevo', 'Relevo', 'Superfície, declividade e classes de relevo'], ['manejo', 'Manejo', ''], ['terraco', 'Terraceamento', '']].filter(([k]) => cx[k]);
+      h += `<section class="rel-sec rel-talhao">${BOX.map(([k, tit, sub], i) => `<div class="rel-box rel-box-${k} ${i && REL.paginas && (['fert', 'diag', 'presc'].includes(k) || (['terraco', 'relevo'].includes(k) && cx[k].includes('<svg'))) ? 'rel-pag' : ''}">
           <div class="rel-box-cab"><div><span class="rel-box-tal">${escHtml(t.nome)} · ${escHtml(t.faz.nome)} · ${fmt(t.area_ha, 2)} ha</span><h2>${tit}</h2>${sub ? `<small>${sub}</small>` : ''}</div></div>
           <div class="rel-grade">${cx[k]}</div></div>`).join('') || `<h2>${escHtml(t.nome)}</h2><p class="hint">Nada selecionado para este talhão.</p>`}</section>`;
     }
