@@ -505,6 +505,13 @@
   .rel-rampa{ display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--ink-soft); margin-top:6px; } .rel-rampa i{ flex:1; height:9px; border-radius:5px; }
   .rel-doc .hint{ font-size:11.5px; margin:6px 0 0; }
   .rel-tab{ width:100%; font-size:12px; border-collapse:collapse; } .rel-tab th{ text-align:left; font-size:10.5px; text-transform:uppercase; color:var(--ink-soft); border-bottom:1px solid var(--line-strong); padding:4px 6px; } .rel-tab td{ border-bottom:1px solid var(--line); padding:4px 6px; } .rel-tab .num{ text-align:right; font-family:'IBM Plex Mono',monospace; }
+  .rel-box{ border:1px solid var(--line); border-radius:10px; padding:14px 16px 6px; margin:18px 0; break-inside:auto; }
+  .rel-box-cab{ display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid var(--moss); padding-bottom:6px; margin-bottom:12px; }
+  .rel-box-cab h2{ font-family:'Space Grotesk',sans-serif; font-size:19px; margin:2px 0 0; border:0; padding:0; }
+  .rel-box-cab small{ color:var(--ink-soft); font-size:11.5px; }
+  .rel-box-tal{ font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft); }
+  .rel-box-fert .rel-box-cab{ border-color:#4C7A3D; } .rel-box-diag .rel-box-cab{ border-color:#B5651D; } .rel-box-presc .rel-box-cab{ border-color:#2B6CB0; }
+  .rel-talhao > h2{ margin-top:24px; }
   .rel-op{ border-left:4px solid var(--c); padding:4px 10px; margin-bottom:8px; font-size:12.5px; break-inside:avoid; }
   .rel-op dl{ display:grid; grid-template-columns:max-content 1fr max-content 1fr; gap:2px 12px; margin:4px 0 0; font-size:11.5px; } .rel-op dt{ color:var(--ink-soft); } .rel-op dd{ margin:0; }
   .rel-rodape{ border-top:1px solid var(--line); margin-top:24px; padding-top:8px; font-size:10.5px; color:var(--ink-soft); }
@@ -514,6 +521,10 @@
     body.rel-imprimindo{ background:#fff !important; }
     #relPrint{ display:block !important; max-width:none; border:0; box-shadow:none; padding:0; margin:0; border-radius:0; }
     .rel-talhao{ break-before:page; }
+    .rel-box{ border:0; padding:0; margin:0 0 10px; }
+    .rel-box.rel-pag{ break-before:page; }
+    .rel-box-cab{ break-after:avoid; page-break-after:avoid; }
+    .rel-box-relevo, .rel-box-manejo, .rel-box-terraco{ break-inside:avoid; page-break-inside:avoid; }
     * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   }
   .hub-vazio{ max-width:520px; margin:40px auto; text-align:center; display:grid; justify-items:center; gap:8px; padding:32px; }
@@ -3800,7 +3811,7 @@ const REL = {
   sec: { dash_culturas: true, dash_cultivares: true, dash_quadro: true, ap_resumo: true, ap_fert: true, ap_calagem: false, ap_diag: true,
          ap_presc: true, ap_relevo: false, mj_ops: true, tr_proj: false },
   fertAttrs: null, diagNut: { P: true, K: true }, mjTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true },
-  mjDetalhes: true, prescSel: null, prescLista: [], carregando: false, html: '', erro: '',
+  mjDetalhes: true, paginas: true, prescSel: null, prescLista: [], carregando: false, html: '', erro: '',
 };
 const REL_GRUPOS = [
   ['Dashboard', 'painel', [['dash_culturas', 'Mapa de culturas'], ['dash_cultivares', 'Mapa de cultivares'], ['dash_quadro', 'Quadro de talhões (área, cultura e cultivar)']]],
@@ -3855,6 +3866,7 @@ function panelRelatorios(){
     </div>
     <div class="card"><h3>Conteúdo</h3>
       <div class="rel-grupos">${REL_GRUPOS.map(([g, icone, itens]) => `<section class="rel-grupo"><header>${ico(icone)}<b>${g}</b></header>${itens.map(([k, t]) => chk(k, t) + extra(k)).join('')}</section>`).join('')}</div>
+      <label class="rel-chk" style="margin-top:10px"><input type="checkbox" data-rel-pag ${REL.paginas ? 'checked' : ''}> Fertilidade, Diagnóstico e Prescrição em páginas separadas na impressão</label>
       <div class="rel-acoes"><button class="btn" id="relGerar" ${REL.talhoes.size ? '' : 'disabled'}>Gerar relatório</button><span class="hint">${REL.talhoes.size} talhão(ões) · safra ${escHtml(REL.safra || '—')}</span></div>
       ${REL.erro ? `<div class="note" style="margin-top:10px">${escHtml(REL.erro)}</div>` : ''}
     </div></div>`;
@@ -3879,6 +3891,7 @@ async function afterRelatorios(){
     else if (d.relPresc) e.target.checked ? REL.prescSel.add(d.relPresc) : REL.prescSel.delete(d.relPresc);
     else if (d.relOp) REL.mjTipos[d.relOp] = e.target.checked;
     else if ('relMjdet' in d) REL.mjDetalhes = e.target.checked;
+    else if ('relPag' in d) REL.paginas = e.target.checked;
     else return;
     renderPanel();
   };
@@ -4003,49 +4016,49 @@ async function relMontar(){
   try {
     if (algoTalhao) for (const t of tals) {
       const safras = await cadReq('GET', `/talhoes/${t.id}/safras`), sf = safras.find(s => s.nome === REL.safra);
-      let corpo = '';
+      const cx = { fert: '', diag: '', presc: '', relevo: '', manejo: '', terraco: '' };
       if (precisaApp) {
         const app = await cadReq('GET', `/talhoes/${t.id}/app${sf ? '?safra_id=' + sf.id : ''}`);
         DATA = { talhao: app.talhao, samples: app.samples, elements_meta: app.elements_meta, limites: app.limites || {} }; GEO = app.geo;
         const temAmostras = DATA.samples.length > 0;
-        if (!temAmostras && (REL.sec.ap_resumo || REL.sec.ap_fert || REL.sec.ap_calagem || REL.sec.ap_diag)) corpo += `<p class="hint">Sem amostras de solo ${sf ? 'na safra ' + escHtml(REL.safra) : '(o talhão não tem a safra ' + escHtml(REL.safra) + ')'}.</p>`;
+        if (!temAmostras && (REL.sec.ap_resumo || REL.sec.ap_fert || REL.sec.ap_calagem || REL.sec.ap_diag)) cx.fert += `<p class="hint">Sem amostras de solo ${sf ? 'na safra ' + escHtml(REL.safra) : '(o talhão não tem a safra ' + escHtml(REL.safra) + ')'}.</p>`;
         if (temAmostras && REL.sec.ap_resumo) {
           const lin = Object.keys(DATA.elements_meta).sort().map(a => { const v = DATA.samples.map(s => sampleValue(s, a)).filter(x => x !== null && x !== undefined);
             if (!v.length) return null; const m = v.reduce((x, y) => x + y, 0) / v.length, dp = Math.sqrt(v.reduce((x, y) => x + (y - m) ** 2, 0) / Math.max(1, v.length - 1));
             return [escHtml(a), escHtml(DATA.elements_meta[a].unidade || ''), fmt(Math.min(...v), 2), fmt(m, 2), fmt(Math.max(...v), 2), m ? fmt(100 * dp / Math.abs(m), 0) + '%' : '—']; }).filter(Boolean);
-          corpo += `<div class="rel-bloco"><h3>Resumo da amostragem de solo</h3><p class="hint">${DATA.samples.length} amostras · ${fmt(DATA.talhao.area_ha, 2)} ha · ${fmt(DATA.talhao.area_ha / DATA.samples.length, 2)} ha por amostra${sf ? ' · safra ' + escHtml(sf.nome) : ''}</p>${relTab(['Atributo', 'Unidade', 'Mínimo', 'Média', 'Máximo', 'CV'], lin, [2, 3, 4, 5])}</div>`;
+          cx.fert += `<div class="rel-bloco"><h3>Resumo da amostragem de solo</h3><p class="hint">${DATA.samples.length} amostras · ${fmt(DATA.talhao.area_ha, 2)} ha · ${fmt(DATA.talhao.area_ha / DATA.samples.length, 2)} ha por amostra${sf ? ' · safra ' + escHtml(sf.nome) : ''}</p>${relTab(['Atributo', 'Unidade', 'Mínimo', 'Média', 'Máximo', 'CV'], lin, [2, 3, 4, 5])}</div>`;
         }
         if (temAmostras && REL.sec.ap_fert) for (const a of [...REL.fertAttrs].filter(a => DATA.elements_meta[a])) {
           const temCl = DATA.samples.some(s => sampleClass(s, a)), v = DATA.samples.map(s => sampleValue(s, a)).filter(x => x !== null && x !== undefined), mn = Math.min(...v), mx = Math.max(...v);
           const area = {}; DATA.samples.forEach(s => { const c = sampleClass(s, a); if (c) area[c] = (area[c] || 0) + (s.area_ha || 0); });
-          corpo += `<div class="rel-bloco rel-meia"><h3>${escHtml(a)} <small>${escHtml(DATA.elements_meta[a].unidade || '')}</small></h3>${relMapaZonas(s => temCl ? CLASS_HEX[sampleClass(s, a)] : corContinua(sampleValue(s, a), mn, mx, a))}
+          cx.fert += `<div class="rel-bloco rel-meia"><h3>${escHtml(a)} <small>${escHtml(DATA.elements_meta[a].unidade || '')}</small></h3>${relMapaZonas(s => temCl ? CLASS_HEX[sampleClass(s, a)] : corContinua(sampleValue(s, a), mn, mx, a))}
             ${temCl ? relLegenda(CLASS_ORDER.filter(c => area[c]).map(c => [CLASS_HEX[c], c, fmt(area[c], 1) + ' ha'])) : relRampa(RAMP_NEUTRO, fmt(mn, 1), fmt(mx, 1))}</div>`;
         }
         if (temAmostras && REL.sec.ap_calagem) {
           const d = DATA.samples.map(s => calagemDose(s)), v = d.filter(x => x !== null);
           if (v.length) { const mx = Math.max(...v, 0.1); let tot = 0, ar = 0; DATA.samples.forEach((s, i) => { if (d[i] !== null) { tot += d[i] * (s.area_ha || 0); ar += s.area_ha || 0; } });
-            corpo += `<div class="rel-bloco rel-meia"><h3>Calagem <small>t/ha de calcário</small></h3>${relMapaZonas((s, i) => d[i] === null ? '#C9C4AF' : interpolarCor(DG_RAMP, d[i] / mx))}${relRampa(DG_RAMP, '0', fmt(mx, 2) + ' t/ha')}
+            cx.diag += `<div class="rel-bloco rel-meia"><h3>Calagem <small>t/ha de calcário</small></h3>${relMapaZonas((s, i) => d[i] === null ? '#C9C4AF' : interpolarCor(DG_RAMP, d[i] / mx))}${relRampa(DG_RAMP, '0', fmt(mx, 2) + ' t/ha')}
               <p class="hint">V2 ${state.calagem.v2}% · PRNT ${state.calagem.prnt}% · ${state.calagem.prof} cm · média ${fmt(ar ? tot / ar : 0, 2)} t/ha · total ${fmt(tot, 1)} t</p></div>`; }
         }
         if (temAmostras && REL.sec.ap_diag) for (const n of ['P', 'K'].filter(n => REL.diagNut[n] && dgAtributo(n))) {
           const nec = DATA.samples.map(s => dgNecessidade(s, n)), mx = Math.max(1, ...nec.filter(x => x !== null)); let kg = 0, ar = 0, an = 0;
           DATA.samples.forEach((s, i) => { ar += s.area_ha || 0; if (nec[i] > 0) { kg += nec[i] * (s.area_ha || 0); an += s.area_ha || 0; } });
           const attr = dgAtributo(n), alvo = dgAlvo(attr);
-          corpo += `<div class="rel-bloco rel-meia"><h3>Diagnóstico — ${n === 'P' ? 'fósforo' : 'potássio'} <small>kg/ha de ${PR_OXIDO[n]}</small></h3>${relMapaZonas((s, i) => dgCor(nec[i], mx))}${relRampa(DG_RAMP, '0', fmt(mx, 0) + ' kg/ha')}
+          cx.diag += `<div class="rel-bloco rel-meia"><h3>Diagnóstico — ${n === 'P' ? 'fósforo' : 'potássio'} <small>kg/ha de ${PR_OXIDO[n]}</small></h3>${relMapaZonas((s, i) => dgCor(nec[i], mx))}${relRampa(DG_RAMP, '0', fmt(mx, 0) + ' kg/ha')}
             <p class="hint">Correção até a classe Alto (${alvo === null ? 'sem alvo' : fmt(alvo, 1) + ' ' + escHtml(dgUnidade(attr))}) · ${fmt(an, 1)} ha abaixo do Alto · média ${fmt(ar ? kg / ar : 0, 0)} kg/ha · total ${fmt(kg, 0)} kg</p></div>`;
         }
         if (REL.sec.ap_presc) for (const x of REL.prescLista.filter(x => x.talhao_id === t.id && REL.prescSel && REL.prescSel.has(x.id))) {
           const full = (await cadReq('GET', `/talhoes/${t.id}/prescricoes`)).find(y => y.id === x.id); if (!full) continue;
           if (full.amostras_safra_id && (!sf || full.amostras_safra_id !== sf.id)) { const a2 = await cadReq('GET', `/talhoes/${t.id}/app?safra_id=${full.amostras_safra_id}`); DATA = { ...DATA, samples: a2.samples, elements_meta: a2.elements_meta, limites: a2.limites || {} }; GEO = a2.geo; }
           const dz = new Map(full.zonas.map(z => [String(z.numero_ponto), z])), dd = full.zonas.map(z => z.dose), mn = Math.min(...dd), mx = Math.max(...dd), pr = full.parametros || {};
-          corpo += `<div class="rel-bloco rel-meia"><h3>Prescrição — ${escHtml(full.nome)} <small>kg/ha de ${escHtml(full.produto)}</small></h3>${relMapaZonas(s => { const z = dz.get(String(s.id)); return z ? interpolarCor(DG_RAMP, mx > mn ? (z.dose - mn) / (mx - mn) : .5) : '#C9C4AF'; })}${relRampa(DG_RAMP, fmt(mn, 0), fmt(mx, 0) + ' kg/ha')}
+          cx.presc += `<div class="rel-bloco rel-meia"><h3>Prescrição — ${escHtml(full.nome)} <small>kg/ha de ${escHtml(full.produto)}</small></h3>${relMapaZonas(s => { const z = dz.get(String(s.id)); return z ? interpolarCor(DG_RAMP, mx > mn ? (z.dose - mn) / (mx - mn) : .5) : '#C9C4AF'; })}${relRampa(DG_RAMP, fmt(mn, 0), fmt(mx, 0) + ' kg/ha')}
             <p class="hint">${escHtml(prescTipoNome(full.tipo))}${full.cultura ? ' · ' + escHtml(full.cultura) : ''}${full.tipo !== 'calcario' ? ` · ${escHtml(prModeloNome(pr.modelo))}${pr.safras > 1 ? `, correção em ${pr.safras} safras` : ''}${pr.produtividade ? ` · ${fmt(pr.produtividade, 1)} t/ha × ${fmt(pr.extracao, 1)} kg/t` : ''}` : ''} · média ${fmt(full.totais.dose_media, 0)} kg/ha · total ${fmt(full.totais.total_kg / 1000, 2)} t</p></div>`;
         }
         if (REL.sec.ap_relevo) {
           const R = await cadReq('GET', `/talhoes/${t.id}/relevo`).catch(() => null);
           if (R && R.disponivel) { const r = relSvgRelevo(R);
-            corpo += `<div class="rel-bloco rel-meia"><h3>Relevo <small>m</small></h3>${r.svg}${relRampa(RAMP_ELEV, fmt(R.zmin, 1) + ' m', fmt(R.zmax, 1) + ' m')}<p class="hint">Amplitude ${fmt(R.zmax - R.zmin, 1)} m · curvas a cada ${fmt(r.eq, 1)} m · ${escHtml(R.fonte || '')}</p></div>`; }
-          else corpo += `<p class="hint">Relevo: o talhão ainda não tem modelo de elevação.</p>`;
+            cx.relevo += `<div class="rel-bloco rel-meia"><h3>Relevo <small>m</small></h3>${r.svg}${relRampa(RAMP_ELEV, fmt(R.zmin, 1) + ' m', fmt(R.zmax, 1) + ' m')}<p class="hint">Amplitude ${fmt(R.zmax - R.zmin, 1)} m · curvas a cada ${fmt(r.eq, 1)} m · ${escHtml(R.fonte || '')}</p></div>`; }
+          else cx.relevo += `<p class="hint">Relevo: o talhão ainda não tem modelo de elevação.</p>`;
         }
       }
       if (REL.sec.mj_ops) {
@@ -4053,7 +4066,7 @@ async function relMontar(){
         ops = sf ? ops.filter(o => REL.mjTipos[o.tipo]) : [];
         ops.sort((a, b) => a.data_inicio < b.data_inicio ? -1 : 1);
         const custo = ops.filter(o => o.status === 'realizada').reduce((a, o) => a + (+o.custo_ha || 0), 0);
-        corpo += `<div class="rel-bloco"><h3>Operações de manejo — safra ${escHtml(REL.safra)}</h3>${!ops.length ? '<p class="hint">Nenhuma operação lançada.</p>' :
+        cx.manejo += `<div class="rel-bloco"><h3>Operações de manejo — safra ${escHtml(REL.safra)}</h3>${!ops.length ? '<p class="hint">Nenhuma operação lançada.</p>' :
           REL.mjDetalhes ? ops.map(o => { const calc = opCalculos(o.tipo, o.dados || {}, num(o.area_ha)); return `<div class="rel-op" style="--c:${OP_TIPOS[o.tipo].cor}"><b>${OP_TIPOS[o.tipo].t}</b> · ${dataBRm(o.data_inicio)} · ${o.status === 'planejada' ? 'Planejada' : 'Realizada'}
               <dl>${[...opDetalhes(o), ...calc].map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd>`).join('')}</dl>${o.observacoes ? `<p class="hint">${escHtml(o.observacoes)}</p>` : ''}</div>`; }).join('')
           : relTab(['Data', 'Operação', 'Situação', 'Resumo técnico', 'R$/ha'], ops.map(o => [dataBRm(o.data_inicio), OP_TIPOS[o.tipo].t, o.status === 'planejada' ? 'Planejada' : 'Realizada', escHtml(opResumo(o)), o.custo_ha !== null && o.custo_ha !== undefined ? fmt(+o.custo_ha, 2) : '—']), [4])}
@@ -4061,9 +4074,13 @@ async function relMontar(){
       }
       if (REL.sec.tr_proj) {
         let pj = []; try { pj = await cadReq('GET', `/talhoes/${t.id}/terraceamento`); } catch (_) {}
-        corpo += `<div class="rel-bloco"><h3>Terraceamento</h3>${pj.length ? relTab(['Projeto', 'Tipo', 'Linhas', 'Comprimento (m)', 'Situação', 'Atualizado'], pj.map(x => [escHtml(x.nome), escHtml(({ nivel: 'Em nível', gradiente: 'Em gradiente', misto: 'Misto' })[x.tipo] || x.tipo || ''), x.n_linhas, fmt(+x.comprimento_total_m, 0), escHtml(x.status || ''), x.atualizado_em ? new Date(x.atualizado_em).toLocaleDateString('pt-BR') : '—']), [2, 3]) : '<p class="hint">Nenhum projeto.</p>'}</div>`;
+        cx.terraco += `<div class="rel-bloco"><h3>Terraceamento</h3>${pj.length ? relTab(['Projeto', 'Tipo', 'Linhas', 'Comprimento (m)', 'Situação', 'Atualizado'], pj.map(x => [escHtml(x.nome), escHtml(({ nivel: 'Em nível', gradiente: 'Em gradiente', misto: 'Misto' })[x.tipo] || x.tipo || ''), x.n_linhas, fmt(+x.comprimento_total_m, 0), escHtml(x.status || ''), x.atualizado_em ? new Date(x.atualizado_em).toLocaleDateString('pt-BR') : '—']), [2, 3]) : '<p class="hint">Nenhum projeto.</p>'}</div>`;
       }
-      h += `<section class="rel-sec rel-talhao"><h2>${escHtml(t.nome)} <small>${escHtml(t.faz.nome)} · ${fmt(t.area_ha, 2)} ha</small></h2><div class="rel-grade">${corpo}</div></section>`;
+      const BOX = [['fert', 'Fertilidade', 'Amostragem de solo e mapas de fertilidade'], ['diag', 'Diagnóstico', 'Necessidade de correção (calagem e P/K até a classe Alto)'],
+        ['presc', 'Prescrição', 'Prescrições salvas para a safra'], ['relevo', 'Relevo', ''], ['manejo', 'Manejo', ''], ['terraco', 'Terraceamento', '']].filter(([k]) => cx[k]);
+      h += `<section class="rel-sec rel-talhao">${BOX.map(([k, tit, sub], i) => `<div class="rel-box rel-box-${k} ${i && REL.paginas && ['fert', 'diag', 'presc'].includes(k) ? 'rel-pag' : ''}">
+          <div class="rel-box-cab"><div><span class="rel-box-tal">${escHtml(t.nome)} · ${escHtml(t.faz.nome)} · ${fmt(t.area_ha, 2)} ha</span><h2>${tit}</h2>${sub ? `<small>${sub}</small>` : ''}</div></div>
+          <div class="rel-grade">${cx[k]}</div></div>`).join('') || `<h2>${escHtml(t.nome)}</h2><p class="hint">Nada selecionado para este talhão.</p>`}</section>`;
     }
   } finally { DATA = salvo.DATA; GEO = salvo.GEO; }
   h += `<footer class="rel-rodape">TERRANEXO · ${hoje}${SAT_ON ? ` · ${SAT_ATTR}` : ''} · Recomendações calculadas pelos parâmetros configurados na plataforma; confira com o manual de recomendação da sua região antes da aplicação.</footer>`;
