@@ -488,6 +488,7 @@
   .rel-grupo header{ display:flex; align-items:center; gap:8px; margin-bottom:4px; } .rel-grupo header .ico{ width:20px; height:20px; color:var(--moss); }
   .rel-sub{ margin:0 0 6px 24px; padding:4px 10px; border-left:2px solid var(--line); display:flex; flex-wrap:wrap; gap:0 16px; }
   .rel-sub .hint{ width:100%; }
+  .rel-todos{ width:100%; max-width:max-content; margin:2px 0 4px; }
   .rel-acoes{ display:flex; align-items:center; gap:12px; margin-top:14px; }
   .rel-barra{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
   .rel-doc{ background:#fff; border:1px solid var(--line); border-radius:6px; padding:36px 42px; max-width:1000px; margin:0 auto; color:#1d1a14; box-shadow:var(--shadow); }
@@ -1897,7 +1898,7 @@ const badgeClass = c => c ? c.replace(/\s/g,'') : '';
 // Paletas para atributos sem classificação agronômica (ex.: Altitude, Argila,
 // Hidrogênio+Alumínio) — nada de vermelho/verde aqui, porque não existe
 // "bom" ou "ruim" nesses casos, só uma variação contínua de valor.
-const RAMP_NEUTRO   = ['#2B4C6E','#4A7A9C','#8FB8C9','#C9D8B8','#D9C77A']; // escala neutra azul->areia
+const RAMP_NEUTRO   = ['#D73027','#FC8D59','#E9C845','#91CF60','#1A9850']; // legenda padrão: vermelho -> laranja -> amarelo -> verde claro -> verde escuro (mesmas cores das classes)
 function interpolarCor(paleta, t){
   t = Math.max(0, Math.min(1, t));
   const n = paleta.length - 1;
@@ -3854,20 +3855,21 @@ function panelRelatorios(){
   const safras = [...new Set([...CAD.safras.map(s => s.nome), ...SAFRAS_LIST.map(s => s.nome)])].sort().reverse();
   const prescVis = REL.prescLista.filter(x => REL.talhoes.has(x.talhao_id) && (!REL.safra || x.safra_nome === REL.safra));
   if (REL.prescSel === null) REL.prescSel = new Set(prescVis.map(x => x.id));
+  const todos = (k, n, marcados) => n > 5 ? `<button type="button" class="btn ghost cad-mini rel-todos" data-rel-todos="${k}">${marcados >= n ? 'Desmarcar todos' : 'Selecionar todos'}</button>` : '';
   const chk = (k, t) => `<label class="rel-chk"><input type="checkbox" data-rel-sec="${k}" ${REL.sec[k] ? 'checked' : ''}> ${t}</label>`;
   const extra = k => {
     if (!REL.sec[k]) return '';
-    if (k === 'ap_fert') return `<div class="rel-sub">${attrs.length ? attrs.map(a => `<label class="rel-chk"><input type="checkbox" data-rel-attr="${escHtml(a)}" ${REL.fertAttrs.has(a) ? 'checked' : ''}> ${escHtml(a)}</label>`).join('') : '<span class="hint">O talhão aberto não tem análises.</span>'}</div>`;
+    if (k === 'ap_fert') return `<div class="rel-sub">${todos('ap_fert', attrs.length, attrs.filter(a => REL.fertAttrs.has(a)).length)}${attrs.length ? attrs.map(a => `<label class="rel-chk"><input type="checkbox" data-rel-attr="${escHtml(a)}" ${REL.fertAttrs.has(a) ? 'checked' : ''}> ${escHtml(a)}</label>`).join('') : '<span class="hint">O talhão aberto não tem análises.</span>'}</div>`;
     if (k === 'ap_diag') return `<div class="rel-sub">${[['P', 'Fósforo (P₂O₅)'], ['K', 'Potássio (K₂O)']].map(([n, t]) => `<label class="rel-chk"><input type="checkbox" data-rel-diag="${n}" ${REL.diagNut[n] ? 'checked' : ''}> ${t}</label>`).join('')}<span class="hint">Usa teor-alvo, profundidade e eficiência da tela Diagnóstico.</span></div>`;
     if (k === 'ap_calagem') return `<div class="rel-sub"><span class="hint">V2 ${state.calagem.v2}% · PRNT ${state.calagem.prnt}% · ${state.calagem.prof} cm (da tela Calagem).</span></div>`;
-    if (k === 'ap_presc') return `<div class="rel-sub">${prescVis.length ? prescVis.map(x => `<label class="rel-chk"><input type="checkbox" data-rel-presc="${x.id}" ${REL.prescSel.has(x.id) ? 'checked' : ''}> ${escHtml(x.talhao)} — ${escHtml(x.nome)} <small class="hint">${new Date(x.criado_em).toLocaleDateString('pt-BR')}</small></label>`).join('') : `<span class="hint">Nenhuma prescrição salva ${REL.safra ? 'na safra ' + escHtml(REL.safra) : ''} para os talhões escolhidos.</span>`}</div>`;
+    if (k === 'ap_presc') return `<div class="rel-sub">${todos('ap_presc', prescVis.length, prescVis.filter(x => REL.prescSel.has(x.id)).length)}${prescVis.length ? prescVis.map(x => `<label class="rel-chk"><input type="checkbox" data-rel-presc="${x.id}" ${REL.prescSel.has(x.id) ? 'checked' : ''}> ${escHtml(x.talhao)} — ${escHtml(x.nome)} <small class="hint">${new Date(x.criado_em).toLocaleDateString('pt-BR')}</small></label>`).join('') : `<span class="hint">Nenhuma prescrição salva ${REL.safra ? 'na safra ' + escHtml(REL.safra) : ''} para os talhões escolhidos.</span>`}</div>`;
     if (k === 'tr_proj') {
       if (!REL.terrLista || REL.terrChave !== [...REL.talhoes].sort().join(',')) return `<div class="rel-sub"><span class="hint">Carregando projetos…</span></div>`;
-      return `<div class="rel-sub">${REL.terrLista.length ? REL.terrLista.map(x => `<label class="rel-chk"><input type="checkbox" data-rel-terr="${x.id}" ${REL.terrSel.has(x.id) ? 'checked' : ''}> ${escHtml(x.talhao)} — ${escHtml(x.nome)} <small class="hint">${+x.n_linhas ? `${x.n_linhas} linha(s) · ${fmt(+x.comprimento_total_m, 0)} m` : 'sem linhas demarcadas'}</small></label>`).join('')
+      return `<div class="rel-sub">${todos('tr_proj', REL.terrLista.length, REL.terrLista.filter(x => REL.terrSel.has(x.id)).length)}${REL.terrLista.length ? REL.terrLista.map(x => `<label class="rel-chk"><input type="checkbox" data-rel-terr="${x.id}" ${REL.terrSel.has(x.id) ? 'checked' : ''}> ${escHtml(x.talhao)} — ${escHtml(x.nome)} <small class="hint">${+x.n_linhas ? `${x.n_linhas} linha(s) · ${fmt(+x.comprimento_total_m, 0)} m` : 'sem linhas demarcadas'}</small></label>`).join('')
         + `<label class="rel-chk"><input type="checkbox" data-rel-trlin ${REL.trLinhas ? 'checked' : ''}> Tabela das linhas</label>` : '<span class="hint">Nenhum projeto nos talhões escolhidos.</span>'}</div>`;
     }
     if (k === 'ap_relevo') return `<div class="rel-sub">${[['superficie', 'Superfície de elevação'], ['declividade', 'Declividade'], ['classificacao', 'Classes de relevo (Embrapa)']].map(([m, t]) => `<label class="rel-chk"><input type="checkbox" data-rel-rmodo="${m}" ${REL.relModos[m] ? 'checked' : ''}> ${t}</label>`).join('')}</div>`;
-    if (k === 'mj_ops') return `<div class="rel-sub">${Object.entries(OP_TIPOS).map(([t, v]) => `<label class="rel-chk"><input type="checkbox" data-rel-op="${t}" ${REL.mjTipos[t] ? 'checked' : ''}> ${v.t}</label>`).join('')}<label class="rel-chk"><input type="checkbox" data-rel-mjdet ${REL.mjDetalhes ? 'checked' : ''}> Informações técnicas completas</label></div>`;
+    if (k === 'mj_ops') return `<div class="rel-sub">${todos('mj_ops', 6, Object.values(REL.mjTipos).filter(Boolean).length + (REL.mjDetalhes ? 1 : 0))}${Object.entries(OP_TIPOS).map(([t, v]) => `<label class="rel-chk"><input type="checkbox" data-rel-op="${t}" ${REL.mjTipos[t] ? 'checked' : ''}> ${v.t}</label>`).join('')}<label class="rel-chk"><input type="checkbox" data-rel-mjdet ${REL.mjDetalhes ? 'checked' : ''}> Informações técnicas completas</label></div>`;
     return '';
   };
   return `<div class="rel-sel">
@@ -3902,6 +3904,15 @@ async function afterRelatorios(){
   v('relFaz').onchange = e => { REL.fazenda = e.target.value; REL.talhoes = new Set(relTalhoesDisp().map(t => t.id)); REL.prescSel = null; renderPanel(); };
   v('relSafra').onchange = e => { REL.safra = e.target.value; REL.prescSel = null; renderPanel(); };
   v('relTodos').onclick = () => { const t = relTalhoesDisp(), todos = t.every(x => REL.talhoes.has(x.id)); REL.talhoes = new Set(todos ? [] : t.map(x => x.id)); REL.prescSel = null; renderPanel(); };
+  root.onclick = e => {
+    const b = e.target.closest('[data-rel-todos]'); if (!b) return;
+    const k = b.dataset.relTodos, marcar = b.textContent.startsWith('Selecionar');
+    if (k === 'ap_fert') { const l = Object.keys((DATA && DATA.elements_meta) || {}).filter(a => !ehElevacao(a)); REL.fertAttrs = new Set(marcar ? l : []); }
+    if (k === 'ap_presc') { const l = REL.prescLista.filter(x => REL.talhoes.has(x.talhao_id) && (!REL.safra || x.safra_nome === REL.safra)); REL.prescSel = new Set(marcar ? l.map(x => x.id) : []); }
+    if (k === 'tr_proj') REL.terrSel = new Set(marcar ? REL.terrLista.map(x => x.id) : []);
+    if (k === 'mj_ops') { Object.keys(REL.mjTipos).forEach(t => REL.mjTipos[t] = marcar); REL.mjDetalhes = marcar; }
+    renderPanel();
+  };
   root.onchange = e => {
     const d = e.target.dataset; if (!d) return;
     if (d.relSec) REL.sec[d.relSec] = e.target.checked;
@@ -4290,7 +4301,7 @@ function panelMapa(){
       ${temClasse ? legendRow(CLASS_ORDER) : `
         <div style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:11.5px;color:var(--ink-soft);">
           <span>${fmt(vmin,1)}</span>
-          <div style="flex:1;height:10px;border-radius:5px;background:linear-gradient(90deg, ${RAMP_NEUTRO.join(',')});"></div>
+          <div style="flex:1;min-width:200px;height:10px;border-radius:5px;background:linear-gradient(90deg, ${RAMP_NEUTRO.join(',')});"></div>
           <span>${fmt(vmax,1)}</span>
         </div>`}
     </div>
