@@ -27,11 +27,17 @@ DB = dict(
     port=os.getenv("DB_PORT", "5432"),
 )
 
-app = FastAPI(
+_APP_ARGS = dict(
     title="Agricultura de Precisão — API",
     description="Backend espacial (PostGIS) para talhões, amostras de solo, classificação e prescrições.",
     version="0.1.0",
 )
+try:
+    # Versões novas do FastAPI trazem telemetria OpenTelemetry nativa; uma incompatibilidade nela
+    # já derrubou todas as rotas com erro 500. Não usamos telemetria, então desligamos.
+    app = FastAPI(**_APP_ARGS, telemetry={"tracing": False, "metrics": False, "logs": False})
+except TypeError:     # versões antigas do FastAPI não têm esse parâmetro
+    app = FastAPI(**_APP_ARGS)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
