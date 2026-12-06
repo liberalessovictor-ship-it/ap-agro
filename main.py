@@ -2681,3 +2681,217 @@ def excluir_prescricao(presc_id: str, usuario_id: str = Depends(get_usuario_atua
             raise HTTPException(404, "Prescrição não encontrada.")
         cur.execute("DELETE FROM prescricoes WHERE id = %s;", (presc_id,))
     return {"excluido": True}
+
+
+# ============================================================
+# Física e Biologia do Solo
+#  - valores de laboratório digitados por ponto amostral (mesmas tabelas das análises químicas)
+#  - penetrometria (compactação) e indicadores de campo: migracoes/006_fisica_biologia.sql
+# ============================================================
+SOLO_DICA_SQL = "As tabelas de Física e Biologia do Solo ainda não existem. Rode migracoes/006_fisica_biologia.sql no SQL Editor do Supabase."
+
+
+@contextmanager
+def _cursor_solo():
+    try:
+        with get_cursor() as cur:
+            yield cur
+    except psycopg2.errors.UndefinedTable:
+        raise HTTPException(409, SOLO_DICA_SQL)
+
+
+def _uuid_valido(v, msg="Identificador inválido."):
+    try:
+        _uuid_mod.UUID(str(v))
+    except (ValueError, TypeError):
+        raise HTTPException(400, msg)
+
+
+class ValorAmostra(BaseModel):
+    numero_ponto: str
+    atributo: str
+    valor: float | None = None
+    unidade: str = ""
+
+
+class ValoresAmostrasBody(BaseModel):
+    safra_id: str | None = None
+    valores: list[ValorAmostra]
+
+
+@app.put("/talhoes/{talhao_id}/amostras/valores")
+def gravar_valores_amostras(talhao_id: str, body: ValoresAmostrasBody, usuario_id: str = Depends(get_usuario_atual)):
+    """Grava (ou apaga, com valor vazio) resultados por ponto amostral — digitação de física e biologia do solo."""
+    if len(body.valores) > 20000:
+        raise HTTPException(400, "Valores demais de uma vez.")
+    with get_cursor() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        if body.safra_id:
+            _uuid_valido(body.safra_id, "Safra inválida.")
+            cur.execute("SELECT id, numero_ponto FROM amostras WHERE talhao_id = %s AND safra_id = %s;", (talhao_id, body.safra_id))
+        else:
+            cur.execute("SELECT id, numero_ponto FROM amostras WHERE talhao_id = %s AND safra_id IS NULL;", (talhao_id,))
+        pontos = {str(r["numero_ponto"]): r["id"] for r in cur.fetchall()}
+        gravados = apagados = 0
+        for v in body.valores:
+            aid = pontos.get(str(v.numero_ponto))
+            atributo = v.atributo.strip()[:120]
+            if not aid or not atributo:
+                continue
+            cur.execute("DELETE FROM analises_laboratoriais WHERE amostra_id = %s AND atributo = %s;", (aid, atributo))
+            if v.valor is None:
+                apagados += cur.rowcount
+                continue
+            cur.execute("INSERT INTO analises_laboratoriais (amostra_id, atributo, valor, unidade) VALUES (%s,%s,%s,%s);",
+                        (aid, atributo, v.valor, v.unidade.strip()[:30]))
+            gravados += 1
+    return {"gravados": gravados, "apagados": apagados}
+
+
+class PenetrometriaBody(BaseModel):
+    nome: str
+    safra_id: str | None = None
+    data: _date | None = None
+    origem: str = ""
+    umidade: str = ""
+    pontos: list[dict]
+
+
+@app.get("/talhoes/{talhao_id}/penetrometria")
+def listar_penetrometria(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_solo() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        cur.execute("""SELECT id, talhao_id, safra_id, nome, data, origem, umidade, pontos, criado_em
+                       FROM penetrometria WHERE talhao_id = %s ORDER BY coalesce(data, criado_em::date) DESC, criado_em DESC;""", (talhao_id,))
+        return cur.fetchall()
+
+
+@app.post("/talhoes/{talhao_id}/penetrometria")
+def salvar_penetrometria(talhao_id: str, body: PenetrometriaBody, usuario_id: str = Depends(get_usuario_atual)):
+    nome = body.nome.strip()[:200]
+    if not nome:
+        raise HTTPException(400, "Dê um nome ao levantamento.")
+    if not body.pontos or len(body.pontos) > 5000:
+        raise HTTPException(400, "O levantamento precisa ter entre 1 e 5000 pontos.")
+    pontos = []
+    for i, p in enumerate(body.pontos):
+        try:
+            lat, lon = float(p["lat"]), float(p["lon"])
+            leit = [[float(a), float(b)] for a, b in p.get("leituras", []) if b is not None]
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(400, f"Ponto {i + 1} inválido: precisa de lat, lon e leituras [profundidade, MPa].")
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise HTTPException(400, f"Ponto {i + 1}: coordenadas fora do intervalo.")
+        if not leit:
+            continue
+        pontos.append({"id": str(p.get("id") or i + 1)[:40], "lat": lat, "lon": lon, "leituras": leit[:200]})
+    if not pontos:
+        raise HTTPException(400, "Nenhum ponto com leituras.")
+    with _cursor_solo() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        if body.safra_id:
+            _uuid_valido(body.safra_id, "Safra inválida.")
+            _checar_safra_talhao(cur, talhao_id, body.safra_id)
+        cur.execute("""INSERT INTO penetrometria (talhao_id, safra_id, nome, data, origem, umidade, pontos)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id, talhao_id, safra_id, nome, data, origem, umidade, pontos, criado_em;""",
+                    (talhao_id, body.safra_id, nome, body.data, body.origem.strip()[:200], body.umidade.strip()[:60], Json(pontos)))
+        return cur.fetchone()
+
+
+@app.delete("/penetrometria/{pid}")
+def excluir_penetrometria(pid: str, usuario_id: str = Depends(get_usuario_atual)):
+    _uuid_valido(pid)
+    with _cursor_solo() as cur:
+        cur.execute("SELECT talhao_id FROM penetrometria WHERE id = %s;", (pid,))
+        r = cur.fetchone()
+        if not r or not _dono_talhao(cur, r["talhao_id"], usuario_id):
+            raise HTTPException(404, "Levantamento não encontrado.")
+        cur.execute("DELETE FROM penetrometria WHERE id = %s;", (pid,))
+    return {"excluido": True}
+
+
+class IndicadorCampoBody(BaseModel):
+    data: _date
+    safra_id: str | None = None
+    ponto: str = ""
+    lat: float | None = None
+    lon: float | None = None
+    minhocas: float | None = None
+    vess: float | None = None
+    cobertura: float | None = None
+    palhada: float | None = None
+    observacoes: str = ""
+
+
+IND_CAMPOS = "id, talhao_id, safra_id, data, ponto, lat, lon, minhocas, vess, cobertura, palhada, observacoes"
+
+
+def _validar_indicador(b: IndicadorCampoBody):
+    if b.vess is not None and not 1 <= b.vess <= 5:
+        raise HTTPException(400, "O escore VESS vai de 1 a 5.")
+    if b.cobertura is not None and not 0 <= b.cobertura <= 100:
+        raise HTTPException(400, "A cobertura do solo vai de 0 a 100%.")
+    for n, v in (("minhocas", b.minhocas), ("palhada", b.palhada)):
+        if v is not None and v < 0:
+            raise HTTPException(400, f"Valor negativo em {n}.")
+    if (b.lat is None) != (b.lon is None) or (b.lat is not None and not (-90 <= b.lat <= 90 and -180 <= b.lon <= 180)):
+        raise HTTPException(400, "Informe latitude e longitude válidas (ou deixe as duas vazias).")
+
+
+@app.get("/talhoes/{talhao_id}/indicadores-campo")
+def listar_indicadores_campo(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_solo() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        cur.execute(f"SELECT {IND_CAMPOS} FROM indicadores_campo WHERE talhao_id = %s ORDER BY data DESC, ponto;", (talhao_id,))
+        return cur.fetchall()
+
+
+@app.post("/talhoes/{talhao_id}/indicadores-campo")
+def criar_indicador_campo(talhao_id: str, body: IndicadorCampoBody, usuario_id: str = Depends(get_usuario_atual)):
+    _validar_indicador(body)
+    with _cursor_solo() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        if body.safra_id:
+            _uuid_valido(body.safra_id, "Safra inválida."); _checar_safra_talhao(cur, talhao_id, body.safra_id)
+        cur.execute(f"""INSERT INTO indicadores_campo (talhao_id, safra_id, data, ponto, lat, lon, minhocas, vess, cobertura, palhada, observacoes)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {IND_CAMPOS};""",
+                    (talhao_id, body.safra_id, body.data, body.ponto.strip()[:60], body.lat, body.lon, body.minhocas, body.vess,
+                     body.cobertura, body.palhada, body.observacoes.strip()[:2000]))
+        return cur.fetchone()
+
+
+def _dono_indicador(cur, iid, usuario_id):
+    _uuid_valido(iid)
+    cur.execute("SELECT talhao_id FROM indicadores_campo WHERE id = %s;", (iid,))
+    r = cur.fetchone()
+    return r["talhao_id"] if r and _dono_talhao(cur, r["talhao_id"], usuario_id) else None
+
+
+@app.put("/indicadores-campo/{iid}")
+def editar_indicador_campo(iid: str, body: IndicadorCampoBody, usuario_id: str = Depends(get_usuario_atual)):
+    _validar_indicador(body)
+    with _cursor_solo() as cur:
+        talhao_id = _dono_indicador(cur, iid, usuario_id)
+        if not talhao_id:
+            raise HTTPException(404, "Registro não encontrado.")
+        if body.safra_id:
+            _uuid_valido(body.safra_id, "Safra inválida."); _checar_safra_talhao(cur, talhao_id, body.safra_id)
+        cur.execute(f"""UPDATE indicadores_campo SET safra_id=%s, data=%s, ponto=%s, lat=%s, lon=%s, minhocas=%s, vess=%s, cobertura=%s,
+                               palhada=%s, observacoes=%s WHERE id = %s RETURNING {IND_CAMPOS};""",
+                    (body.safra_id, body.data, body.ponto.strip()[:60], body.lat, body.lon, body.minhocas, body.vess, body.cobertura,
+                     body.palhada, body.observacoes.strip()[:2000], iid))
+        return cur.fetchone()
+
+
+@app.delete("/indicadores-campo/{iid}")
+def excluir_indicador_campo(iid: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_solo() as cur:
+        if not _dono_indicador(cur, iid, usuario_id):
+            raise HTTPException(404, "Registro não encontrado.")
+        cur.execute("DELETE FROM indicadores_campo WHERE id = %s;", (iid,))
+    return {"excluido": True}
