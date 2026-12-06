@@ -1805,7 +1805,7 @@ async function loadData(talhaoId, safraId) {
   const resp = await fetch(`${API_BASE}/talhoes/${talhaoId}/app${qs}`);
   if (!resp.ok) throw new Error(`API respondeu ${resp.status}`);
   const payload = await resp.json();
-  DATA = { talhao: payload.talhao, samples: payload.samples, elements_meta: payload.elements_meta };
+  DATA = { talhao: payload.talhao, samples: payload.samples, elements_meta: payload.elements_meta, limites: payload.limites || {} };
   GEO = payload.geo;
   CURRENT_TALHAO_ID = talhaoId;
   ELEMENT_LIST = Object.keys(DATA.elements_meta);
@@ -1932,9 +1932,9 @@ const MODULOS = [
   {id:'mapa', g:'ap', t:'Mapa de Fertilidade', d:'Classificação por zona (Voronoi) segundo a tabela de referência.'},
   {id:'relevo', g:'ap', t:'Relevo', d:'Modelo de elevação e curvas de nível do talhão.'},
   {id:'calagem', g:'ap', t:'Calagem', d:'Saturação por bases (V%), ajustada por PRNT e profundidade.'},
-  {id:'npk', g:'ap', t:'NPK (P e K)', d:'Dose por classe de fertilidade, com tabela configurável.'},
+  {id:'npk', g:'ap', t:'Diagnóstico', d:'Necessidade de correção de P e K para o teor chegar à classe Alto, zona a zona.'},
   {id:'fertilizantes', g:'ap', t:'Conversão p/ Fertilizante', d:'Necessidade de nutriente em kg/ha de produto comercial.'},
-  {id:'taxavariavel', g:'ap', t:'Taxa Variável', d:'Mapa de aplicação por zona, pronto para exportar.'},
+  {id:'taxavariavel', g:'ap', t:'Prescrição', d:'Modelo de intervenção: correção fracionada + reposição da extração da cultura, em taxa variável.'},
   {id:'economico', g:'ap', t:'Simulação Econômica', d:'Aplicação uniforme × taxa variável.'},
   {id:'exportacao', g:'ap', t:'Exportação', d:'Arquivos de prescrição (CSV, GeoJSON, Shapefile).'},
   {id:'safras', g:'ap', t:'Comparar Safras', d:'Evolução de um atributo entre duas safras do talhão.'},
@@ -3388,6 +3388,220 @@ function atualizarPerfilRelevoLf(R,mpu){
 }
 
 
+/* ================= DIAGNÓSTICO (ex-NPK) e PRESCRIÇÃO (ex-Taxa Variável) ================= */
+// Diagnóstico: quanto de P₂O₅ / K₂O falta, em cada zona, para o teor do solo chegar ao início da classe "Alto"
+// (pelas faixas de classificação do laudo). Não usa expectativa de produtividade.
+// Prescrição: modelo de intervenção = correção (fracionada em N safras) + reposição da extração total da cultura.
+const DG = {
+  nut: 'P', prof: 20, efP: 30, efK: 80, alvo: {},          // alvo: atributo -> valor digitado (substitui o da tabela)
+};
+const PR = {
+  nut: 'P', modelo: 'correcao_reposicao', safras: 1, cultura: null, prod: null, extr: {},
+};
+// Extração TOTAL (planta inteira) por tonelada de grãos, em P₂O₅ e K₂O — referências Embrapa (editáveis na tela)
+const PR_EXTRACAO = {
+  soja:  { P: 15.6, K: 57.8, fonte: 'Embrapa Soja — Sistemas de Produção 17 (2020): 6,8 kg P e 48 kg K por t de grãos' },
+  milho: { P: 14.4, K: 21.7, fonte: 'Embrapa Milho e Sorgo — Circular Técnica 220 (2016): 6,3 kg P e 18,0 kg K por t de grãos' },
+  trigo: { P: 15.0, K: 20.0, fonte: 'Embrapa Trigo — Informações Técnicas para Trigo e Triticale (2023)' },
+};
+const PR_OXIDO = { P: 'P₂O₅', K: 'K₂O' };
+const dgChave = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const DG_RAMP = ['#1A9850', '#A6D96A', '#FEE08B', '#F46D43', '#A50026'];
+
+// atributo do laudo para P e K (prioriza resina/Mehlich quando houver mais de um)
+function dgAtributo(nut){
+  const re = nut === 'P' ? /f[oó]sforo|^p\b/i : /pot[aá]ssio|^k\b/i;
+  const l = Object.keys((DATA && DATA.elements_meta) || {}).filter(a => re.test(a) && !/rem|relativ|satura|%/i.test(a));
+  return l.find(a => /resina|mehlich/i.test(a)) || l[0] || null;
+}
+function dgUnidade(attr){ return ((DATA.elements_meta || {})[attr] || {}).unidade || ''; }
+// valor da tabela de classificação em que começa a classe "Alto"
+function dgAlvoTabela(attr){
+  const l = (DATA.limites || {})[attr] || [], a = l.find(x => dgChave(x.classe) === 'alto');
+  return a && a.inf !== null ? a.inf : null;
+}
+function dgAlvo(attr){ const v = DG.alvo[attr]; return v !== undefined && v !== null && v !== '' ? +v : dgAlvoTabela(attr); }
+// kg de óxido por hectare para subir 1 unidade do teor (camada de prof cm; 1 mg/dm³ em 20 cm = 2 kg/ha do elemento)
+function dgFator(nut, attr){
+  const u = dgChave(dgUnidade(attr)).replace(/\s/g, '');
+  let porMg = 1;                                         // mg/dm³ (ou mg/kg, ppm)
+  if (nut === 'K' && /mmolc/.test(u)) porMg = 39.098;
+  else if (nut === 'K' && /cmolc|meq/.test(u)) porMg = 390.98;
+  const oxido = nut === 'P' ? 2.2914 : 1.2046, ef = (nut === 'P' ? DG.efP : DG.efK) / 100;
+  return 2 * (DG.prof / 20) * porMg * oxido / Math.max(ef, 0.01);
+}
+// necessidade de correção (kg/ha de óxido) da amostra
+function dgNecessidade(s, nut){
+  const attr = dgAtributo(nut); if (!attr) return null;
+  const v = sampleValue(s, attr), alvo = dgAlvo(attr);
+  if (v === null || v === undefined || alvo === null) return null;
+  return Math.max(0, alvo - v) * dgFator(nut, attr);
+}
+// compatibilidade: telas que pediam "npkDose" (Conversão p/ Fertilizante) passam a usar o Diagnóstico
+function npkDose(s, nutriente){ return dgNecessidade(s, /pot/i.test(nutriente) ? 'K' : 'P') || 0; }
+function dgCor(v, max){ if (v === null) return '#C9C4AF'; if (v <= 0) return CLASS_HEX['Alto'] || '#1A9850'; return interpolarCor(DG_RAMP, 0.15 + 0.85 * Math.min(1, v / Math.max(max, 1))); }
+const dgLegenda = (max, un) => `<div style="display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--ink-soft);"><span>0</span><div style="flex:1;min-width:200px;height:10px;border-radius:5px;background:linear-gradient(90deg, ${DG_RAMP.join(',')});"></div><span>${fmt(max, 0)} ${un}</span></div>`;
+
+function panelDiagnostico(){
+  return `
+  <div class="grid map-layout">
+    <div class="card">
+      <h3>Necessidade de correção <span class="tag" id="dgTag"></span> <span class="tabs-sub rl-abas" id="dgNutTabs"></span></h3>
+      <div id="dgMap"></div>
+      <div id="dgLeg"></div>
+    </div>
+    <div class="card" id="dgSide"></div>
+  </div>`;
+}
+function afterDiagnostico(){
+  const nut = DG.nut, attr = dgAtributo(nut), ox = PR_OXIDO[nut], side = document.getElementById('dgSide');
+  document.getElementById('dgNutTabs').innerHTML = ['P', 'K'].map(n => `<button data-dg-nut="${n}" class="${n === nut ? 'active' : ''}" ${dgAtributo(n) ? '' : 'disabled'}>${n === 'P' ? 'Fósforo' : 'Potássio'}</button>`).join('');
+  document.getElementById('dgTag').textContent = `kg/ha de ${ox}`;
+  document.getElementById('dgNutTabs').onclick = e => { const b = e.target.closest('[data-dg-nut]'); if (b && !b.disabled) { DG.nut = b.dataset.dgNut; renderPanel(); } };
+  if (!attr) { document.getElementById('dgMap').innerHTML = renderFieldMap(() => '#C9C4AF'); side.innerHTML = `<h3>Diagnóstico</h3><div class="note">As análises deste talhão não têm ${nut === 'P' ? 'fósforo' : 'potássio'}.</div>`; return; }
+  const alvoTab = dgAlvoTabela(attr), alvo = dgAlvo(attr), un = dgUnidade(attr), fator = dgFator(nut, attr);
+  const nec = DATA.samples.map(s => dgNecessidade(s, nut)), max = Math.max(1, ...nec.filter(v => v !== null));
+  const el = document.getElementById('dgMap');
+  el.innerHTML = renderFieldMap((s, i) => dgCor(nec[i], max));
+  attachMapEvents(el, s => { const i = DATA.samples.indexOf(s), v = sampleValue(s, attr);
+    return `<b>Zona ${escHtml(String(s.id))}</b><br>${escHtml(attr)}: ${v === null ? '—' : fmt(v, 1)} ${escHtml(un)} (${escHtml(sampleClass(s, attr) || 'sem classe')})<br>${nec[i] === null ? 'Sem dado' : nec[i] > 0 ? `Correção: <b>${fmt(nec[i], 0)} kg/ha de ${ox}</b>` : 'Já está na classe Alto'}`; });
+  document.getElementById('dgLeg').innerHTML = alvo === null ? '' : dgLegenda(max, `kg/ha de ${ox}`);
+  let aTot = 0, aNec = 0, kg = 0;
+  DATA.samples.forEach((s, i) => { const a = s.area_ha || 0; aTot += a; if (nec[i] > 0) { aNec += a; kg += nec[i] * a; } });
+  side.innerHTML = `<h3>Diagnóstico de ${nut === 'P' ? 'fósforo' : 'potássio'}</h3>
+    <p class="hint" style="margin-top:0">Quanto de ${ox} falta em cada zona para o teor chegar à classe <b>Alto</b>. Não considera expectativa de produtividade — a reposição da cultura entra na <b>Prescrição</b>.</p>
+    ${alvo === null ? `<div class="note">A tabela de classificação não tem a classe "Alto" para ${escHtml(attr)}. Informe o teor-alvo abaixo.</div>` : ''}
+    <div class="row">
+      <div class="field"><label>Teor-alvo (${escHtml(un)})</label><input type="number" step="any" id="dgAlvo" value="${alvo ?? ''}" placeholder="início do Alto"></div>
+      <div class="field"><label>Profundidade (cm)</label><input type="number" id="dgProf" value="${DG.prof}" min="5" max="60"></div>
+      <div class="field"><label>Eficiência (%)</label><input type="number" id="dgEf" value="${nut === 'P' ? DG.efP : DG.efK}" min="5" max="100"></div>
+    </div>
+    <p class="hint">${alvoTab !== null ? `Início da classe Alto na tabela: ${fmt(alvoTab, 1)} ${escHtml(un)}${DG.alvo[attr] !== undefined && DG.alvo[attr] !== '' ? ` · <a href="#" id="dgAlvoReset">voltar ao da tabela</a>` : ''}. ` : ''}Fator: <b>${fmt(fator, 1)} kg de ${ox}/ha</b> para subir 1 ${escHtml(un)} (1 mg/dm³ em 20 cm = 2 kg/ha do elemento, dividido pela eficiência). Ajuste a eficiência pelo manual da sua região.</p>
+    <div class="tr-kpis pn-kpis" style="margin:10px 0"><div><b>${fmt(aNec, 1)} ha</b><span>abaixo do Alto (${fmt(aTot ? 100 * aNec / aTot : 0, 0)}%)</span></div>
+      <div><b>${fmt(aTot ? kg / aTot : 0, 0)}</b><span>kg/ha de ${ox} (média do talhão)</span></div>
+      <div><b>${fmt(kg, 0)} kg</b><span>de ${ox} no talhão</span></div>
+      <div><b>${fmt(Math.max(0, ...nec.filter(v => v !== null)), 0)}</b><span>kg/ha na zona mais carente</span></div></div>
+    <table><thead><tr><th>Zona</th><th class="num">Teor</th><th>Classe</th><th class="num">${ox} (kg/ha)</th></tr></thead>
+      <tbody>${orderIdx().map(i => { const s = DATA.samples[i], v = sampleValue(s, attr), c = sampleClass(s, attr);
+        return `<tr><td>#${escHtml(String(s.id))}</td><td class="num">${v === null ? '—' : fmt(v, 1)}</td><td>${c ? `<span class="badge ${badgeClass(c)}">${escHtml(c)}</span>` : '—'}</td><td class="num">${nec[i] === null ? '—' : fmt(nec[i], 0)}</td></tr>`; }).join('')}</tbody></table>`;
+  const num = (id, fn) => { const e = document.getElementById(id); if (e) e.onchange = () => { fn(e.value); renderPanel(); }; };
+  num('dgAlvo', v => { DG.alvo[attr] = v === '' ? '' : +v; });
+  num('dgProf', v => { DG.prof = Math.min(60, Math.max(5, +v || 20)); });
+  num('dgEf', v => { const x = Math.min(100, Math.max(5, +v || 50)); if (nut === 'P') DG.efP = x; else DG.efK = x; });
+  const rs = document.getElementById('dgAlvoReset'); if (rs) rs.onclick = e => { e.preventDefault(); delete DG.alvo[attr]; renderPanel(); };
+}
+
+/* ---------- Prescrição ---------- */
+function prCulturaInicial(){
+  const s = SAFRAS_LIST.find(x => x.id === CURRENT_SAFRA_ID);
+  return (s && s.cultura) || ((typeof CAD !== 'undefined' && CAD.culturas[0]) ? CAD.culturas[0].nome : 'Soja');
+}
+function prExtracao(nut){
+  const k = dgChave(PR.cultura), salvo = (PR.extr[k] || {})[nut];
+  if (salvo !== undefined && salvo !== '') return +salvo;
+  return PR_EXTRACAO[k] ? PR_EXTRACAO[k][nut] : null;
+}
+function prSalvarExtr(){ try { localStorage.setItem('terranexo_extracao', JSON.stringify(PR.extr)); } catch (_) {} }
+try { PR.extr = JSON.parse(localStorage.getItem('terranexo_extracao') || '{}') || {}; } catch (_) {}
+const prComCorrecao = () => PR.modelo !== 'reposicao', prComReposicao = () => PR.modelo !== 'correcao';
+// partes da dose de nutriente (kg/ha de óxido) numa amostra
+function prPartes(s){
+  const nec = dgNecessidade(s, PR.nut) || 0, corr = prComCorrecao() ? nec / Math.max(1, PR.safras) : 0;
+  const ex = prExtracao(PR.nut), rep = prComReposicao() && ex !== null && PR.prod ? ex * PR.prod : 0;
+  return { nec, corr, rep, total: corr + rep };
+}
+function prProduto(){
+  const atual = fertRow(PR.nut === 'P' ? state.fertP : state.fertK);
+  if (atual && (PR.nut === 'P' ? atual.P2O5 : atual.K2O) > 0) return atual;
+  const alt = FERT_DB.find(x => (PR.nut === 'P' ? x.P2O5 : x.K2O) > 0);
+  if (alt) { if (PR.nut === 'P') state.fertP = alt.nome; else state.fertK = alt.nome; }
+  return alt || null;
+}
+// dose de produto (kg/ha) — usada também na Simulação Econômica e na Exportação
+function tvDoseFor(s){
+  if (state.tv.fonte === 'calagem') return (calagemDose(s) || 0) * 1000;
+  const f = prProduto(), g = f ? (PR.nut === 'P' ? f.P2O5 : f.K2O) : 0;
+  return g > 0 ? prPartes(s).total / (g / 100) : 0;
+}
+function panelPrescricao(){
+  return `
+  <div class="grid map-layout">
+    <div class="card">
+      <h3>Mapa de prescrição <span class="tag" id="prTag">kg/ha</span> <span class="tabs-sub rl-abas" id="prNutTabs"></span></h3>
+      <div id="prMap"></div>
+      <div id="prLeg"></div>
+    </div>
+    <div class="card" id="prSide"></div>
+  </div>`;
+}
+function afterPrescricao(){
+  if (!PR.cultura) PR.cultura = prCulturaInicial();
+  const cal = state.tv.fonte === 'calagem';
+  state.tv.fonte = cal ? 'calagem' : PR.nut === 'P' ? 'npk_p' : 'npk_k';
+  const ox = PR_OXIDO[PR.nut], f = prProduto(), side = document.getElementById('prSide');
+  document.getElementById('prNutTabs').innerHTML = [['P', 'Fósforo'], ['K', 'Potássio'], ['cal', 'Calcário']].map(([k, t]) =>
+    `<button data-pr-nut="${k}" class="${(cal ? 'cal' : PR.nut) === k ? 'active' : ''}">${t}</button>`).join('');
+  document.getElementById('prNutTabs').onclick = e => { const b = e.target.closest('[data-pr-nut]'); if (!b) return;
+    if (b.dataset.prNut === 'cal') state.tv.fonte = 'calagem'; else { PR.nut = b.dataset.prNut; state.tv.fonte = PR.nut === 'P' ? 'npk_p' : 'npk_k'; } renderPanel(); };
+  const partes = DATA.samples.map(s => cal ? null : prPartes(s));
+  const doses = DATA.samples.map(s => tvClamp(tvDoseFor(s)));
+  const mx = Math.max(...doses, 1), mn = Math.min(...doses);
+  const el = document.getElementById('prMap');
+  el.innerHTML = renderFieldMap((s, i) => interpolarCor(DG_RAMP, mx > mn ? (doses[i] - mn) / (mx - mn) : 0.5));
+  const prodNome = cal ? 'calcário' : (f ? f.nome : 'produto');
+  attachMapEvents(el, s => { const i = DATA.samples.indexOf(s), p = partes[i];
+    return `<b>Zona ${escHtml(String(s.id))}</b><br>${cal ? '' : `Correção: ${fmt(p.corr, 0)} + reposição: ${fmt(p.rep, 0)} = ${fmt(p.total, 0)} kg/ha de ${ox}<br>`}<b>${fmt(doses[i], 0)} kg/ha</b> de ${escHtml(prodNome)}`; });
+  document.getElementById('prLeg').innerHTML = `<div style="display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--ink-soft);"><span>${fmt(mn, 0)}</span><div style="flex:1;min-width:200px;height:10px;border-radius:5px;background:linear-gradient(90deg, ${DG_RAMP.join(',')});"></div><span>${fmt(mx, 0)} kg/ha de ${escHtml(prodNome)}</span></div>`;
+  document.getElementById('prTag').textContent = `kg/ha de ${prodNome}`;
+  let area = 0, kg = 0, sc = 0, sr = 0;
+  DATA.samples.forEach((s, i) => { const a = s.area_ha || 0; area += a; kg += doses[i] * a; if (partes[i]) { sc += partes[i].corr * a; sr += partes[i].rep * a; } });
+  const k = dgChave(PR.cultura), ref = PR_EXTRACAO[k], ext = cal ? null : prExtracao(PR.nut), editado = !cal && (PR.extr[k] || {})[PR.nut] !== undefined;
+  const culturas = [...new Set([...(typeof CAD !== 'undefined' ? CAD.culturas.map(c => c.nome) : []), 'Soja', 'Milho', 'Trigo', PR.cultura])].filter(Boolean);
+  const fontes = FERT_DB.filter(x => (PR.nut === 'P' ? x.P2O5 : x.K2O) > 0);
+  side.innerHTML = `<h3>${cal ? 'Prescrição de calcário' : `Prescrição de ${PR.nut === 'P' ? 'fósforo' : 'potássio'}`}</h3>
+    ${cal ? `<p class="hint" style="margin-top:0">Usa a dose da tela <b>Calagem</b> (V%, PRNT e profundidade definidos lá).</p>` : `
+    <div class="field"><label>Modelo de intervenção</label><select id="prModelo">
+      ${[['correcao_reposicao', 'Correção + reposição da extração'], ['correcao', 'Somente correção'], ['reposicao', 'Somente reposição (manutenção)']].map(([v, t]) => `<option value="${v}" ${PR.modelo === v ? 'selected' : ''}>${t}</option>`).join('')}
+    </select></div>
+    <div class="row">
+      ${prComCorrecao() ? `<div class="field"><label>Fracionar a correção em</label><select id="prSafras">${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${PR.safras === n ? 'selected' : ''}>${n === 1 ? 'Aplicação única' : n + ' safras (' + fmt(100 / n, 0) + '%)'}</option>`).join('')}</select></div>` : ''}
+      <div class="field"><label>Produto</label><select id="prProduto">${fontes.map(x => `<option ${x.nome === (f && f.nome) ? 'selected' : ''}>${escHtml(x.nome)}</option>`).join('')}</select></div>
+    </div>
+    ${prComReposicao() ? `<fieldset class="mj-fs"><legend>Extração da cultura</legend>
+      <div class="row">
+        <div class="field"><label>Cultura</label><select id="prCultura">${culturas.map(c => `<option ${c === PR.cultura ? 'selected' : ''}>${escHtml(c)}</option>`).join('')}</select></div>
+        <div class="field"><label>Produtividade esperada (t/ha)</label><input type="number" step="any" id="prProd" value="${PR.prod ?? ''}" placeholder="ex.: 4,2"></div>
+        <div class="field"><label>Extração total (kg ${ox}/t)</label><input type="number" step="any" id="prExtr" value="${ext ?? ''}" placeholder="informe"></div>
+      </div>
+      <p class="hint" style="margin:0 0 8px">${ref ? `Referência: ${escHtml(ref.fonte)} → ${fmt(ref.P, 1)} kg P₂O₅ e ${fmt(ref.K, 1)} kg K₂O por t de grãos (extração total da planta).` : `Sem referência Embrapa cadastrada para ${escHtml(PR.cultura)} — informe a extração total por tonelada.`}${editado ? ` Valor alterado por você · <a href="#" id="prExtrReset">voltar à referência</a>` : ''}
+      ${!PR.prod ? '<br><b>Informe a produtividade esperada para somar a reposição.</b>' : ''}</p></fieldset>` : ''}`}
+    <div class="row">
+      <div class="field"><label>Dose mínima (kg/ha)</label><input type="number" id="tvMin" value="${state.tv.min}"></div>
+      <div class="field"><label>Dose máxima (kg/ha)</label><input type="number" id="tvMax" value="${state.tv.max}"></div>
+      <div class="field"><label>Arredondar (kg/ha)</label><input type="number" id="tvStep" value="${state.tv.step}"></div>
+    </div>
+    <div class="tr-kpis pn-kpis" style="margin:6px 0 10px">${cal ? '' : `<div><b>${fmt(area ? sc / area : 0, 0)} + ${fmt(area ? sr / area : 0, 0)}</b><span>kg/ha de ${ox}: correção + reposição (média)</span></div>`}
+      <div><b>${fmt(area ? kg / area : 0, 0)} kg/ha</b><span>dose média de ${escHtml(prodNome)}</span></div>
+      <div><b>${fmt(kg / 1000, 2)} t</b><span>de ${escHtml(prodNome)} no talhão</span></div></div>
+    <table><thead><tr><th>Zona</th><th class="num">ha</th>${cal ? '' : `<th class="num">Correção</th><th class="num">Repos.</th>`}<th class="num">Produto (kg/ha)</th></tr></thead>
+      <tbody>${orderIdx().map(i => { const s = DATA.samples[i], p = partes[i];
+        return `<tr><td>#${escHtml(String(s.id))}</td><td class="num">${fmt(s.area_ha, 2)}</td>${cal ? '' : `<td class="num">${fmt(p.corr, 0)}</td><td class="num">${fmt(p.rep, 0)}</td>`}<td class="num"><b>${fmt(doses[i], 0)}</b></td></tr>`; }).join('')}</tbody>
+      <tfoot><tr style="font-weight:600;"><td>Total</td><td class="num">${fmt(area, 2)}</td>${cal ? '' : '<td></td><td></td>'}<td class="num">${fmt(kg, 0)} kg</td></tr></tfoot></table>
+    ${cal ? '' : `<p class="hint">Correção e reposição em kg/ha de ${ox}; o produto é a soma dividida pela garantia de ${ox} de ${escHtml(f ? f.nome : '')} (${fmt(f ? (PR.nut === 'P' ? f.P2O5 : f.K2O) : 0, 0)}%). A correção vem do <b>Diagnóstico</b>.</p>`}`;
+  window._tvCache = { doses, totalArea: area, totalKg: kg };
+  const on = (id, ev, fn) => { const e = document.getElementById(id); if (e) e[ev] = () => { fn(e.value); renderPanel(); }; };
+  on('prModelo', 'onchange', v => { PR.modelo = v; });
+  on('prSafras', 'onchange', v => { PR.safras = +v || 1; });
+  on('prProduto', 'onchange', v => { if (PR.nut === 'P') state.fertP = v; else state.fertK = v; });
+  on('prCultura', 'onchange', v => { PR.cultura = v; });
+  on('prProd', 'onchange', v => { PR.prod = v === '' ? null : Math.max(0, +v); });
+  on('prExtr', 'onchange', v => { PR.extr[k] = { ...(PR.extr[k] || {}), [PR.nut]: v === '' ? undefined : +v }; prSalvarExtr(); });
+  on('tvMin', 'onchange', v => { state.tv.min = parseFloat(v) || 0; });
+  on('tvMax', 'onchange', v => { state.tv.max = parseFloat(v) || 99999; });
+  on('tvStep', 'onchange', v => { state.tv.step = parseFloat(v) || 1; });
+  const rs = document.getElementById('prExtrReset'); if (rs) rs.onclick = e => { e.preventDefault(); if (PR.extr[k]) delete PR.extr[k][PR.nut]; prSalvarExtr(); renderPanel(); };
+}
+
 /* ================= HELPERS ================= */
 function fmt(n, d=1){ return (n===null||n===undefined||isNaN(n)) ? '—' : n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}); }
 function sampleClass(s, elem){ return s.values[elem] ? s.values[elem].classe : null; }
@@ -3947,7 +4161,7 @@ function afterCalagem(){
 }
 
 /* ================= PANEL: NPK ================= */
-function npkDose(s, nutriente){
+function npkDoseTabelaAntiga(s, nutriente){
   const c = sampleClass(s, nutriente);
   if(!c) return null;
   return DOSE_TABLE[nutriente][c];
@@ -4050,7 +4264,7 @@ function afterFertilizantes(){
 }
 
 /* ================= PANEL: TAXA VARIÁVEL ================= */
-function tvDoseFor(s){
+function tvDoseForAntigo(s){
   switch(state.tv.fonte){
     case 'npk_p': { const fp=fertRow(state.fertP); const need=npkDose(s,'Fósforo (Resina)'); return fp.P2O5>0? need/(fp.P2O5/100): 0; }
     case 'npk_k': { const fk=fertRow(state.fertK); const need=npkDose(s,'Potássio (Resina)'); return fk.K2O>0? need/(fk.K2O/100): 0; }
@@ -4129,7 +4343,7 @@ function panelEconomico(){
     <div class="card">
       <h3>Preço do produto (${state.tv.fonte==='calagem'?'Calcário':state.tv.fonte==='npk_k'?state.fertK:state.fertP})</h3>
       <div class="field"><label>Preço (R$/ton)</label><input type="number" id="ecoPreco" value="${state.tv.fonte==='calagem'?state.eco.precoCal*1000:state.tv.fonte==='npk_k'?state.eco.precoK*1000:state.eco.precoP*1000}"></div>
-      <div class="hint">Usa a mesma configuração de dose definida na aba Taxa Variável.</div>
+      <div class="hint">Usa a mesma dose definida na tela Prescrição.</div>
     </div>
     <div class="card" id="ecoResult"></div>
   </div>`;
@@ -4178,7 +4392,7 @@ function panelExportacao(){
   <div class="grid cols-2">
     <div class="card">
       <h3>Exportar prescrição atual</h3>
-      <p class="hint">Exporta a dose configurada na aba <b>Taxa Variável</b> (${state.tv.fonte}), por zona/amostra.</p>
+      <p class="hint">Exporta a dose configurada na tela <b>Prescrição</b> (${state.tv.fonte}), por zona/amostra.</p>
       <div class="row" style="margin-top:14px;">
         <button class="btn" id="btnCsv">Baixar CSV</button>
         <button class="btn ghost" id="btnGeojson">Baixar GeoJSON</button>
@@ -4625,9 +4839,9 @@ const PANEL_FN = {
   terracos: {render:panelTerracos, after:afterTerracos},
   propriedade: {render:panelPropriedade, after:afterPropriedade},
   calagem: {render:panelCalagem, after:afterCalagem},
-  npk: {render:panelNpk, after:afterNpk},
+  npk: {render:panelDiagnostico, after:afterDiagnostico},
   fertilizantes: {render:panelFertilizantes, after:afterFertilizantes},
-  taxavariavel: {render:panelTaxaVariavel, after:afterTaxaVariavel},
+  taxavariavel: {render:panelPrescricao, after:afterPrescricao},
   economico: {render:panelEconomico, after:afterEconomico},
   exportacao: {render:panelExportacao, after:afterExportacao},
   cadastro: {render:panelCadastro, after:afterCadastro},
