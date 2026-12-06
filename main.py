@@ -2554,3 +2554,130 @@ def mapa_culturas(propriedade_id: str, usuario_id: str = Depends(get_usuario_atu
     nomes |= {r["safra"] for r in sem if r["safra"]}
     return {"safras": sorted(nomes, reverse=True), "semeaduras": sem,
             "sem_safra": any(not r["safra"] for r in sem)}
+
+
+# ============================================================
+# Repositório de prescrições — histórico do que foi prescrito por talhão, safra e cultura
+# ============================================================
+PRESC_DICA_SQL = "A tabela de prescrições ainda não existe. Rode migracoes/005_prescricoes.sql no SQL Editor do Supabase."
+
+
+@contextmanager
+def _cursor_presc():
+    try:
+        with get_cursor() as cur:
+            yield cur
+    except psycopg2.errors.UndefinedTable:
+        raise HTTPException(409, PRESC_DICA_SQL)
+
+
+class PrescricaoBody(BaseModel):
+    nome: str
+    tipo: Literal["P", "K", "calcario"]
+    cad_safra_id: str | None = None
+    amostras_safra_id: str | None = None
+    cultura: str = ""
+    produto: str = ""
+    parametros: dict = {}
+    zonas: list[dict] = []
+    totais: dict = {}
+
+
+PRESC_CAMPOS = ("p.id, p.talhao_id, p.safra_id, p.amostras_safra_id, p.safra_nome, p.cultura, p.nome, p.tipo, p.produto, "
+                "p.parametros, p.zonas, p.totais, p.criado_em")
+
+
+def _safra_do_talhao_por_cad(cur, talhao_id, usuario_id, cad_safra_id):
+    """Safra do talhão ligada à safra dos cadastros básicos (cria se ainda não existir). Devolve (id, nome)."""
+    try:
+        _uuid_mod.UUID(str(cad_safra_id))
+    except (ValueError, TypeError):
+        raise HTTPException(400, "Safra inválida.")
+    cur.execute("SELECT id, nome, data_inicio FROM cad_safras WHERE id = %s AND usuario_id = %s;", (cad_safra_id, usuario_id))
+    cad = cur.fetchone()
+    if not cad:
+        raise HTTPException(400, "Safra não encontrada nos cadastros básicos.")
+    cur.execute("""SELECT id, cad_safra_id FROM safras
+                   WHERE talhao_id = %s AND (cad_safra_id = %s OR (cad_safra_id IS NULL AND nome = %s))
+                   ORDER BY cad_safra_id IS NULL LIMIT 1;""", (talhao_id, cad["id"], cad["nome"]))
+    s = cur.fetchone()
+    if s:
+        if not s["cad_safra_id"]:
+            cur.execute("UPDATE safras SET cad_safra_id = %s WHERE id = %s;", (cad["id"], s["id"]))
+        return s["id"], cad["nome"]
+    cur.execute("INSERT INTO safras (talhao_id, nome, data_inicio, cad_safra_id) VALUES (%s,%s,%s,%s) RETURNING id;",
+                (talhao_id, cad["nome"], cad["data_inicio"], cad["id"]))
+    return cur.fetchone()["id"], cad["nome"]
+
+
+def _presc_saida(r):
+    r = dict(r)
+    r["criado_em"] = r["criado_em"].isoformat() if r.get("criado_em") else None
+    return r
+
+
+@app.get("/talhoes/{talhao_id}/prescricoes")
+def listar_prescricoes(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_presc() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        cur.execute(f"SELECT {PRESC_CAMPOS} FROM prescricoes p WHERE p.talhao_id = %s ORDER BY p.criado_em DESC;", (talhao_id,))
+        return [_presc_saida(r) for r in cur.fetchall()]
+
+
+@app.get("/propriedades/{propriedade_id}/prescricoes")
+def listar_prescricoes_produtor(propriedade_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    """Todas as prescrições dos talhões do produtor (para relatórios), sem as zonas."""
+    with _cursor_presc() as cur:
+        if not _dono_propriedade(cur, propriedade_id, usuario_id):
+            raise HTTPException(404, "Produtor não encontrado.")
+        cur.execute("""SELECT p.id, p.talhao_id, t.nome AS talhao, p.safra_nome, p.cultura, p.nome, p.tipo, p.produto,
+                              p.parametros, p.totais, p.criado_em
+                       FROM prescricoes p JOIN talhoes t ON t.id = p.talhao_id JOIN fazendas f ON f.id = t.fazenda_id
+                       WHERE f.propriedade_id = %s ORDER BY p.criado_em DESC;""", (propriedade_id,))
+        return [_presc_saida(r) for r in cur.fetchall()]
+
+
+@app.post("/talhoes/{talhao_id}/prescricoes")
+def salvar_prescricao(talhao_id: str, body: PrescricaoBody, usuario_id: str = Depends(get_usuario_atual)):
+    nome = body.nome.strip()[:200]
+    if not nome:
+        raise HTTPException(400, "Dê um nome à prescrição.")
+    if not body.zonas:
+        raise HTTPException(400, "A prescrição não tem zonas.")
+    if len(body.zonas) > 5000:
+        raise HTTPException(400, "Zonas demais.")
+    with _cursor_presc() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        safra_id, safra_nome = (None, "")
+        if body.cad_safra_id:
+            safra_id, safra_nome = _safra_do_talhao_por_cad(cur, talhao_id, usuario_id, body.cad_safra_id)
+        amostras = body.amostras_safra_id or None
+        if amostras:
+            try:
+                _uuid_mod.UUID(str(amostras))
+            except (ValueError, TypeError):
+                raise HTTPException(400, "Safra das amostras inválida.")
+            _checar_safra_talhao(cur, talhao_id, amostras)
+        cur.execute(f"""INSERT INTO prescricoes (talhao_id, safra_id, amostras_safra_id, safra_nome, cultura, nome, tipo, produto,
+                                                  parametros, zonas, totais)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {PRESC_CAMPOS.replace('p.', '')};""",
+                    (talhao_id, safra_id, amostras, safra_nome, body.cultura.strip()[:120], nome, body.tipo,
+                     body.produto.strip()[:200], Json(body.parametros), Json(body.zonas), Json(body.totais)))
+        return _presc_saida(cur.fetchone())
+
+
+@app.delete("/prescricoes/{presc_id}")
+def excluir_prescricao(presc_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    try:
+        _uuid_mod.UUID(presc_id)
+    except ValueError:
+        raise HTTPException(404, "Prescrição não encontrada.")
+    with _cursor_presc() as cur:
+        cur.execute("SELECT talhao_id FROM prescricoes WHERE id = %s;", (presc_id,))
+        r = cur.fetchone()
+        if not r or not _dono_talhao(cur, r["talhao_id"], usuario_id):
+            raise HTTPException(404, "Prescrição não encontrada.")
+        cur.execute("DELETE FROM prescricoes WHERE id = %s;", (presc_id,))
+    return {"excluido": True}
