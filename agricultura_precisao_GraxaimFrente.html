@@ -512,6 +512,9 @@
   .rel-box-tal{ font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft); }
   .rel-box-fert .rel-box-cab{ border-color:#4C7A3D; } .rel-box-diag .rel-box-cab{ border-color:#B5651D; } .rel-box-presc .rel-box-cab{ border-color:#2B6CB0; }
   .rel-talhao > h2{ margin-top:24px; }
+  .rel-terr-grid{ display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:16px; align-items:start; margin-bottom:10px; }
+  .rel-dl{ display:grid; grid-template-columns:max-content 1fr; gap:4px 12px; font-size:12px; margin:0; } .rel-dl dt{ color:var(--ink-soft); } .rel-dl dd{ margin:0; font-weight:500; }
+  .rel-box-terraco .rel-box-cab{ border-color:#2B6CB0; }
   .rel-op{ border-left:4px solid var(--c); padding:4px 10px; margin-bottom:8px; font-size:12.5px; break-inside:avoid; }
   .rel-op dl{ display:grid; grid-template-columns:max-content 1fr max-content 1fr; gap:2px 12px; margin:4px 0 0; font-size:11.5px; } .rel-op dt{ color:var(--ink-soft); } .rel-op dd{ margin:0; }
   .rel-rodape{ border-top:1px solid var(--line); margin-top:24px; padding-top:8px; font-size:10.5px; color:var(--ink-soft); }
@@ -524,7 +527,7 @@
     .rel-box{ border:0; padding:0; margin:0 0 10px; }
     .rel-box.rel-pag{ break-before:page; }
     .rel-box-cab{ break-after:avoid; page-break-after:avoid; }
-    .rel-box-relevo, .rel-box-manejo, .rel-box-terraco{ break-inside:avoid; page-break-inside:avoid; }
+    .rel-box-relevo, .rel-box-manejo{ break-inside:avoid; page-break-inside:avoid; } .rel-terr{ break-inside:avoid; }
     * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   }
   .hub-vazio{ max-width:520px; margin:40px auto; text-align:center; display:grid; justify-items:center; gap:8px; padding:32px; }
@@ -3811,7 +3814,7 @@ const REL = {
   sec: { dash_culturas: true, dash_cultivares: true, dash_quadro: true, ap_resumo: true, ap_fert: true, ap_calagem: false, ap_diag: true,
          ap_presc: true, ap_relevo: false, mj_ops: true, tr_proj: false },
   fertAttrs: null, diagNut: { P: true, K: true }, mjTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true },
-  mjDetalhes: true, paginas: true, prescSel: null, prescLista: [], carregando: false, html: '', erro: '',
+  mjDetalhes: true, paginas: true, terrSel: null, terrLista: null, terrChave: '', trLinhas: true, prescSel: null, prescLista: [], carregando: false, html: '', erro: '',
 };
 const REL_GRUPOS = [
   ['Dashboard', 'painel', [['dash_culturas', 'Mapa de culturas'], ['dash_cultivares', 'Mapa de cultivares'], ['dash_quadro', 'Quadro de talhões (área, cultura e cultivar)']]],
@@ -3823,6 +3826,13 @@ const REL_GRUPOS = [
 const relCtx = () => { const c = painelCtx(); return { p: c.p, f: c.f }; };
 function relFazendas(){ const { p } = relCtx(); return p ? p.propriedades : []; }
 function relTalhoesDisp(){ return relFazendas().filter(f => !REL.fazenda || f.id === REL.fazenda).flatMap(f => f.talhoes.map(t => ({ ...t, faz: f }))); }
+async function relTerrCarregar(){
+  const ids = [...REL.talhoes].sort(), chave = ids.join(',');
+  if (REL.terrChave === chave && REL.terrLista) return false;
+  const tals = relTalhoesDisp(), l = [];
+  for (const id of ids) { try { (await cadReq('GET', `/talhoes/${id}/terraceamento`)).forEach(x => l.push({ ...x, talhao: (tals.find(t => t.id === id) || {}).nome || '' })); } catch (_) {} }
+  REL.terrLista = l; REL.terrChave = chave; REL.terrSel = new Set(l.filter(x => +x.n_linhas > 0).map(x => x.id)); return true;
+}
 async function relPrescCarregar(){
   const { p } = relCtx(); if (!p) return;
   try { REL.prescLista = await cadReq('GET', `/propriedades/${p.id}/prescricoes`); } catch (_) { REL.prescLista = []; }
@@ -3848,6 +3858,11 @@ function panelRelatorios(){
     if (k === 'ap_diag') return `<div class="rel-sub">${[['P', 'Fósforo (P₂O₅)'], ['K', 'Potássio (K₂O)']].map(([n, t]) => `<label class="rel-chk"><input type="checkbox" data-rel-diag="${n}" ${REL.diagNut[n] ? 'checked' : ''}> ${t}</label>`).join('')}<span class="hint">Usa teor-alvo, profundidade e eficiência da tela Diagnóstico.</span></div>`;
     if (k === 'ap_calagem') return `<div class="rel-sub"><span class="hint">V2 ${state.calagem.v2}% · PRNT ${state.calagem.prnt}% · ${state.calagem.prof} cm (da tela Calagem).</span></div>`;
     if (k === 'ap_presc') return `<div class="rel-sub">${prescVis.length ? prescVis.map(x => `<label class="rel-chk"><input type="checkbox" data-rel-presc="${x.id}" ${REL.prescSel.has(x.id) ? 'checked' : ''}> ${escHtml(x.talhao)} — ${escHtml(x.nome)} <small class="hint">${new Date(x.criado_em).toLocaleDateString('pt-BR')}</small></label>`).join('') : `<span class="hint">Nenhuma prescrição salva ${REL.safra ? 'na safra ' + escHtml(REL.safra) : ''} para os talhões escolhidos.</span>`}</div>`;
+    if (k === 'tr_proj') {
+      if (!REL.terrLista || REL.terrChave !== [...REL.talhoes].sort().join(',')) return `<div class="rel-sub"><span class="hint">Carregando projetos…</span></div>`;
+      return `<div class="rel-sub">${REL.terrLista.length ? REL.terrLista.map(x => `<label class="rel-chk"><input type="checkbox" data-rel-terr="${x.id}" ${REL.terrSel.has(x.id) ? 'checked' : ''}> ${escHtml(x.talhao)} — ${escHtml(x.nome)} <small class="hint">${+x.n_linhas ? `${x.n_linhas} linha(s) · ${fmt(+x.comprimento_total_m, 0)} m` : 'sem linhas demarcadas'}</small></label>`).join('')
+        + `<label class="rel-chk"><input type="checkbox" data-rel-trlin ${REL.trLinhas ? 'checked' : ''}> Tabela das linhas</label>` : '<span class="hint">Nenhum projeto nos talhões escolhidos.</span>'}</div>`;
+    }
     if (k === 'mj_ops') return `<div class="rel-sub">${Object.entries(OP_TIPOS).map(([t, v]) => `<label class="rel-chk"><input type="checkbox" data-rel-op="${t}" ${REL.mjTipos[t] ? 'checked' : ''}> ${v.t}</label>`).join('')}<label class="rel-chk"><input type="checkbox" data-rel-mjdet ${REL.mjDetalhes ? 'checked' : ''}> Informações técnicas completas</label></div>`;
     return '';
   };
@@ -3866,7 +3881,7 @@ function panelRelatorios(){
     </div>
     <div class="card"><h3>Conteúdo</h3>
       <div class="rel-grupos">${REL_GRUPOS.map(([g, icone, itens]) => `<section class="rel-grupo"><header>${ico(icone)}<b>${g}</b></header>${itens.map(([k, t]) => chk(k, t) + extra(k)).join('')}</section>`).join('')}</div>
-      <label class="rel-chk" style="margin-top:10px"><input type="checkbox" data-rel-pag ${REL.paginas ? 'checked' : ''}> Fertilidade, Diagnóstico e Prescrição em páginas separadas na impressão</label>
+      <label class="rel-chk" style="margin-top:10px"><input type="checkbox" data-rel-pag ${REL.paginas ? 'checked' : ''}> Fertilidade, Diagnóstico, Prescrição e Terraceamento em páginas separadas na impressão</label>
       <div class="rel-acoes"><button class="btn" id="relGerar" ${REL.talhoes.size ? '' : 'disabled'}>Gerar relatório</button><span class="hint">${REL.talhoes.size} talhão(ões) · safra ${escHtml(REL.safra || '—')}</span></div>
       ${REL.erro ? `<div class="note" style="margin-top:10px">${escHtml(REL.erro)}</div>` : ''}
     </div></div>`;
@@ -3876,6 +3891,7 @@ async function afterRelatorios(){
   if (REL.etapa === 'relatorio') return afterDocumento(root);
   if (!CAD.carregado) { await cadCarregar(); if (state.tab === 'relatorios') renderPanel(); return; }
   if (!REL._presc) { REL._presc = true; await relPrescCarregar(); if (state.tab === 'relatorios') renderPanel(); return; }
+  if (REL.sec.tr_proj && REL.talhoes && await relTerrCarregar()) { if (state.tab === 'relatorios') renderPanel(); return; }
   const v = id => document.getElementById(id);
   if (!v('relTitulo')) return;
   v('relTitulo').oninput = e => REL.titulo = e.target.value; v('relResp').oninput = e => REL.responsavel = e.target.value; v('relObs').oninput = e => REL.obs = e.target.value;
@@ -3892,6 +3908,8 @@ async function afterRelatorios(){
     else if (d.relOp) REL.mjTipos[d.relOp] = e.target.checked;
     else if ('relMjdet' in d) REL.mjDetalhes = e.target.checked;
     else if ('relPag' in d) REL.paginas = e.target.checked;
+    else if (d.relTerr) e.target.checked ? REL.terrSel.add(d.relTerr) : REL.terrSel.delete(d.relTerr);
+    else if ('relTrlin' in d) REL.trLinhas = e.target.checked;
     else return;
     renderPanel();
   };
@@ -3943,6 +3961,23 @@ function relMapaTalhoes(features, corFn, rotuloFn){
   });
   return s + '</svg>';
 }
+function relMapaTerraco(ftTal, linhas){
+  const g = ftTal.geometry, aneis = (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).map(p => p[0]);
+  let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
+  aneis.flat().forEach(([x, y]) => { minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); });
+  const W = 1000, H = W * (maxy - miny) / ((maxx - minx) * Math.cos((miny + maxy) / 2 * Math.PI / 180));
+  const X = lon => (lon - minx) / (maxx - minx) * W, Y = lat => H - (lat - miny) / (maxy - miny) * H;
+  const sat = satSvg([minx, miny, maxx, maxy], [0, 0, W, H], 0.06), vb = sat ? sat.vb : [0, 0, W, H];
+  let s = `<svg class="rel-mapa" viewBox="${vb.join(' ')}" xmlns="http://www.w3.org/2000/svg">${sat ? sat.html : `<rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="#EFECE0"/>`}`;
+  s += `<path d="${aneis.map(r => 'M ' + r.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' L ') + ' Z').join(' ')}" fill="#fff" fill-opacity=".1" stroke="#fff" stroke-width="3"/>`;
+  linhas.forEach(ft => {
+    const cs = ft.geometry.coordinates, d = 'M ' + cs.map(c => `${X(c[0]).toFixed(1)},${Y(c[1]).toFixed(1)}`).join(' L '), cor = ft.properties.tipo === 'gradiente' ? '#E07B39' : '#4FA3E0';
+    s += `<path d="${d}" fill="none" stroke="#fff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round" opacity=".85"/><path d="${d}" fill="none" stroke="${cor}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const m = cs[Math.floor(cs.length / 2)];
+    s += `<text x="${X(m[0]).toFixed(1)}" y="${(Y(m[1]) - 14).toFixed(1)}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="30" font-weight="700" fill="#1d1a14" stroke="#fff" stroke-width="6" paint-order="stroke">T${ft.properties.numero}</text>`;
+  });
+  return s + '</svg>';
+}
 const relLegenda = itens => `<div class="rel-leg">${itens.map(([c, t, x]) => `<span><i style="background:${c}"></i>${escHtml(t)}${x ? ` <small>${escHtml(x)}</small>` : ''}</span>`).join('')}</div>`;
 const relRampa = (rampa, a, b) => `<div class="rel-rampa"><span>${a}</span><i style="background:linear-gradient(90deg, ${rampa.join(',')})"></i><span>${b}</span></div>`;
 const relTab = (cab, linhas, numCols = []) => `<table class="rel-tab"><thead><tr>${cab.map((h, i) => `<th class="${numCols.includes(i) ? 'num' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${linhas.map(l => `<tr>${l.map((c, i) => `<td class="${numCols.includes(i) ? 'num' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
@@ -3970,6 +4005,7 @@ function relSvgRelevo(R){
 }
 
 async function relMontar(){
+  REL._geoProd = null;
   const { p } = relCtx(), tals = relTalhoesDisp().filter(t => REL.talhoes.has(t.id));
   const faz = REL.fazenda ? relFazendas().find(x => x.id === REL.fazenda) : null, hoje = new Date().toLocaleDateString('pt-BR');
   let h = `<header class="rel-capa"><div class="rel-marca"><img src="${(document.querySelector('.login-logo') || document.querySelector('.brand-ico') || {}).src || ''}" alt=""><div><b>TERRANEXO</b><small>Agricultura de Precisão</small></div></div>
@@ -4073,12 +4109,30 @@ async function relMontar(){
           ${custo ? `<p class="hint">Custo informado das operações realizadas: R$ ${fmt(custo, 2)}/ha · R$ ${fmt(custo * (+t.area_ha || 0), 2)} no talhão</p>` : ''}</div>`;
       }
       if (REL.sec.tr_proj) {
-        let pj = []; try { pj = await cadReq('GET', `/talhoes/${t.id}/terraceamento`); } catch (_) {}
-        cx.terraco += `<div class="rel-bloco"><h3>Terraceamento</h3>${pj.length ? relTab(['Projeto', 'Tipo', 'Linhas', 'Comprimento (m)', 'Situação', 'Atualizado'], pj.map(x => [escHtml(x.nome), escHtml(({ nivel: 'Em nível', gradiente: 'Em gradiente', misto: 'Misto' })[x.tipo] || x.tipo || ''), x.n_linhas, fmt(+x.comprimento_total_m, 0), escHtml(x.status || ''), x.atualizado_em ? new Date(x.atualizado_em).toLocaleDateString('pt-BR') : '—']), [2, 3]) : '<p class="hint">Nenhum projeto.</p>'}</div>`;
+        const pjs = (REL.terrLista || []).filter(x => x.talhao_id === t.id && REL.terrSel && REL.terrSel.has(x.id));
+        if (pjs.length && !REL._geoProd) REL._geoProd = await cadReq('GET', `/propriedades/${relCtx().p.id}/geojson`);
+        const ftTal = REL._geoProd && REL._geoProd.features.find(f => f.properties.id === t.id);
+        for (const pj of pjs) {
+          const gj = await cadReq('GET', `/terraceamento/${pj.id}/geojson`).catch(() => ({ features: [] })), L = gj.features, pr = pj.parametros || {};
+          const nN = L.filter(f => f.properties.tipo === 'nivel').length, nG = L.length - nN, comp = L.reduce((a, f) => a + (+f.properties.comprimento_m || 0), 0);
+          const cotas = L.map(f => +f.properties.cota).filter(Number.isFinite), decl = comp ? L.reduce((a, f) => a + (+f.properties.declividade_media || 0) * (+f.properties.comprimento_m || 0), 0) / comp : null;
+          const alertas = L.reduce((a, f) => a + ((f.properties.alertas || []).length), 0), area = +t.area_ha || 0;
+          const metodo = pr.metodo === 'manual' ? `espaçamento vertical fixo de ${fmt(pr.evManual, 2)} m` : pr.metodo ? `espaçamento pela declividade (K ${fmt(pr.K, 2)}, u ${fmt(pr.u, 1)}, m ${fmt(pr.m, 1)})` : '';
+          const resumo = [['Tipo', ({ nivel: 'Em nível', gradiente: 'Em gradiente', misto: 'Misto' })[pj.tipo] || pj.tipo], ['Situação', pj.status ? pj.status[0].toUpperCase() + pj.status.slice(1) : '—'], ['Responsável', pj.responsavel || '—'],
+            ['Linhas', `${L.length} (${nN} em nível · ${nG} em gradiente)`], ['Comprimento total', `${fmt(comp, 0)} m`], ['Densidade', area ? `${fmt(comp / area, 0)} m/ha` : '—'],
+            ['Cotas', cotas.length ? `${fmt(Math.min(...cotas), 1)} a ${fmt(Math.max(...cotas), 1)} m` : '—'], ['Declividade média nas linhas', decl !== null ? `${fmt(decl, 1)}%` : '—'],
+            ...(nG ? [['Gradiente', `${fmt(pr.grad, 2)}% · ${escHtml(({ leste: 'para leste', oeste: 'para oeste', norte: 'para norte', sul: 'para sul', duplo: 'duplo' })[pr.sentido] || pr.sentido || '')}`]] : []),
+            ...(metodo ? [['Critério', metodo]] : []), ['Verificações', alertas ? `${alertas} alerta(s)` : 'sem alertas'], ['Atualizado em', pj.atualizado_em ? new Date(pj.atualizado_em).toLocaleDateString('pt-BR') : '—']];
+          cx.terraco += `<div class="rel-bloco rel-terr"><h3>${escHtml(pj.nome)}</h3><div class="rel-terr-grid">
+              <div>${L.length && ftTal ? relMapaTerraco(ftTal, L) + relLegenda([['#4FA3E0', 'Terraço em nível'], ['#E07B39', 'Terraço em gradiente']]) : '<p class="hint">Projeto sem linhas demarcadas.</p>'}</div>
+              <dl class="rel-dl">${resumo.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div>
+            ${REL.trLinhas && L.length ? relTab(['Linha', 'Tipo', 'Cota (m)', 'Gradiente (%)', 'Comprimento (m)', 'Declividade média (%)'], L.map(f => { const q = f.properties;
+              return ['T' + q.numero, q.tipo === 'gradiente' ? 'Gradiente' : 'Nível', fmt(+q.cota, 2), q.tipo === 'gradiente' ? fmt(+(q.gradiente_medido ?? q.gradiente_pct), 2) : '—', fmt(+q.comprimento_m, 0), q.declividade_media !== null ? fmt(+q.declividade_media, 1) : '—']; }), [2, 3, 4, 5]) : ''}</div>`;
+        }
       }
       const BOX = [['fert', 'Fertilidade', 'Amostragem de solo e mapas de fertilidade'], ['diag', 'Diagnóstico', 'Necessidade de correção (calagem e P/K até a classe Alto)'],
         ['presc', 'Prescrição', 'Prescrições salvas para a safra'], ['relevo', 'Relevo', ''], ['manejo', 'Manejo', ''], ['terraco', 'Terraceamento', '']].filter(([k]) => cx[k]);
-      h += `<section class="rel-sec rel-talhao">${BOX.map(([k, tit, sub], i) => `<div class="rel-box rel-box-${k} ${i && REL.paginas && ['fert', 'diag', 'presc'].includes(k) ? 'rel-pag' : ''}">
+      h += `<section class="rel-sec rel-talhao">${BOX.map(([k, tit, sub], i) => `<div class="rel-box rel-box-${k} ${i && REL.paginas && (['fert', 'diag', 'presc'].includes(k) || (k === 'terraco' && cx.terraco.includes('<svg'))) ? 'rel-pag' : ''}">
           <div class="rel-box-cab"><div><span class="rel-box-tal">${escHtml(t.nome)} · ${escHtml(t.faz.nome)} · ${fmt(t.area_ha, 2)} ha</span><h2>${tit}</h2>${sub ? `<small>${sub}</small>` : ''}</div></div>
           <div class="rel-grade">${cx[k]}</div></div>`).join('') || `<h2>${escHtml(t.nome)}</h2><p class="hint">Nada selecionado para este talhão.</p>`}</section>`;
     }
