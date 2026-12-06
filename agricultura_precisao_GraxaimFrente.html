@@ -532,6 +532,17 @@
     .rel-box-manejo{ break-inside:avoid; page-break-inside:avoid; } .rel-terr{ break-inside:avoid; }
     * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   }
+  .hub-par{ display:grid; grid-template-columns:1fr 1fr; gap:16px; } @media (max-width:900px){ .hub-par{ grid-template-columns:1fr; } }
+  .hub-fs header > .ico{ background:#F1E6D8; color:#8C5A2B; } .hub-fs .hub-mod .ico{ color:#8C5A2B; }
+  .hub-bs header > .ico{ background:#E3EEDC; color:#3F7A3A; } .hub-bs .hub-mod .ico{ color:#3F7A3A; }
+  .sl-leg{ display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; } .sl-leg i{ display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-1px; border:1px solid rgba(0,0,0,.2); } .sl-leg small{ color:var(--ink-soft); }
+  .sl-rampa{ display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--ink-soft); } .sl-rampa i{ flex:1; min-width:200px; height:10px; border-radius:5px; }
+  .pen-perfil{ width:100%; height:auto; margin:4px 0 10px; }
+  .pen-dig input{ padding:4px 6px; font-size:12px; } .pen-dig th{ font-size:11px; white-space:nowrap; }
+  .sl-grade-wrap{ overflow:auto; max-height:62vh; border:1px solid var(--line); border-radius:8px; }
+  .sl-grade{ border-collapse:collapse; font-size:12.5px; } .sl-grade th{ position:sticky; top:0; background:var(--panel); font-size:11px; text-align:left; padding:6px 8px; border-bottom:1px solid var(--line-strong); white-space:nowrap; vertical-align:bottom; }
+  .sl-grade th small{ display:block; font-weight:400; color:var(--ink-soft); text-transform:none; } .sl-grade td{ padding:3px 6px; border-bottom:1px solid var(--line); } .sl-grade td:first-child{ font-family:'IBM Plex Mono',monospace; position:sticky; left:0; background:var(--panel); }
+  .sl-grade input{ width:96px; padding:4px 6px; font-size:12.5px; text-align:right; }
   .hub-vazio{ max-width:520px; margin:40px auto; text-align:center; display:grid; justify-items:center; gap:8px; padding:32px; }
   .hub-vazio h2{ margin:0; font-size:20px; } .hub-vico{ width:44px; height:44px; color:var(--moss); }
   .hub-lista{ display:none; }
@@ -2002,6 +2013,16 @@ const MODULOS = [
   {id:'cadastro', g:'ap', t:'Safras e Amostras', d:'Cadastro de safras e importação das análises de solo do talhão.'},
   {id:'cadastros', g:'base', t:'Cadastros básicos', d:'Safras, culturas e cultivares, fertilizantes e corretivos: cadastre uma vez e só selecione.'},
   {id:'manejo', g:'top', t:'Manejo', d:'Operações do talhão: semeadura, adubação, pulverização e colheita, com as informações técnicas.'},
+  {id:'fs_compactacao', g:'fs', t:'Compactação', d:'Penetrometria: resistência à penetração por camada, camada crítica e indicação de manejo.'},
+  {id:'fs_textura', g:'fs', t:'Textura', d:'Argila, silte e areia, classe textural e classe de argila (RS/SC).'},
+  {id:'fs_densidade', g:'fs', t:'Densidade e porosidade', d:'Densidade do solo frente ao limite crítico, porosidade total, macro e microporosidade.'},
+  {id:'fs_agua', g:'fs', t:'Água e infiltração', d:'Capacidade de campo, ponto de murcha, água disponível (CAD) e infiltração.'},
+  {id:'fs_dados', g:'fs', t:'Lançar dados', d:'Digitar os resultados de física do solo por ponto amostral.'},
+  {id:'bs_bioas', g:'bs', t:'BioAS (enzimas)', d:'β-glicosidase, arilsulfatase e IQS biológico da tecnologia Embrapa BioAS.'},
+  {id:'bs_biomassa', g:'bs', t:'Biomassa e respiração', d:'Carbono da biomassa microbiana, respiração basal, qCO₂ e qMIC.'},
+  {id:'bs_carbono', g:'bs', t:'Carbono e matéria orgânica', d:'Matéria orgânica, carbono orgânico e estoque de carbono.'},
+  {id:'bs_campo', g:'bs', t:'Indicadores de campo', d:'VESS, minhocas, cobertura e palhada lançados no campo.'},
+  {id:'bs_dados', g:'bs', t:'Lançar dados', d:'Digitar os resultados de biologia do solo por ponto amostral.'},
   {id:'relatorios', g:'top', t:'Relatórios', d:'Monte um relatório escolhendo mapas e informações de cada menu, para imprimir ou salvar em PDF.'},
   {id:'terracos', g:'cs', t:'Terraceamento', d:'Terraços em nível, em gradiente ou misto, a partir do MDT do talhão.'},
 ];
@@ -2017,34 +2038,43 @@ const AP_GRUPOS = [
   ['Configuração', ['cadastros']],
 ];
 const AP_IDS = AP_GRUPOS.flatMap(g => g[1]);
+const FS_GRUPOS = [['Física do solo', ['fs_compactacao', 'fs_textura', 'fs_densidade', 'fs_agua']], ['Dados', ['fs_dados']]];
+const BS_GRUPOS = [['Biologia do solo', ['bs_bioas', 'bs_biomassa', 'bs_carbono', 'bs_campo']], ['Dados', ['bs_dados']]];
+const MENUS_DROP = { ap: ['tbAp', 'Agricultura de Precisão', 'Fertilidade, recomendações, prescrição em taxa variável, safras e cadastros.', 'mapa', AP_GRUPOS],
+  fs: ['tbFs', 'Física do Solo', 'Compactação, textura, densidade e porosidade, água e infiltração.', 'fisica', FS_GRUPOS],
+  bs: ['tbBs', 'Biologia do Solo', 'BioAS, biomassa e respiração, carbono e matéria orgânica, indicadores de campo.', 'biologia', BS_GRUPOS] };
+const MENU_DE = id => Object.keys(MENUS_DROP).find(k => MENUS_DROP[k][4].some(g => g[1].includes(id)));
 function toolbarHtml(){
   const apOn = AP_IDS.includes(state.tab);
   const item = id => { const m = MOD[id], ok = DATA || id === 'cadastros';
     return `<button role="menuitem" class="tb-item ${id===state.tab?'on':''}" data-tab="${id}" ${ok?'':'disabled'}>${ico(id)}<span><b>${escHtml(m.t)}</b><small>${escHtml(m.d)}</small></span></button>`; };
   return `<button class="tb-btn tb-top ${state.tab==='painel'?'on':''}" data-tab="painel" data-tip="Dashboard" data-tip-desc="${escHtml(MOD.painel.d)}" aria-label="Dashboard" ${painelDisponivel()?'':'disabled'}>${ico('painel')}</button>
-    <div class="tb-menuwrap">
-      <button class="tb-btn tb-top ${apOn?'on':''}" id="tbAp" data-menu="ap" aria-haspopup="menu" aria-expanded="false" data-tip="Agricultura de Precisão" data-tip-desc="Fertilidade, recomendações, prescrição em taxa variável, safras e cadastros." aria-label="Agricultura de Precisão">${ico('mapa')}<svg class="ico tb-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
-      <div class="tb-drop" id="tbApMenu" role="menu" aria-label="Agricultura de Precisão" hidden>
-        <div class="tb-drop-h">Agricultura de Precisão${DATA ? '' : '<small>Selecione um talhão para abrir os módulos.</small>'}</div>
-        <div class="tb-drop-g">${AP_GRUPOS.map(([g, ids]) => `<div class="tb-grp"><div class="tb-grp-t">${g}</div>${ids.map(item).join('')}</div>`).join('')}</div>
-      </div></div>
+    ${['ap', 'fs', 'bs'].map(k => { const [id, tit, desc, icone, grupos] = MENUS_DROP[k], on = MENU_DE(state.tab) === k;
+      return `<div class="tb-menuwrap">
+      <button class="tb-btn tb-top ${on?'on':''}" id="${id}" data-menu="${k}" aria-haspopup="menu" aria-expanded="false" data-tip="${tit}" data-tip-desc="${desc}" aria-label="${tit}">${ico(icone)}<svg class="ico tb-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+      <div class="tb-drop" id="${id}Menu" role="menu" aria-label="${tit}" hidden>
+        <div class="tb-drop-h">${tit}${DATA ? '' : '<small>Selecione um talhão para abrir os módulos.</small>'}</div>
+        <div class="tb-drop-g">${grupos.map(([g, ids]) => `<div class="tb-grp"><div class="tb-grp-t">${g}</div>${ids.map(item).join('')}</div>`).join('')}</div>
+      </div></div>`; }).join('')}
     <button class="tb-btn tb-top ${state.tab==='manejo'?'on':''}" data-tab="manejo" data-tip="Manejo" data-tip-desc="${escHtml(MOD.manejo.d)}" aria-label="Manejo" ${DATA?'':'disabled'}>${ico('manejo')}</button>
     <button class="tb-btn tb-top ${state.tab==='terracos'?'on':''}" data-tab="terracos" data-tip="Terraceamento" data-tip-desc="${escHtml(MOD.terracos.d)}" aria-label="Terraceamento" ${DATA?'':'disabled'}>${ico('terracos')}</button>
     <button class="tb-btn tb-top ${state.tab==='relatorios'?'on':''}" data-tab="relatorios" data-tip="Relatórios" data-tip-desc="${escHtml(MOD.relatorios.d)}" aria-label="Relatórios" ${painelDisponivel()?'':'disabled'}>${ico('relatorios')}</button>`;
 }
-function fecharMenuAp(){ const m = document.getElementById('tbApMenu'), b = document.getElementById('tbAp'); if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }
-function alternarMenuAp(){
-  const m = document.getElementById('tbApMenu'), b = document.getElementById('tbAp'); if (!m) return;
+function fecharMenuAp(exceto){ Object.entries(MENUS_DROP).forEach(([k, [id]]) => { if (k === exceto) return; const m = document.getElementById(id + 'Menu'), b = document.getElementById(id); if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }); }
+function alternarMenuAp(k = 'ap'){
+  fecharMenuAp(k);
+  const id = MENUS_DROP[k][0], m = document.getElementById(id + 'Menu'), b = document.getElementById(id); if (!m) return;
   m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); esconderTip();
   if (!m.hidden) (m.querySelector('.tb-item.on:not(:disabled)') || m.querySelector('.tb-item:not(:disabled)'))?.focus();
 }
 document.addEventListener('click', e => {
-  if (e.target.closest('[data-menu=ap]')) { alternarMenuAp(); return; }
+  const bm = e.target.closest('[data-menu]'); if (bm) { alternarMenuAp(bm.dataset.menu); return; }
   if (!e.target.closest('.tb-drop')) fecharMenuAp();
 });
 document.addEventListener('keydown', e => {
-  const m = document.getElementById('tbApMenu'); if (!m || m.hidden) return;
-  if (e.key === 'Escape') { fecharMenuAp(); document.getElementById('tbAp')?.focus(); return; }
+  const k = Object.keys(MENUS_DROP).find(x => { const mm = document.getElementById(MENUS_DROP[x][0] + 'Menu'); return mm && !mm.hidden; }); if (!k) return;
+  const m = document.getElementById(MENUS_DROP[k][0] + 'Menu');
+  if (e.key === 'Escape') { fecharMenuAp(); document.getElementById(MENUS_DROP[k][0])?.focus(); return; }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     const its = [...m.querySelectorAll('.tb-item:not(:disabled)')]; if (!its.length) return;
     e.preventDefault(); const k = its.indexOf(document.activeElement);
@@ -2298,7 +2328,7 @@ function renderCrumb(){
   const el = document.getElementById('tbCrumb'); if (!el) return;
   const c = CURRENT_TALHAO_ID && DATA ? navCaminho('talhao', CURRENT_TALHAO_ID) : null;
   const mod = MOD[state.tab];
-  el.innerHTML = c ? `<span>${escHtml(c.p.nome)}</span>${ico('seta','cr-s')}<span>${escHtml(c.f.nome)}</span>${ico('seta','cr-s')}<button class="cr-tal" data-tab="inicio" data-tip="Início do talhão" data-tip-desc="Volta às caixas de módulos deste talhão.">${escHtml(c.t.nome)}</button>${mod && state.tab!=='inicio' ? `<em>· ${escHtml(AP_IDS.includes(state.tab) ? 'Agricultura de Precisão › ' : '')}${escHtml(mod.t)}</em>` : ''}`
+  el.innerHTML = c ? `<span>${escHtml(c.p.nome)}</span>${ico('seta','cr-s')}<span>${escHtml(c.f.nome)}</span>${ico('seta','cr-s')}<button class="cr-tal" data-tab="inicio" data-tip="Início do talhão" data-tip-desc="Volta às caixas de módulos deste talhão.">${escHtml(c.t.nome)}</button>${mod && state.tab!=='inicio' ? `<em>· ${escHtml(MENU_DE(state.tab) ? MENUS_DROP[MENU_DE(state.tab)][1] + ' › ' : '')}${escHtml(mod.t)}</em>` : ''}`
     : (state.tab === 'cadastros' ? `<b>Cadastros básicos</b>` : (state.tab === 'painel' && painelCtx().p) ? `<span>${escHtml(painelCtx().p.nome)}</span>${painelCtx().f ? ico('seta','cr-s') + `<b>${escHtml(painelCtx().f.nome)}</b>` : ''}<em>· Dashboard</em>` : `<span>Selecione um talhão na lista</span>`);
 }
 function renderContext(){
@@ -2330,9 +2360,13 @@ function panelInicio(){
   const tile = m => `<button class="hub-mod" data-tab="${m.id}">${ico(m.id)}<span><b>${escHtml(m.t)}</b><small>${escHtml(m.d)}</small></span></button>`;
   return `<div class="hub-head"><div><h2>${escHtml(t.nome)}</h2><p class="hint">${c?escHtml(c.p.nome)+' · '+escHtml(c.f.nome)+' · ':''}${fmt(t.area_ha,1)} ha · ${t.n_amostras} amostra(s)${saf?' · safra '+escHtml(saf.nome):''}</p></div></div>
   <div class="hub-grid">
-    <section class="hub-box"><header>${ico('mapa')}<div><h3>Agricultura de Precisão</h3><p>Fertilidade, recomendações e prescrição em taxa variável a partir das amostras de solo.</p></div></header>
+    <div class="hub-col"><section class="hub-box"><header>${ico('mapa')}<div><h3>Agricultura de Precisão</h3><p>Fertilidade, recomendações e prescrição em taxa variável a partir das amostras de solo.</p></div></header>
       ${t.n_amostras ? '' : `<div class="note" style="margin-bottom:12px">Este talhão ainda não tem amostras de solo nesta safra. Comece por <b>Safras e Amostras</b>.</div>`}
       <div class="hub-mods">${MODULOS.filter(m=>m.g==='ap').map(tile).join('')}</div></section>
+    <div class="hub-par"><section class="hub-box hub-fs"><header>${ico('fisica')}<div><h3>Física do Solo</h3><p>Compactação, textura, densidade e porosidade, água e infiltração.</p></div></header>
+      <div class="hub-mods">${MODULOS.filter(m=>m.g==='fs').map(tile).join('')}</div></section>
+    <section class="hub-box hub-bs"><header>${ico('biologia')}<div><h3>Biologia do Solo</h3><p>Enzimas (BioAS), biomassa e respiração, carbono e indicadores de campo.</p></div></header>
+      <div class="hub-mods">${MODULOS.filter(m=>m.g==='bs').map(tile).join('')}</div></section></div></div>
     <div class="hub-col"><section class="hub-box hub-mj"><header>${ico('manejo')}<div><h3>Manejo</h3><p>Semeadura, adubação, pulverização e colheita do talhão, com as informações técnicas.</p></div></header>
       <div class="hub-mods">${tile(MOD.manejo)}</div></section>
     <section class="hub-box hub-cs"><header>${ico('terracos')}<div><h3>Conservação do solo</h3><p>Projeto de terraços a partir do modelo digital do terreno do talhão.</p></div></header>
@@ -4181,6 +4215,468 @@ async function relMontar(){
   return h;
 }
 
+/* ================= FÍSICA DO SOLO e BIOLOGIA DO SOLO ================= */
+// Resultados de laboratório: atributos das amostras (mesma importação das análises químicas, ou digitados em "Lançar dados").
+// Penetrometria e indicadores de campo têm tabelas próprias (migracoes/006_fisica_biologia.sql).
+const SL = { ind: {}, pen: { lista: [], talhao: null, erro: '', sel: null, camada: 0 }, campo: { lista: [], talhao: null, erro: '', ind: 'vess' },
+  dados: { menu: 'fs' }, dsRef: 1.3, prof: 20, dp: 2.65 };
+const slNum = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(x) ? x : null; };
+const slCh = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+// acha o atributo do laudo pelo nome (primeiro que casar e não for excluído)
+function slAttr(re, nao){ return Object.keys((DATA && DATA.elements_meta) || {}).find(a => re.test(slCh(a)) && !(nao && nao.test(slCh(a)))) || null; }
+const slUn = a => slCh(((DATA.elements_meta || {})[a] || {}).unidade || '');
+const slVal = (s, a) => a ? sampleValue(s, a) : null;
+
+/* ---------- conversões ---------- */
+// granulometria em %; aceita g/kg (ou valores acima de 100)
+function slPct(s, a){ const v = slVal(s, a); if (v === null) return null; const u = slUn(a); return /g\/?kg|g kg/.test(u) || (!/%/.test(u) && v > 100) ? v / 10 : v; }
+// fração volumétrica (m³/m³) em %
+function slVol(s, a){ const v = slVal(s, a); if (v === null) return null; return v <= 1 && !/%/.test(slUn(a)) ? v * 100 : v; }
+// carbono orgânico em g/kg (aceita %, dag/kg)
+function slCot(s){
+  const a = slAttr(/carbono organico|^cot\b|^c org|carbono total/, /biomassa|microb|estoque/); if (a) { const v = slVal(s, a); if (v === null) return null; const u = slUn(a); return /%|dag/.test(u) ? v * 10 : v; }
+  const m = slMO(s); return m === null ? null : m * 10 / 1.724;
+}
+// matéria orgânica em %
+function slMO(s){
+  const a = slAttr(/materia organica|^m\.?o\.?\b/); if (!a) { const c = slAttr(/carbono organico|^cot\b/, /biomassa|microb/); if (!c) return null; const v = slVal(s, c); if (v === null) return null; const g = /%|dag/.test(slUn(c)) ? v * 10 : v; return g * 1.724 / 10; }
+  const v = slVal(s, a); if (v === null) return null; const u = slUn(a); return /g\/?(kg|dm)/.test(u) ? v / 10 : v;
+}
+function slDs(s){ const a = slAttr(/densidade (do )?solo|densidade aparente|^ds\b|^densidade$/, /particula|real|relativa|maxima/); const v = slVal(s, a); return v === null ? null : (v > 100 ? v / 1000 : v); }
+
+/* ---------- textura ---------- */
+const TEXT_CORES = { 'Muito argilosa': '#5B2C1D', 'Argila': '#8C3B1F', 'Argilo-siltosa': '#A0522D', 'Argilo-arenosa': '#B5651D', 'Franco-argilosa': '#C98A4B',
+  'Franco-argilo-siltosa': '#B98B5E', 'Franco-argilo-arenosa': '#D9A066', 'Franca': '#C9B37E', 'Franco-siltosa': '#B7B07A', 'Silte': '#9E9A6A',
+  'Franco-arenosa': '#E3C98E', 'Areia-franca': '#EED9A8', 'Areia': '#F6EBC8' };
+// triângulo textural (SiBCS / Santos et al., 2018) — mesmas regras do USDA, com a classe "muito argilosa" acima de 60% de argila
+function classeTextural(ar, si, sa){
+  if ([ar, si, sa].some(v => v === null)) return null;
+  const t = ar + si + sa; if (t <= 0) return null; ar = ar * 100 / t; si = si * 100 / t; sa = sa * 100 / t;
+  if (ar > 60) return 'Muito argilosa';
+  if (ar >= 40 && si >= 40) return 'Argilo-siltosa';
+  if (ar >= 35 && sa > 45) return 'Argilo-arenosa';
+  if (ar >= 40) return 'Argila';
+  if (ar >= 27 && sa <= 20) return 'Franco-argilo-siltosa';
+  if (ar >= 27 && sa <= 45) return 'Franco-argilosa';
+  if (ar >= 20 && si < 28 && sa > 45) return 'Franco-argilo-arenosa';
+  if (si >= 80 && ar < 12) return 'Silte';
+  if ((si >= 50 && ar >= 12 && ar < 27) || (si >= 50 && si < 80 && ar < 12)) return 'Franco-siltosa';
+  if (ar >= 7 && ar < 27 && si >= 28 && si < 50 && sa <= 52) return 'Franca';
+  if (sa > 85 && si + 1.5 * ar < 15) return 'Areia';
+  if (sa >= 70 && sa <= 91 && si + 1.5 * ar >= 15 && si + 2 * ar < 30) return 'Areia-franca';
+  return 'Franco-arenosa';
+}
+function slTextura(s){
+  const ar = slPct(s, slAttr(/argila/)), sa = slPct(s, slAttr(/areia/, /fina|grossa/)), siA = slAttr(/silte/);
+  const si = siA ? slPct(s, siA) : (ar !== null && sa !== null ? Math.max(0, 100 - ar - sa) : null);
+  return { ar, si, sa, classe: classeTextural(ar, si, sa) };
+}
+// classe de argila do Manual de Calagem e Adubação RS/SC (CQFS-RS/SC, 2016), usada na interpretação do fósforo
+const CL_ARGILA = [{ ate: 20, nome: 'Classe 4 (≤ 20%)', cor: '#F6EBC8' }, { ate: 40, nome: 'Classe 3 (21–40%)', cor: '#E3C98E' }, { ate: 60, nome: 'Classe 2 (41–60%)', cor: '#C98A4B' }, { ate: Infinity, nome: 'Classe 1 (> 60%)', cor: '#8C3B1F' }];
+const clArgila = ar => ar === null ? null : CL_ARGILA.find(c => ar <= c.ate).nome;
+
+/* ---------- indicadores de cada submenu ---------- */
+// classes: lista ordenada de {ate, nome, cor}; cat: categórico (valor já é o nome da classe)
+const CL_RP = [{ ate: 1, nome: 'Baixa (< 1 MPa)', cor: '#1A9850' }, { ate: 2, nome: 'Moderada (1–2 MPa)', cor: '#91CF60' }, { ate: 3, nome: 'Alta (2–3 MPa)', cor: '#FC8D59' }, { ate: Infinity, nome: 'Muito alta (> 3 MPa)', cor: '#D73027' }];
+const CL_MACRO = [{ ate: 10, nome: 'Restritiva (< 10%)', cor: '#D73027' }, { ate: Infinity, nome: 'Adequada (≥ 10%)', cor: '#1A9850' }];
+const CL_MO = [{ ate: 2.5, nome: 'Baixo (≤ 2,5%)', cor: '#D73027' }, { ate: 5, nome: 'Médio (2,6–5,0%)', cor: '#E9C845' }, { ate: Infinity, nome: 'Alto (> 5,0%)', cor: '#1A9850' }];
+const CL_IQS = [{ ate: .2, nome: 'Muito baixo (0–0,20)', cor: '#D73027' }, { ate: .4, nome: 'Baixo (0,21–0,40)', cor: '#FC8D59' }, { ate: .6, nome: 'Médio (0,41–0,60)', cor: '#E9C845' }, { ate: .8, nome: 'Alto (0,61–0,80)', cor: '#91CF60' }, { ate: Infinity, nome: 'Muito alto (0,81–1,00)', cor: '#1A9850' }];
+const CL_VESS = [{ ate: 2, nome: 'Boa (Sq 1–2)', cor: '#1A9850' }, { ate: 3, nome: 'Moderada (Sq 2–3)', cor: '#E9C845' }, { ate: Infinity, nome: 'Ruim (Sq 3–5)', cor: '#D73027' }];
+// densidade crítica (restrição ao crescimento radicular) conforme o teor de argila — Reichert, Reinert e Braida (2003)
+function dsCritica(ar){ return ar === null ? 1.5 : ar > 55 ? 1.35 : ar >= 20 ? 1.45 : 1.75; }
+const CL_DSREL = [{ ate: .9, nome: 'Abaixo do limite', cor: '#1A9850' }, { ate: 1, nome: 'Perto do limite (90–100%)', cor: '#E9C845' }, { ate: Infinity, nome: 'Acima do limite (restritiva)', cor: '#D73027' }];
+
+const SOLO_MENUS = {
+  fs_textura: { titulo: 'Textura do solo', desc: 'Granulometria (argila, silte e areia), classe textural e classe de argila para a interpretação do fósforo.',
+    inds: [
+      { k: 'classe', nome: 'Classe textural', cat: true, v: s => slTextura(s).classe, cores: TEXT_CORES, ref: 'Triângulo textural (SiBCS — Santos et al., 2018).' },
+      { k: 'clarg', nome: 'Classe de argila (RS/SC)', cat: true, v: s => clArgila(slTextura(s).ar), cores: Object.fromEntries(CL_ARGILA.map(c => [c.nome, c.cor])), ref: 'Manual de Calagem e Adubação RS/SC (CQFS-RS/SC, 2016): classe usada na interpretação do fósforo Mehlich-1.' },
+      { k: 'argila', nome: 'Argila', un: '%', v: s => slTextura(s).ar },
+      { k: 'silte', nome: 'Silte', un: '%', v: s => slTextura(s).si },
+      { k: 'areia', nome: 'Areia', un: '%', v: s => slTextura(s).sa },
+    ], precisa: 'argila e areia (silte opcional)' },
+  fs_densidade: { titulo: 'Densidade e porosidade', desc: 'Densidade do solo, porosidade total, macro e microporosidade.',
+    inds: [
+      { k: 'dsrel', nome: 'Densidade × limite crítico', classes: CL_DSREL, v: s => { const d = slDs(s); return d === null ? null : d / dsCritica(slTextura(s).ar); },
+        fmt: v => fmt(v * 100, 0) + '% do limite', ref: 'Limite crítico pela argila (Reichert et al., 2003): > 55% argila 1,30–1,40; 20–55% 1,40–1,50; < 20% 1,70–1,80 g/cm³ (usado o meio da faixa).' },
+      { k: 'ds', nome: 'Densidade do solo', un: 'g/cm³', v: slDs, dec: 2 },
+      { k: 'pt', nome: 'Porosidade total', un: '%', v: s => { const a = slAttr(/porosidade total|^pt\b|volume total de poros/); if (a) return slVol(s, a); const d = slDs(s); return d === null ? null : 100 * (1 - d / SL.dp); }, ref: 'Sem porosidade no laudo, é estimada por 1 − Ds/Dp (Dp = 2,65 g/cm³).' },
+      { k: 'macro', nome: 'Macroporosidade', un: '%', classes: CL_MACRO, v: s => slVol(s, slAttr(/macropor/)), ref: 'Abaixo de 10% (0,10 m³/m³) a aeração das raízes fica limitada.' },
+      { k: 'micro', nome: 'Microporosidade', un: '%', v: s => slVol(s, slAttr(/micropor/)) },
+    ], precisa: 'densidade do solo e/ou porosidades' },
+  fs_agua: { titulo: 'Água e infiltração', desc: 'Umidade, capacidade de campo, ponto de murcha, água disponível (CAD) e infiltração.',
+    inds: [
+      { k: 'cad', nome: 'Água disponível (CAD)', un: 'mm', v: s => { const cc = slVol(s, slAttr(/capacidade de campo|^cc\b|umidade.*(cc|33|0,?33|10 ?kpa)/)), pm = slVol(s, slAttr(/ponto de murcha|^pmp?\b|umidade.*(pmp|1500|15 ?bar)/));
+        return cc === null || pm === null ? null : Math.max(0, cc - pm) / 100 * SL.prof * 10; }, refFn: () => `CAD = (θ capacidade de campo − θ ponto de murcha) × profundidade (${SL.prof} cm), com umidades em volume.` },
+      { k: 'infil', nome: 'Infiltração básica', un: 'mm/h', v: s => slVal(s, slAttr(/infiltra/)) },
+      { k: 'umid', nome: 'Umidade atual', un: '%', v: s => slVal(s, slAttr(/^umidade( atual| do solo| gravimetrica| volumetrica)?$/)) },
+      { k: 'cc', nome: 'Capacidade de campo', un: '%', v: s => slVol(s, slAttr(/capacidade de campo|^cc\b/)) },
+      { k: 'pmp', nome: 'Ponto de murcha', un: '%', v: s => slVol(s, slAttr(/ponto de murcha|^pmp?\b/)) },
+    ], precisa: 'capacidade de campo e ponto de murcha, ou infiltração' },
+  bs_bioas: { titulo: 'BioAS — enzimas do solo', desc: 'Arilsulfatase e β-glicosidase e índice de qualidade do solo (IQS) da tecnologia Embrapa BioAS.',
+    inds: [
+      { k: 'iqs', nome: 'IQS biológico', classes: CL_IQS, v: s => { const v = slVal(s, slAttr(/iqs|indice de qualidade/)); return v === null ? null : (v > 1 ? v / 100 : v); }, dec: 2, ref: 'Classes do IQS na BioAS (Mendes et al., Embrapa Cerrados, Documentos 369, 2021).' },
+      { k: 'gli', nome: 'β-glicosidase', un: 'mg p-nitrofenol/kg/h', v: s => slVal(s, slAttr(/glicosidase|glucosidase/)), limites: true },
+      { k: 'aril', nome: 'Arilsulfatase', un: 'mg p-nitrofenol/kg/h', v: s => slVal(s, slAttr(/arilsulfatase|sulfatase/)), limites: true },
+    ], precisa: 'β-glicosidase, arilsulfatase ou IQS do laudo BioAS',
+    nota: 'A interpretação das enzimas na BioAS depende da textura e é calibrada pela produtividade; o laudo do laboratório credenciado traz as classes. Informe abaixo os limites do seu laudo para colorir o mapa por classe.' },
+  bs_biomassa: { titulo: 'Biomassa e respiração', desc: 'Carbono da biomassa microbiana, respiração basal, quociente metabólico (qCO₂) e microbiano (qMIC).',
+    inds: [
+      { k: 'cbm', nome: 'C da biomassa microbiana', un: 'mg C/kg', v: s => slVal(s, slAttr(/biomassa|cbm|c-bms|cbms/)) },
+      { k: 'rb', nome: 'Respiração basal', un: 'mg C-CO₂/kg/h', v: s => slVal(s, slAttr(/respira/)), dec: 2 },
+      { k: 'qco2', nome: 'Quociente metabólico (qCO₂)', un: 'mg C-CO₂/g CBM/h', inverso: true, dec: 2, v: s => { const c = slVal(s, slAttr(/biomassa|cbm|c-bms|cbms/)), r = slVal(s, slAttr(/respira/)); return c && r !== null ? r / c * 1000 : null; },
+        ref: 'qCO₂ = respiração basal ÷ C da biomassa. Valores altos indicam microbiota sob estresse (mapa em vermelho).' },
+      { k: 'qmic', nome: 'Quociente microbiano (qMIC)', un: '%', v: s => { const c = slVal(s, slAttr(/biomassa|cbm|c-bms|cbms/)), o = slCot(s); return c !== null && o ? c / (o * 10) : null; }, dec: 2,
+        ref: 'qMIC = C da biomassa ÷ carbono orgânico total × 100.' },
+    ], precisa: 'carbono da biomassa microbiana e/ou respiração basal' },
+  bs_carbono: { titulo: 'Carbono e matéria orgânica', desc: 'Matéria orgânica, carbono orgânico e estoque de carbono na camada amostrada.',
+    inds: [
+      { k: 'mo', nome: 'Matéria orgânica', un: '%', classes: CL_MO, v: slMO, dec: 1, ref: 'Classes de MO do Manual de Calagem e Adubação RS/SC (CQFS-RS/SC, 2016). MO = carbono orgânico × 1,724.' },
+      { k: 'cot', nome: 'Carbono orgânico', un: 'g/kg', v: slCot, dec: 1 },
+      { k: 'estoque', nome: 'Estoque de carbono', un: 'Mg/ha', dec: 1, v: s => { const c = slCot(s); if (c === null) return null; const d = slDs(s) ?? SL.dsRef; return c * d * SL.prof / 10; },
+        refFn: () => `Estoque = C orgânico (g/kg) × densidade × ${SL.prof} cm ÷ 10. Sem densidade no laudo, usa ${fmt(SL.dsRef, 2)} g/cm³.` },
+    ], precisa: 'matéria orgânica ou carbono orgânico' },
+};
+const SOLO_ICONES = { fisica: '<path d="M3 6h18M3 11h18M3 16h18M3 21h18"/><circle cx="7" cy="8.5" r=".8"/><circle cx="15" cy="13.5" r=".8"/><circle cx="10" cy="18.5" r=".8"/>',
+  biologia: '<circle cx="9" cy="10" r="4"/><circle cx="16.5" cy="15.5" r="3"/><path d="M9 6V3M13 10h3M6 13l-2 2M16.5 12.5V10M19 17l2 1"/>',
+  fs_compactacao: '<path d="M12 3v14"/><path d="M8 13l4 4 4-4"/><path d="M4 21h16"/><path d="M6 17h12"/>', fs_textura: '<path d="M12 3l9 16H3z"/><path d="M7.5 11h9M10 15l4-8"/>',
+  fs_densidade: '<rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><circle cx="15" cy="10" r="1"/><circle cx="10" cy="15" r="1"/><circle cx="15.5" cy="15" r="1.8"/>',
+  fs_agua: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>', bs_bioas: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/><path d="M7 15h10"/>',
+  bs_biomassa: '<circle cx="8" cy="9" r="3"/><circle cx="15" cy="8" r="2"/><circle cx="14" cy="16" r="3.5"/><circle cx="7" cy="16" r="1.5"/>',
+  bs_carbono: '<path d="M5 20c0-8 5-14 14-15-1 9-7 14-14 15z"/><path d="M5 20l7-7"/>', bs_campo: '<path d="M3 20h18"/><path d="M7 20c0-4 2-6 5-6s5 2 5 6"/><path d="M12 14V9"/><path d="M12 9c0-3 2-5 5-5 0 3-2 5-5 5zM12 11c0-2-1.5-4-4-4 0 2.5 1.5 4 4 4z"/>',
+  fs_dados: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16M15 4v16"/>' };
+SOLO_ICONES.bs_dados = SOLO_ICONES.fs_dados;
+Object.assign(ICONES, SOLO_ICONES);
+
+/* ---------- tela genérica de indicadores (mapa por zona + interpretação) ---------- */
+function slLimites(k){ try { return JSON.parse(localStorage.getItem('terranexo_lim_' + k) || 'null'); } catch (_) { return null; } }
+function slClassesInd(d){
+  if (d.classes) return d.classes;
+  if (d.limites) { const l = slLimites(d.k); if (l && l.b !== null && l.a !== null) return [{ ate: l.b, nome: `Baixo (≤ ${fmt(l.b, 0)})`, cor: '#D73027' }, { ate: l.a, nome: `Moderado (${fmt(l.b, 0)}–${fmt(l.a, 0)})`, cor: '#E9C845' }, { ate: Infinity, nome: `Adequado (> ${fmt(l.a, 0)})`, cor: '#1A9850' }]; }
+  return null;
+}
+const slClasseDe = (cls, v) => v === null ? null : cls.find(c => v <= c.ate) || cls[cls.length - 1];
+function panelSolo(tab){
+  const M = SOLO_MENUS[tab];
+  return `<div class="grid map-layout">
+    <div class="card"><h3><span id="slTit"></span> <span class="tag" id="slUn"></span> <span class="tabs-sub rl-abas" id="slAbas"></span></h3><div id="slMap"></div><div id="slLeg"></div></div>
+    <div class="card" id="slSide"><h3>${M.titulo}</h3></div></div>`;
+}
+function afterSolo(tab){
+  const M = SOLO_MENUS[tab], side = document.getElementById('slSide'); if (!side) return;
+  const vals = M.inds.map(d => DATA.samples.map(s => { const v = d.v(s); return v === undefined || (typeof v === 'number' && !Number.isFinite(v)) ? null : v; }));
+  const disp = M.inds.map((d, i) => vals[i].some(v => v !== null));
+  if (!SL.ind[tab] || !disp[M.inds.findIndex(d => d.k === SL.ind[tab])]) SL.ind[tab] = (M.inds.find((d, i) => disp[i]) || M.inds[0]).k;
+  const ix = M.inds.findIndex(d => d.k === SL.ind[tab]), d = M.inds[ix], vs = vals[ix], cls = slClassesInd(d);
+  document.getElementById('slAbas').innerHTML = M.inds.map((x, i) => `<button data-sl-ind="${x.k}" class="${x.k === d.k ? 'active' : ''}" ${disp[i] ? '' : 'disabled title="Sem dados no laudo"'}>${x.nome}</button>`).join('');
+  document.getElementById('slAbas').onclick = e => { const b = e.target.closest('[data-sl-ind]'); if (b && !b.disabled) { SL.ind[tab] = b.dataset.slInd; renderPanel(); } };
+  document.getElementById('slTit').textContent = d.nome; document.getElementById('slUn').textContent = d.un || '';
+  const el = document.getElementById('slMap'), leg = document.getElementById('slLeg');
+  const dec = d.dec ?? 1, f = v => v === null ? '—' : d.cat ? v : d.fmt ? d.fmt(v) : fmt(v, dec) + (d.un ? ' ' + d.un : '');
+  if (!disp.some(Boolean)) {
+    el.innerHTML = renderFieldMap(() => '#C9C4AF'); leg.innerHTML = '';
+    side.innerHTML = `<h3>${M.titulo}</h3><p class="hint" style="margin-top:0">${M.desc}</p><div class="note">As análises deste talhão${CURRENT_SAFRA_ID ? ' nesta safra' : ''} ainda não têm ${M.precisa}.</div>
+      <p class="hint">Importe a planilha do laboratório em <b>Safras e Amostras</b> (os resultados entram junto com a análise química, ponto a ponto) ou digite os valores em <b>Lançar dados</b>.</p>
+      <div class="tr-btns"><button class="btn" data-tab="${tab.startsWith('fs') ? 'fs_dados' : 'bs_dados'}">Lançar dados</button><button class="btn ghost" data-tab="cadastro">Importar planilha</button></div>`;
+    return;
+  }
+  let cor, area = {};
+  if (d.cat) { const cats = [...new Set(vs.filter(Boolean))]; cor = (s, i) => vs[i] ? (d.cores[vs[i]] || '#999') : '#C9C4AF';
+    DATA.samples.forEach((s, i) => { if (vs[i]) area[vs[i]] = (area[vs[i]] || 0) + (s.area_ha || 0); });
+    leg.innerHTML = `<div class="sl-leg">${Object.keys(d.cores).filter(c => area[c]).map(c => `<span><i style="background:${d.cores[c]}"></i>${c} <small>${fmt(area[c], 1)} ha</small></span>`).join('')}</div>`; void cats; }
+  else if (cls) { cor = (s, i) => vs[i] === null ? '#C9C4AF' : slClasseDe(cls, vs[i]).cor;
+    DATA.samples.forEach((s, i) => { const c = slClasseDe(cls, vs[i]); if (c) area[c.nome] = (area[c.nome] || 0) + (s.area_ha || 0); });
+    leg.innerHTML = `<div class="sl-leg">${cls.filter(c => area[c.nome]).map(c => `<span><i style="background:${c.cor}"></i>${c.nome} <small>${fmt(area[c.nome], 1)} ha</small></span>`).join('')}</div>`; }
+  else { const v = vs.filter(x => x !== null), mn = Math.min(...v), mx = Math.max(...v), rampa = d.inverso ? [...RAMP_NEUTRO].reverse() : RAMP_NEUTRO;
+    cor = (s, i) => vs[i] === null ? '#C9C4AF' : interpolarCor(rampa, mx > mn ? (vs[i] - mn) / (mx - mn) : .5);
+    leg.innerHTML = `<div class="sl-rampa"><span>${fmt(mn, dec)}</span><i style="background:linear-gradient(90deg, ${rampa.join(',')})"></i><span>${fmt(mx, dec)}${d.un ? ' ' + d.un : ''}</span></div>`; }
+  el.innerHTML = renderFieldMap(cor);
+  attachMapEvents(el, s => { const i = DATA.samples.indexOf(s), c = cls && !d.cat ? slClasseDe(cls, vs[i]) : null; return `<b>Zona ${escHtml(String(s.id))}</b><br>${d.nome}: ${escHtml(f(vs[i]))}${c ? ` · ${c.nome}` : ''}`; });
+  const num = vs.filter(x => x !== null && !d.cat), soma = DATA.samples.reduce((a, s, i) => a + (vs[i] !== null && !d.cat ? vs[i] * (s.area_ha || 0) : 0), 0), aCom = DATA.samples.reduce((a, s, i) => a + (vs[i] !== null ? s.area_ha || 0 : 0), 0);
+  const ref = d.refFn ? d.refFn() : d.ref;
+  const lim = d.limites ? slLimites(d.k) || { b: null, a: null } : null;
+  const extra = tab === 'bs_carbono' || tab === 'fs_agua' ? `<div class="row"><div class="field"><label>Camada (cm)</label><input type="number" id="slProf" value="${SL.prof}" min="5" max="100"></div>${tab === 'bs_carbono' ? `<div class="field"><label>Densidade se faltar (g/cm³)</label><input type="number" step="0.05" id="slDs" value="${SL.dsRef}"></div>` : ''}</div>` : '';
+  side.innerHTML = `<h3>${M.titulo}</h3><p class="hint" style="margin-top:0">${M.desc}</p>
+    ${num.length ? `<div class="tr-kpis pn-kpis" style="margin:8px 0"><div><b>${f(aCom ? soma / aCom : null)}</b><span>média ponderada pela área</span></div><div><b>${f(Math.min(...num))} – ${f(Math.max(...num))}</b><span>mínimo e máximo</span></div></div>` : ''}
+    ${Object.keys(area).length ? `<table><thead><tr><th>${d.cat ? 'Classe' : 'Interpretação'}</th><th class="num">ha</th><th class="num">%</th></tr></thead><tbody>${Object.entries(area).sort((a, b) => b[1] - a[1]).map(([k, a]) => `<tr><td>${escHtml(k)}</td><td class="num">${fmt(a, 1)}</td><td class="num">${fmt(100 * a / (aCom || 1), 0)}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${ref ? `<p class="hint">${escHtml(ref)}</p>` : ''}${M.nota && d.limites ? `<div class="note" style="margin-top:8px">${M.nota}</div>` : ''}
+    ${lim ? `<div class="row"><div class="field"><label>Baixo até</label><input type="number" id="slLimB" value="${lim.b ?? ''}" placeholder="do laudo"></div><div class="field"><label>Adequado acima de</label><input type="number" id="slLimA" value="${lim.a ?? ''}" placeholder="do laudo"></div></div>` : ''}
+    ${extra}
+    <table style="margin-top:10px"><thead><tr><th>Zona</th><th class="num">${escHtml(d.nome)}</th>${cls && !d.cat ? '<th>Classe</th>' : ''}</tr></thead><tbody>${orderIdx().map(i => { const s = DATA.samples[i], c = cls && !d.cat ? slClasseDe(cls, vs[i]) : null;
+      return `<tr><td>#${escHtml(String(s.id))}</td><td class="num">${escHtml(f(vs[i]))}</td>${cls && !d.cat ? `<td>${c ? `<i class="rel-cor" style="background:${c.cor}"></i>${escHtml(c.nome)}` : '—'}</td>` : ''}</tr>`; }).join('')}</tbody></table>`;
+  const on = (id, fn) => { const e = document.getElementById(id); if (e) e.onchange = () => { fn(e.value); renderPanel(); }; };
+  on('slProf', v => { SL.prof = Math.min(100, Math.max(5, slNum(v) || 20)); });
+  on('slDs', v => { SL.dsRef = Math.min(2.2, Math.max(.5, slNum(v) || 1.3)); });
+  const salvaLim = () => { const b = slNum(document.getElementById('slLimB').value), a = slNum(document.getElementById('slLimA').value); try { localStorage.setItem('terranexo_lim_' + d.k, JSON.stringify({ b, a })); } catch (_) {} };
+  on('slLimB', salvaLim); on('slLimA', salvaLim);
+}
+
+/* ---------- Compactação (penetrometria) ---------- */
+async function penCarregar(forcar){
+  if (!forcar && SL.pen.talhao === CURRENT_TALHAO_ID) return;
+  try { SL.pen.lista = await cadReq('GET', `/talhoes/${CURRENT_TALHAO_ID}/penetrometria`); SL.pen.erro = ''; } catch (e) { SL.pen.lista = []; SL.pen.erro = e.message; }
+  SL.pen.talhao = CURRENT_TALHAO_ID; if (!SL.pen.lista.some(x => x.id === SL.pen.sel)) SL.pen.sel = SL.pen.lista[0] ? SL.pen.lista[0].id : null;
+}
+// camadas de 10 cm até a maior profundidade lida (máx. 60 cm)
+function penCamadas(L){ const mx = Math.min(60, Math.max(10, ...L.pontos.flatMap(p => p.leituras.map(r => r[0])))); const c = []; for (let a = 0; a < mx; a += 10) c.push([a, a + 10]); return c; }
+function penValor(p, [a, b]){ const l = p.leituras.filter(r => r[0] > a && r[0] <= b).map(r => r[1]); return l.length ? l.reduce((x, y) => x + y, 0) / l.length : null; }
+function penXY(lat, lon){ const [minx, miny, maxx, maxy] = GEO.bbox, W = GEO.viewBox[2], H = GEO.viewBox[3]; return [(lon - minx) / (maxx - minx) * W, H - (lat - miny) / (maxy - miny) * H]; }
+// superfície por inverso da distância (IDW, potência 2) dentro do talhão
+function penGrade(pts){
+  const W = GEO.viewBox[2], H = GEO.viewBox[3], passo = 6, cols = Math.ceil(W / passo) + 1, rows = Math.ceil(H / passo) + 1, g = new Float32Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const x = c * passo, y = r * passo; let sw = 0, sv = 0, exato = null;
+    for (const p of pts) { const d2 = (p.x - x) ** 2 + (p.y - y) ** 2; if (d2 < 1) { exato = p.v; break; } const w = 1 / d2; sw += w; sv += w * p.v; }
+    g[r * cols + c] = exato ?? sv / sw; }
+  return { g, cols, rows, passo };
+}
+function panelCompactacao(){
+  if (SL.pen.talhao !== CURRENT_TALHAO_ID) return `<div class="hint" style="padding:40px 0;text-align:center">Carregando levantamentos…</div>`;
+  return `<div class="grid map-layout"><div class="card"><h3>Resistência à penetração <span class="tag">MPa</span> <span class="tabs-sub rl-abas" id="penAbas"></span></h3><div id="penMap"></div><div id="penLeg"></div></div><div class="card" id="penSide"></div></div>`;
+}
+async function afterCompactacao(){
+  if (SL.pen.talhao !== CURRENT_TALHAO_ID) { await penCarregar(); if (state.tab === 'fs_compactacao') renderPanel(); return; }
+  const side = document.getElementById('penSide'), L = SL.pen.lista.find(x => x.id === SL.pen.sel), mapa = document.getElementById('penMap');
+  const lista = `<div class="field"><label>Levantamento</label><select id="penSel">${SL.pen.lista.map(x => `<option value="${x.id}" ${x.id === SL.pen.sel ? 'selected' : ''}>${escHtml(x.nome)}${x.data ? ' — ' + dataBRm(x.data) : ''} (${x.pontos.length} pontos)</option>`).join('')}</select></div>`;
+  const botoes = `<div class="tr-btns" style="margin:6px 0 12px"><button class="btn" id="penImp">Importar arquivo</button><button class="btn ghost" id="penDig">Digitar leituras</button>${L ? '<button class="btn ghost cad-mini tr-dan" id="penDel">Excluir</button>' : ''}</div>`;
+  if (!L) {
+    mapa.innerHTML = renderFieldMap(() => '#C9C4AF'); document.getElementById('penLeg').innerHTML = '';
+    side.innerHTML = `<h3>Compactação do solo</h3>${SL.pen.erro ? `<div class="note">${escHtml(SL.pen.erro)}</div>` : '<p class="hint" style="margin-top:0">Nenhum levantamento de penetrometria neste talhão. Importe o arquivo do penetrômetro (CSV/TXT com latitude, longitude e leituras por profundidade) ou digite as leituras.</p>'}${botoes}`;
+    return penLigar(null);
+  }
+  const cams = penCamadas(L); if (SL.pen.camada >= cams.length) SL.pen.camada = 0;
+  const cam = cams[SL.pen.camada], pts = L.pontos.map(p => { const [x, y] = penXY(p.lat, p.lon); return { x, y, v: penValor(p, cam), id: p.id, p }; }).filter(p => p.v !== null);
+  document.getElementById('penAbas').innerHTML = cams.map((c, i) => `<button data-pen-cam="${i}" class="${i === SL.pen.camada ? 'active' : ''}">${c[0]}–${c[1]} cm</button>`).join('');
+  document.getElementById('penAbas').onclick = e => { const b = e.target.closest('[data-pen-cam]'); if (b) { SL.pen.camada = +b.dataset.penCam; renderPanel(); } };
+  // estatística por camada: média e % da área (células da grade dentro do talhão) acima de 2 MPa
+  const porCam = cams.map(c => { const ps = L.pontos.map(p => { const [x, y] = penXY(p.lat, p.lon); return { x, y, v: penValor(p, c) }; }).filter(p => p.v !== null);
+    if (!ps.length) return null; const G = penGrade(ps); let n = 0, n2 = 0, mx = 0;
+    for (let r = 0; r < G.rows; r++) for (let k = 0; k < G.cols; k++) if (pontoNoPoligono(k * G.passo, r * G.passo, GEO.field)) { const v = G.g[r * G.cols + k]; n++; if (v > 2) n2++; }
+    ps.forEach(p => mx = Math.max(mx, p.v)); return { media: ps.reduce((a, p) => a + p.v, 0) / ps.length, max: mx, acima: n ? n2 / n : 0, n: ps.length }; });
+  const G = penGrade(pts), cv = document.createElement('canvas'); cv.width = G.cols; cv.height = G.rows;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(G.cols, G.rows);
+  for (let k = 0; k < G.g.length; k++) { const c = hexRgb(slClasseDe(CL_RP, G.g[k]).cor); img.data[k * 4] = c[0]; img.data[k * 4 + 1] = c[1]; img.data[k * 4 + 2] = c[2]; img.data[k * 4 + 3] = 235; }
+  ctx.putImageData(img, 0, 0);
+  const fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z';
+  const interno = `<defs><clipPath id="clipPen"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#clipPen)"><image href="${cv.toDataURL('image/png')}" x="${-G.passo / 2}" y="${-G.passo / 2}" width="${G.cols * G.passo}" height="${G.rows * G.passo}" preserveAspectRatio="none"/></g>
+    ${pts.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="5" fill="#fff" stroke="#1d1a14" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}`;
+  if (GEO.bbox) mapa.innerHTML = registrarMapaLeaflet({ svgInterno: interno, semPontos: true, rotuloCamada: 'RP', aoIniciar: (m, aj) => {
+    const tip = document.getElementById('zoneTooltip');
+    m.on('mousemove', e => { const [x, y] = aj.toVB(e.latlng); if (!pontoNoPoligono(x, y, GEO.field)) { tip.style.display = 'none'; return; }
+      const c = Math.round(x / G.passo), r = Math.round(y / G.passo), v = G.g[r * G.cols + c]; if (v === undefined) return;
+      tip.style.display = 'block'; tip.style.left = (e.originalEvent.pageX + 14) + 'px'; tip.style.top = (e.originalEvent.pageY + 10) + 'px';
+      tip.innerHTML = `${fmt(v, 2)} MPa · ${slClasseDe(CL_RP, v).nome.split(' (')[0]}<br><small>${cam[0]}–${cam[1]} cm</small>`; });
+    m.on('mouseout', () => { tip.style.display = 'none'; }); } });
+  else mapa.innerHTML = `<svg class="fieldmap" viewBox="${GEO.viewBox.join(' ')}" xmlns="http://www.w3.org/2000/svg">${interno}<path class="field-outline" d="${fieldD}"/></svg>`;
+  document.getElementById('penLeg').innerHTML = `<div class="sl-leg">${CL_RP.map(c => `<span><i style="background:${c.cor}"></i>${c.nome}</span>`).join('')}</div>`;
+  // perfil médio
+  const ok = porCam.map((x, i) => [cams[i], x]).filter(([, x]) => x), maxV = Math.max(3, ...ok.map(([, x]) => x.max)), Wc = 300, Hc = 200, mx = 46, my = 14, iw = Wc - mx - 12, ih = Hc - my - 26;
+  const X = v => mx + iw * v / maxV, Y = p => my + ih * p / cams[cams.length - 1][1];
+  const perfil = `<svg viewBox="0 0 ${Wc} ${Hc}" class="pen-perfil" xmlns="http://www.w3.org/2000/svg">
+    <rect x="${X(2)}" y="${my}" width="${X(maxV) - X(2)}" height="${ih}" fill="rgba(215,48,39,.08)"/><line x1="${X(2)}" x2="${X(2)}" y1="${my}" y2="${my + ih}" stroke="#D73027" stroke-dasharray="4 3"/>
+    <text x="${X(2) + 3}" y="${my + 10}" font-size="9" fill="#D73027">2 MPa</text>
+    <polyline points="${ok.map(([c, x]) => `${X(x.media).toFixed(1)},${Y((c[0] + c[1]) / 2).toFixed(1)}`).join(' ')}" fill="none" stroke="#2f5d27" stroke-width="2.5"/>
+    <polyline points="${ok.map(([c, x]) => `${X(x.max).toFixed(1)},${Y((c[0] + c[1]) / 2).toFixed(1)}`).join(' ')}" fill="none" stroke="#B5651D" stroke-width="1.5" stroke-dasharray="5 3"/>
+    ${ok.map(([c, x]) => `<circle cx="${X(x.media).toFixed(1)}" cy="${Y((c[0] + c[1]) / 2).toFixed(1)}" r="3" fill="#2f5d27"/>`).join('')}
+    <line x1="${mx}" y1="${my}" x2="${mx + iw}" y2="${my}" stroke="#bbb"/><line x1="${mx}" y1="${my}" x2="${mx}" y2="${my + ih}" stroke="#bbb"/>
+    ${[0, 1, 2, 3, 4, 5].filter(v => v <= maxV).map(v => `<text x="${X(v)}" y="${my - 3}" font-size="9" text-anchor="middle" fill="#666">${v}</text>`).join('')}
+    ${cams.map(c => `<text x="${mx - 4}" y="${Y((c[0] + c[1]) / 2) + 3}" font-size="9" text-anchor="end" fill="#666">${c[0]}–${c[1]}</text>`).join('')}
+    <text x="${mx + iw / 2}" y="${Hc - 6}" font-size="9" text-anchor="middle" fill="#666">MPa — média (verde) e máxima (laranja)</text></svg>`;
+  const critica = ok.filter(([c, x]) => x.acima >= .3 && c[1] <= 40).sort((a, b) => b[1].acima - a[1].acima)[0];
+  const indic = critica ? `Camada mais crítica: <b>${critica[0][0]}–${critica[0][1]} cm</b>, com ${fmt(critica[1].acima * 100, 0)}% da área acima de 2 MPa. Avalie descompactação mecânica (escarificação) logo abaixo dessa camada, cerca de ${critica[0][1] + 5} cm, e plantas de raiz agressiva (braquiária, nabo forrageiro) para manter a estrutura. Confira a umidade do solo na leitura: solo seco aumenta a resistência.`
+    : `Nenhuma camada até 40 cm tem 30% ou mais da área acima de 2 MPa. Mantenha o plantio direto com rotação e cobertura; descompactação mecânica não é indicada por este levantamento.`;
+  side.innerHTML = `<h3>Compactação do solo</h3>${lista}${botoes}
+    <p class="hint" style="margin-top:0">${L.origem ? escHtml(L.origem) + ' · ' : ''}${L.umidade ? 'umidade: ' + escHtml(L.umidade) + ' · ' : ''}${L.pontos.length} pontos. Mapa interpolado (inverso da distância) da camada ${cam[0]}–${cam[1]} cm.</p>
+    ${perfil}
+    <table><thead><tr><th>Camada</th><th class="num">Média</th><th class="num">Máx.</th><th class="num">Área &gt; 2 MPa</th></tr></thead><tbody>${cams.map((c, i) => { const x = porCam[i];
+      return `<tr class="${i === SL.pen.camada ? 'ex-on' : ''}"><td>${c[0]}–${c[1]} cm</td><td class="num">${x ? fmt(x.media, 2) : '—'}</td><td class="num">${x ? fmt(x.max, 2) : '—'}</td><td class="num">${x ? fmt(x.acima * 100, 0) + '%' : '—'}</td></tr>`; }).join('')}</tbody></table>
+    <div class="note" style="margin-top:10px">${indic}</div>
+    <p class="hint">Referência: 2 MPa é o limite crítico mais usado para restrição ao crescimento das raízes (Taylor et al., 1966; Tormena et al., 1998).</p>`;
+  penLigar(L);
+}
+function penLigar(L){
+  const sel = document.getElementById('penSel'); if (sel) sel.onchange = e => { SL.pen.sel = e.target.value; SL.pen.camada = 0; renderPanel(); };
+  document.getElementById('penImp').onclick = () => penImportar();
+  document.getElementById('penDig').onclick = () => penDigitar();
+  const del = document.getElementById('penDel');
+  if (del) del.onclick = async () => { if (!del.dataset.armed) { del.dataset.armed = 1; del.textContent = 'Confirmar'; return; }
+    try { await cadReq('DELETE', `/penetrometria/${L.id}`); await penCarregar(true); renderPanel(); } catch (e) { alert(e.message); } };
+}
+// lê CSV/TXT de penetrômetro: formato largo (uma coluna por profundidade) ou longo (ponto, lat, lon, profundidade, RP)
+function penLerTexto(txt){
+  const linhas = txt.replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean); if (linhas.length < 2) throw new Error('Arquivo vazio.');
+  const sep = [';', '\t', ','].sort((a, b) => linhas[0].split(b).length - linhas[0].split(a).length)[0];
+  const cab = linhas[0].split(sep).map(h => slCh(h).replace(/"/g, '').trim()), dados = linhas.slice(1).map(l => l.split(sep).map(c => c.replace(/"/g, '').trim()));
+  const n = c => slNum(sep === ',' ? c : c.replace(',', '.'));
+  const idx = re => cab.findIndex(h => re.test(h));
+  const iLat = idx(/^lat/), iLon = idx(/^lon|^lng/), iPt = idx(/^(ponto|pt|id|amostra|numero)/), iProf = idx(/^prof/), iRp = idx(/^(rp|resist|mpa|kpa|ic|indice de cone)/);
+  if (iLat < 0 || iLon < 0) throw new Error('O arquivo precisa das colunas de latitude e longitude (em graus). Exporte do penetrômetro com coordenadas geográficas.');
+  const kpa = cab.some(h => /kpa/.test(h)); let pts = [];
+  if (iProf >= 0 && iRp >= 0) {
+    const m = new Map();
+    dados.forEach((d, i) => { const lat = n(d[iLat]), lon = n(d[iLon]), pr = n(d[iProf]), v = n(d[iRp]); if (lat === null || lon === null || pr === null || v === null) return;
+      const k = iPt >= 0 ? d[iPt] : lat.toFixed(6) + ',' + lon.toFixed(6); if (!m.has(k)) m.set(k, { id: iPt >= 0 ? d[iPt] : String(m.size + 1), lat, lon, leituras: [] }); m.get(k).leituras.push([pr, v]); });
+    pts = [...m.values()];
+  } else {
+    const cols = cab.map((h, i) => { if ([iLat, iLon, iPt].includes(i)) return null; const ns = h.match(/\d+(?:[.,]\d+)?/g); return ns ? [i, parseFloat(ns[ns.length - 1].replace(',', '.'))] : null; }).filter(Boolean);
+    if (!cols.length) throw new Error('Não achei as colunas de profundidade (ex.: "0-10", "10-20" ou "5", "10", "15"…) nem as colunas profundidade/RP.');
+    pts = dados.map((d, i) => ({ id: iPt >= 0 ? d[iPt] : String(i + 1), lat: n(d[iLat]), lon: n(d[iLon]), leituras: cols.map(([j, pr]) => [pr, n(d[j])]).filter(r => r[1] !== null) })).filter(p => p.lat !== null && p.lon !== null && p.leituras.length);
+  }
+  const med = pts.flatMap(p => p.leituras.map(r => r[1])).sort((a, b) => a - b); const mediana = med[Math.floor(med.length / 2)] || 0;
+  if (kpa || mediana > 50) pts.forEach(p => p.leituras.forEach(r => r[1] = r[1] / 1000));
+  if (Math.abs(pts[0]?.lat) > 90) throw new Error('As coordenadas parecem estar em UTM. Exporte em latitude/longitude (graus decimais).');
+  return pts;
+}
+function penImportar(){
+  abrirDialogo(`<h3>Importar levantamento de penetrometria</h3>
+    <p class="hint" style="margin-top:0">CSV ou TXT com latitude, longitude e a resistência por profundidade — uma coluna por profundidade (“0-10”, “10-20”… ou “5”, “10”, “15”…) ou colunas ponto, latitude, longitude, profundidade e RP. Aceita MPa ou kPa.</p>
+    <div class="field"><label>Arquivo</label><input type="file" name="arq" accept=".csv,.txt" required></div>
+    <div class="row"><div class="field"><label>Nome</label><input type="text" name="nome" required placeholder="Ex.: Penetrometria pós-colheita"></div><div class="field"><label>Data</label><input type="date" name="data"></div></div>
+    <div class="field"><label>Umidade do solo na leitura</label><select name="umid"><option value="">—</option><option>Próxima da capacidade de campo</option><option>Úmido</option><option>Seco</option></select></div>
+    <div id="penPrev" class="hint"></div>`, async f => {
+    const arq = f.elements.arq.files[0]; if (!arq) throw new Error('Escolha o arquivo.');
+    const pts = penLerTexto(await arq.text());
+    await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/penetrometria`, { nome: f.elements.nome.value.trim(), data: f.elements.data.value || null, origem: arq.name, umidade: f.elements.umid.value, safra_id: CURRENT_SAFRA_ID || null, pontos: pts });
+    await penCarregar(true); SL.pen.sel = SL.pen.lista[0] && SL.pen.lista[0].id; renderPanel();
+  }, true);
+  const f = document.querySelector('#nvDlg form');
+  f.elements.arq.onchange = async () => { const a = f.elements.arq.files[0]; if (!a) return; if (!f.elements.nome.value) f.elements.nome.value = a.name.replace(/\.\w+$/, '');
+    try { const p = penLerTexto(await a.text()), pr = [...new Set(p.flatMap(x => x.leituras.map(r => r[0])))].sort((x, y) => x - y);
+      document.getElementById('penPrev').textContent = `${p.length} pontos · profundidades de ${pr[0]} a ${pr[pr.length - 1]} cm.`; }
+    catch (e) { document.getElementById('penPrev').textContent = e.message; } };
+}
+function penDigitar(){
+  const cams = [[0, 10], [10, 20], [20, 30], [30, 40]];
+  const linha = (p = {}) => `<tr><td><input type="text" name="id" value="${escHtml(p.id ?? '')}" style="width:56px"></td><td><input type="number" step="any" name="lat" value="${p.lat ?? ''}" style="width:110px"></td><td><input type="number" step="any" name="lon" value="${p.lon ?? ''}" style="width:110px"></td>${cams.map(() => `<td><input type="number" step="any" name="rp" style="width:70px"></td>`).join('')}</tr>`;
+  abrirDialogo(`<h3>Digitar leituras de penetrometria</h3>
+    <div class="row"><div class="field"><label>Nome</label><input type="text" name="nome" required value="Penetrometria ${new Date().toLocaleDateString('pt-BR')}"></div><div class="field"><label>Data</label><input type="date" name="data" value="${new Date().toISOString().slice(0, 10)}"></div>
+      <div class="field"><label>Umidade do solo</label><select name="umid"><option value="">—</option><option>Próxima da capacidade de campo</option><option>Úmido</option><option>Seco</option></select></div></div>
+    <p class="hint">Resistência média de cada camada em MPa. ${DATA.samples.length ? 'Os pontos das amostras de solo já vêm com as coordenadas.' : ''}</p>
+    <div style="max-height:46vh;overflow:auto"><table class="pen-dig"><thead><tr><th>Ponto</th><th>Latitude</th><th>Longitude</th>${cams.map(c => `<th>${c[0]}–${c[1]} cm</th>`).join('')}</tr></thead><tbody id="penLin">${(DATA.samples.length ? sortedSamples().map(s => linha({ id: s.id, lat: s.lat, lon: s.lon })) : [linha(), linha(), linha()]).join('')}</tbody></table></div>
+    <button type="button" class="btn ghost cad-mini" id="penMais" style="margin-top:6px">+ Ponto</button>`, async f => {
+    const pts = [...f.querySelectorAll('#penLin tr')].map(tr => { const g = n => tr.querySelector(`[name=${n}]`).value; const rp = [...tr.querySelectorAll('[name=rp]')].map(i => slNum(i.value));
+      return { id: g('id'), lat: slNum(g('lat')), lon: slNum(g('lon')), leituras: cams.map((c, i) => [c[1], rp[i]]).filter(r => r[1] !== null) }; }).filter(p => p.leituras.length);
+    if (!pts.length) throw new Error('Digite pelo menos uma leitura.');
+    if (pts.some(p => p.lat === null || p.lon === null)) throw new Error('Informe latitude e longitude de todos os pontos com leitura.');
+    await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/penetrometria`, { nome: f.elements.nome.value.trim(), data: f.elements.data.value || null, origem: 'Digitação', umidade: f.elements.umid.value, safra_id: CURRENT_SAFRA_ID || null, pontos: pts });
+    await penCarregar(true); SL.pen.sel = SL.pen.lista[0] && SL.pen.lista[0].id; renderPanel();
+  }, true);
+  document.getElementById('penMais').onclick = () => document.getElementById('penLin').insertAdjacentHTML('beforeend', linha());
+}
+
+/* ---------- Indicadores de campo (biologia) ---------- */
+const IC_INDS = [['vess', 'Estrutura (VESS)', 'Sq', CL_VESS, 1], ['minhocas', 'Minhocas', 'ind./m²', null, 0], ['cobertura', 'Cobertura do solo', '%', null, 0], ['palhada', 'Palhada', 't/ha', null, 1]];
+async function icCarregar(forcar){
+  if (!forcar && SL.campo.talhao === CURRENT_TALHAO_ID) return;
+  try { SL.campo.lista = await cadReq('GET', `/talhoes/${CURRENT_TALHAO_ID}/indicadores-campo`); SL.campo.erro = ''; } catch (e) { SL.campo.lista = []; SL.campo.erro = e.message; }
+  SL.campo.talhao = CURRENT_TALHAO_ID;
+}
+function panelCampo(){
+  if (SL.campo.talhao !== CURRENT_TALHAO_ID) return `<div class="hint" style="padding:40px 0;text-align:center">Carregando indicadores…</div>`;
+  return `<div class="grid map-layout"><div class="card"><h3><span id="icTit"></span> <span class="tabs-sub rl-abas" id="icAbas"></span></h3><div id="icMap"></div><div id="icLeg"></div></div><div class="card" id="icSide"></div></div>`;
+}
+async function afterCampo(){
+  if (SL.campo.talhao !== CURRENT_TALHAO_ID) { await icCarregar(); if (state.tab === 'bs_campo') renderPanel(); return; }
+  const ind = IC_INDS.find(x => x[0] === SL.campo.ind) || IC_INDS[0], [k, nome, un, cls, dec] = ind, L = SL.campo.lista;
+  document.getElementById('icTit').textContent = nome;
+  document.getElementById('icAbas').innerHTML = IC_INDS.map(x => `<button data-ic="${x[0]}" class="${x[0] === k ? 'active' : ''}">${x[1]}</button>`).join('');
+  document.getElementById('icAbas').onclick = e => { const b = e.target.closest('[data-ic]'); if (b) { SL.campo.ind = b.dataset.ic; renderPanel(); } };
+  const comXY = L.filter(r => r.lat !== null && r.lon !== null && r[k] !== null), vs = comXY.map(r => +r[k]), mn = Math.min(...vs), mx = Math.max(...vs);
+  const cor = v => cls ? slClasseDe(cls, v).cor : interpolarCor(RAMP_NEUTRO, mx > mn ? (v - mn) / (mx - mn) : .5);
+  const fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z';
+  const interno = comXY.map(r => { const [x, y] = penXY(r.lat, r.lon); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11" fill="${cor(+r[k])}" stroke="#fff" stroke-width="3" vector-effect="non-scaling-stroke"/>`; }).join('');
+  const mapa = document.getElementById('icMap');
+  if (GEO.bbox) mapa.innerHTML = registrarMapaLeaflet({ svgInterno: `<path d="${fieldD}" fill="#fff" fill-opacity=".05"/>${interno}`, semPontos: true, rotuloCamada: 'Pontos' });
+  else mapa.innerHTML = `<svg class="fieldmap" viewBox="${GEO.viewBox.join(' ')}" xmlns="http://www.w3.org/2000/svg"><path class="field-outline" d="${fieldD}"/>${interno}</svg>`;
+  document.getElementById('icLeg').innerHTML = !comXY.length ? '' : cls ? `<div class="sl-leg">${cls.map(c => `<span><i style="background:${c.cor}"></i>${c.nome}</span>`).join('')}</div>`
+    : `<div class="sl-rampa"><span>${fmt(mn, dec)}</span><i style="background:linear-gradient(90deg, ${RAMP_NEUTRO.join(',')})"></i><span>${fmt(mx, dec)} ${un}</span></div>`;
+  const media = f => { const v = L.map(r => r[f]).filter(x => x !== null); return v.length ? v.reduce((a, b) => a + +b, 0) / v.length : null; };
+  document.getElementById('icSide').innerHTML = `<h3>Indicadores de campo</h3>
+    <p class="hint" style="margin-top:0">Avaliações feitas no campo: estrutura do solo pelo VESS, minhocas, cobertura e palhada.</p>
+    ${SL.campo.erro ? `<div class="note">${escHtml(SL.campo.erro)}</div>` : ''}
+    <div class="tr-btns" style="margin-bottom:10px"><button class="btn" id="icNovo">+ Registrar ponto</button></div>
+    ${L.length ? `<div class="tr-kpis pn-kpis" style="margin-bottom:10px">${IC_INDS.map(([f, n, u, c, d]) => { const m = media(f); return `<div><b>${m === null ? '—' : fmt(m, d)}${m !== null ? ' ' + u : ''}</b><span>${n} (média)${c && m !== null ? ' · ' + slClasseDe(c, m).nome.split(' (')[0] : ''}</span></div>`; }).join('')}</div>
+    <table><thead><tr><th>Data</th><th>Ponto</th><th class="num">VESS</th><th class="num">Minh.</th><th class="num">Cob.</th><th class="num">Palha</th><th></th></tr></thead><tbody>${L.map(r => `<tr><td>${dataBRm(r.data)}</td><td>${escHtml(r.ponto || '—')}${r.lat === null ? ' <small class="hint">sem coord.</small>' : ''}</td>
+      <td class="num">${r.vess ?? '—'}</td><td class="num">${r.minhocas ?? '—'}</td><td class="num">${r.cobertura ?? '—'}</td><td class="num">${r.palhada ?? '—'}</td>
+      <td class="tr-btns"><button class="btn ghost cad-mini" data-ic-edit="${r.id}">Editar</button><button class="btn ghost cad-mini tr-dan" data-ic-del="${r.id}">Excluir</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">Nenhum registro ainda.</p>'}
+    <p class="hint">VESS (avaliação visual da estrutura do solo): Sq 1–2 boa; 2–3 moderada, com melhorias a longo prazo; 3–5 ruim, pedindo mudanças de manejo a curto prazo (Ball et al., 2007; Guimarães et al., 2011).</p>`;
+  document.getElementById('icNovo').onclick = () => icForm(null);
+  document.getElementById('icSide').onclick = async e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.icEdit) icForm(L.find(r => r.id === b.dataset.icEdit));
+    if (b.dataset.icDel) { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmar'; return; }
+      try { await cadReq('DELETE', `/indicadores-campo/${b.dataset.icDel}`); await icCarregar(true); renderPanel(); } catch (err) { alert(err.message); } } };
+}
+function icForm(r){
+  const v = r || { data: new Date().toISOString().slice(0, 10) };
+  abrirDialogo(`<h3>${r ? 'Editar' : 'Registrar'} indicadores de campo</h3>
+    <div class="row"><div class="field"><label>Data</label><input type="date" name="data" value="${escHtml(v.data || '')}" required></div>
+      <div class="field"><label>Ponto</label><input type="text" name="ponto" value="${escHtml(v.ponto || '')}" list="icPts" placeholder="Nº da amostra ou nome"><datalist id="icPts">${DATA.samples.map(s => `<option value="${escHtml(String(s.id))}">`).join('')}</datalist></div></div>
+    <div class="row"><div class="field"><label>Latitude</label><input type="number" step="any" name="lat" value="${v.lat ?? ''}"></div><div class="field"><label>Longitude</label><input type="number" step="any" name="lon" value="${v.lon ?? ''}"></div></div>
+    <p class="hint" style="margin-top:-4px">Se o ponto for o número de uma amostra de solo, as coordenadas são preenchidas.</p>
+    <div class="row"><div class="field"><label>VESS — escore Sq (1 a 5)</label><input type="number" step="0.1" min="1" max="5" name="vess" value="${v.vess ?? ''}"></div>
+      <div class="field"><label>Minhocas (ind./m²)</label><input type="number" step="any" min="0" name="minhocas" value="${v.minhocas ?? ''}"></div></div>
+    <div class="row"><div class="field"><label>Cobertura do solo (%)</label><input type="number" min="0" max="100" name="cobertura" value="${v.cobertura ?? ''}"></div>
+      <div class="field"><label>Palhada (t/ha de MS)</label><input type="number" step="any" min="0" name="palhada" value="${v.palhada ?? ''}"></div></div>
+    <div class="field"><label>Observações</label><textarea name="obs" rows="2">${escHtml(v.observacoes || '')}</textarea></div>`, async f => {
+    const g = n => f.elements[n].value.trim();
+    const body = { data: g('data'), ponto: g('ponto'), lat: slNum(g('lat')), lon: slNum(g('lon')), vess: slNum(g('vess')), minhocas: slNum(g('minhocas')), cobertura: slNum(g('cobertura')), palhada: slNum(g('palhada')), observacoes: g('obs'), safra_id: (r ? r.safra_id : CURRENT_SAFRA_ID) || null };
+    await cadReq(r ? 'PUT' : 'POST', r ? `/indicadores-campo/${r.id}` : `/talhoes/${CURRENT_TALHAO_ID}/indicadores-campo`, body);
+    await icCarregar(true); renderPanel();
+  });
+  const f = document.querySelector('#nvDlg form');
+  f.elements.ponto.onchange = () => { const s = DATA.samples.find(x => String(x.id) === f.elements.ponto.value.trim()); if (s && !f.elements.lat.value) { f.elements.lat.value = s.lat; f.elements.lon.value = s.lon; } };
+}
+
+/* ---------- Lançar dados de laboratório (digitação por ponto amostral) ---------- */
+const SL_CAMPOS = {
+  fs: [['Argila', 'g/kg', /argila/], ['Silte', 'g/kg', /silte/], ['Areia', 'g/kg', /areia/, /fina|grossa/], ['Densidade do solo', 'g/cm³', /densidade (do )?solo|densidade aparente|^ds\b|^densidade$/, /particula|real|relativa|maxima/],
+       ['Porosidade total', '%', /porosidade total|^pt\b/], ['Macroporosidade', '%', /macropor/], ['Microporosidade', '%', /micropor/],
+       ['Capacidade de campo', '%', /capacidade de campo|^cc\b/], ['Ponto de murcha', '%', /ponto de murcha|^pmp?\b/], ['Infiltração básica', 'mm/h', /infiltra/]],
+  bs: [['β-glicosidase', 'mg p-nitrofenol/kg/h', /glicosidase|glucosidase/], ['Arilsulfatase', 'mg p-nitrofenol/kg/h', /sulfatase/], ['IQS biológico', '', /iqs|indice de qualidade/],
+       ['Carbono da biomassa microbiana', 'mg C/kg', /biomassa|cbm|c-bms|cbms/], ['Respiração basal', 'mg C-CO₂/kg/h', /respira/],
+       ['Carbono orgânico total', 'g/kg', /carbono organico|^cot\b|carbono total/, /biomassa|microb|estoque/], ['Matéria orgânica', '%', /materia organica|^m\.?o\.?\b/]],
+};
+function panelDados(tab){
+  const menu = tab.startsWith('fs') ? 'fs' : 'bs', campos = SL_CAMPOS[menu];
+  if (!DATA.samples.length) return `<div class="card" style="max-width:640px"><h3>Lançar dados</h3><div class="note">Este talhão não tem pontos amostrais nesta safra. Importe primeiro as amostras (com as coordenadas) em <b>Safras e Amostras</b>; depois os resultados de ${menu === 'fs' ? 'física' : 'biologia'} podem ser digitados aqui ou vir na mesma planilha.</div><button class="btn" data-tab="cadastro" style="margin-top:10px">Safras e Amostras</button></div>`;
+  // usa o nome já existente no laudo quando houver (para não duplicar o atributo)
+  const nomes = campos.map(([n, u, re, nao]) => { const ex = slAttr(re, nao); return [ex || n, ex ? (DATA.elements_meta[ex].unidade || u) : u]; });
+  const saf = SAFRAS_LIST.find(s => s.id === CURRENT_SAFRA_ID);
+  return `<div class="card"><h3>Lançar dados de ${menu === 'fs' ? 'física' : 'biologia'} do solo <span class="tag">${saf ? 'safra ' + escHtml(saf.nome) : 'sem safra'}</span></h3>
+    <p class="hint" style="margin-top:0">Digite os resultados do laboratório por ponto amostral. Campos vazios ficam sem valor (apagam o que havia). Se o laboratório mandar planilha, importe em <b>Safras e Amostras</b> — as colunas entram com o nome do laudo e são reconhecidas aqui.</p>
+    <div class="sl-grade-wrap"><table class="sl-grade"><thead><tr><th>Ponto</th>${nomes.map(([n, u]) => `<th>${escHtml(n)}${u ? `<small>${escHtml(u)}</small>` : ''}</th>`).join('')}</tr></thead>
+      <tbody>${sortedSamples().map(s => `<tr><td>#${escHtml(String(s.id))}</td>${nomes.map(([n], j) => { const v = sampleValue(s, n); return `<td><input type="number" step="any" data-pt="${escHtml(String(s.id))}" data-j="${j}" value="${v ?? ''}"></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="tr-btns" style="margin-top:12px"><button class="btn" id="slSalvar">Salvar</button><span class="hint" id="slMsg"></span></div></div>`;
+}
+function afterDados(tab){
+  const btn = document.getElementById('slSalvar'); if (!btn) return;
+  const menu = tab.startsWith('fs') ? 'fs' : 'bs', th = [...document.querySelectorAll('.sl-grade thead th')].slice(1);
+  const nomes = th.map((t, j) => [t.childNodes[0].textContent, t.querySelector('small') ? t.querySelector('small').textContent : SL_CAMPOS[menu][j][1]]);
+  const orig = new Map([...document.querySelectorAll('.sl-grade input')].map(i => [i.dataset.pt + '|' + i.dataset.j, i.value]));
+  btn.onclick = async () => {
+    const valores = [...document.querySelectorAll('.sl-grade input')].filter(i => orig.get(i.dataset.pt + '|' + i.dataset.j) !== i.value)
+      .map(i => ({ numero_ponto: i.dataset.pt, atributo: nomes[+i.dataset.j][0], unidade: nomes[+i.dataset.j][1], valor: slNum(i.value) }));
+    const msg = document.getElementById('slMsg'); if (!valores.length) { msg.textContent = 'Nada mudou.'; return; }
+    btn.disabled = true; msg.textContent = 'Salvando…';
+    try { const r = await cadReq('PUT', `/talhoes/${CURRENT_TALHAO_ID}/amostras/valores`, { safra_id: CURRENT_SAFRA_ID || null, valores });
+      await loadData(CURRENT_TALHAO_ID, CURRENT_SAFRA_ID); renderContext(); renderPanel(); const m2 = document.getElementById('slMsg'); if (m2) m2.textContent = `${r.gravados} valor(es) salvo(s)${r.apagados ? `, ${r.apagados} apagado(s)` : ''}.`; }
+    catch (e) { btn.disabled = false; msg.textContent = e.message; }
+  };
+}
+
+/* ---------- registro dos painéis ---------- */
+const SOLO_PANELS = {
+  fs_compactacao: { render: panelCompactacao, after: afterCompactacao },
+  fs_textura: { render: () => panelSolo('fs_textura'), after: () => afterSolo('fs_textura') },
+  fs_densidade: { render: () => panelSolo('fs_densidade'), after: () => afterSolo('fs_densidade') },
+  fs_agua: { render: () => panelSolo('fs_agua'), after: () => afterSolo('fs_agua') },
+  fs_dados: { render: () => panelDados('fs_dados'), after: () => afterDados('fs_dados') },
+  bs_bioas: { render: () => panelSolo('bs_bioas'), after: () => afterSolo('bs_bioas') },
+  bs_biomassa: { render: () => panelSolo('bs_biomassa'), after: () => afterSolo('bs_biomassa') },
+  bs_carbono: { render: () => panelSolo('bs_carbono'), after: () => afterSolo('bs_carbono') },
+  bs_campo: { render: panelCampo, after: afterCampo },
+  bs_dados: { render: () => panelDados('bs_dados'), after: () => afterDados('bs_dados') },
+};
+
 /* ================= HELPERS ================= */
 function fmt(n, d=1){ return (n===null||n===undefined||isNaN(n)) ? '—' : n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}); }
 function sampleClass(s, elem){ return s.values[elem] ? s.values[elem].classe : null; }
@@ -5413,6 +5909,7 @@ const PANEL_FN = {
   painel: {render:panelPainel, after:afterPainel},
   manejo: {render:panelManejo, after:afterManejo},
   relatorios: {render:panelRelatorios, after:afterRelatorios},
+  ...SOLO_PANELS,
   dashboard: {render:panelDashboard, after:afterDashboard},
   mapa: {render:panelMapa, after:afterMapa},
   relevo: {render:panelRelevoLf, after:afterRelevoLf},
