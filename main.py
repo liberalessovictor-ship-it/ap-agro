@@ -1020,6 +1020,20 @@ def dados_completos_app(talhao_id: str, safra_id: str | None = None, usuario_id:
             WHERE a.talhao_id = %s {safra_filtro};
         """, params_amostras)
         elements_meta_rows = cur.fetchall()
+        # faixas de classificação de cada atributo, já na unidade do laudo (usadas no Diagnóstico: alvo = início da classe "Alto")
+        cur.execute("""
+            SELECT ma.atributo_laudo AS atributo, rc.classe,
+                   rc.limite_inf / NULLIF(COALESCE(ma.fator, 1.0), 0) AS inf,
+                   rc.limite_sup / NULLIF(COALESCE(ma.fator, 1.0), 0) AS sup
+            FROM mapa_atributos ma
+            JOIN regras_classificacao rc ON rc.origem = 'Datafarm' AND rc.atributo = ma.atributo_classificacao
+            WHERE ma.atributo_laudo = ANY(%s)
+            ORDER BY ma.atributo_laudo, rc.limite_inf NULLS FIRST;
+        """, ([r["atributo"] for r in elements_meta_rows],))
+        limites = {}
+        for r in cur.fetchall():
+            limites.setdefault(r["atributo"], []).append({"classe": r["classe"],
+                "inf": float(r["inf"]) if r["inf"] is not None else None, "sup": float(r["sup"]) if r["sup"] is not None else None})
 
     # ---- montar "samples" (agrupando por amostra) ----
     samples_by_id = {}
@@ -1078,6 +1092,7 @@ def dados_completos_app(talhao_id: str, safra_id: str | None = None, usuario_id:
         },
         "samples": samples,
         "elements_meta": elements_meta,
+        "limites": limites,
         "geo": {
             "viewBox": [0, 0, round(W, 1), round(H, 1)],
             "bbox": [minx, miny, maxx, maxy],          # lon/lat do viewBox (fundo de satélite)
