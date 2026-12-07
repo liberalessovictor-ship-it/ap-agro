@@ -537,6 +537,7 @@
   .hub-bs header > .ico{ background:#E3EEDC; color:#3F7A3A; } .hub-bs .hub-mod .ico{ color:#3F7A3A; }
   .sl-leg{ display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; } .sl-leg i{ display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-1px; border:1px solid rgba(0,0,0,.2); } .sl-leg small{ color:var(--ink-soft); }
   .sl-rampa{ display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--ink-soft); } .sl-rampa i{ flex:1; min-width:200px; height:10px; border-radius:5px; }
+  .pen-prev{ border-radius:8px; padding:8px 10px; margin:0 0 10px; font-size:12.5px; line-height:1.5; } .pen-prev:empty{ display:none; } .pen-prev.ok{ background:#EEF3E6; color:var(--ink); } .pen-prev.erro{ background:#FBEAE5; color:#8A2B12; }
   .pen-perfil{ width:100%; height:auto; margin:4px 0 10px; }
   .pen-dig input{ padding:4px 6px; font-size:12px; } .pen-dig th{ font-size:11px; white-space:nowrap; }
   .sl-grade-wrap{ overflow:auto; max-height:62vh; border:1px solid var(--line); border-radius:8px; }
@@ -4501,48 +4502,105 @@ function penLigar(L){
   if (del) del.onclick = async () => { if (!del.dataset.armed) { del.dataset.armed = 1; del.textContent = 'Confirmar'; return; }
     try { await cadReq('DELETE', `/penetrometria/${L.id}`); await penCarregar(true); renderPanel(); } catch (e) { alert(e.message); } };
 }
-// lê CSV/TXT de penetrômetro: formato largo (uma coluna por profundidade) ou longo (ponto, lat, lon, profundidade, RP)
+// coordenada em número decimal ou em graus/minutos/segundos (28°28'10,5"S)
+function penCoord(t){
+  t = String(t ?? '').trim(); if (!t) return null;
+  const dms = t.match(/^(-?\d+(?:[.,]\d+)?)\s*[°º:\s]\s*(\d+(?:[.,]\d+)?)?\s*['′:\s]?\s*(\d+(?:[.,]\d+)?)?\s*["″]?\s*([NSEWOL])?$/i);
+  if (dms && (dms[2] || dms[4])) { const g = Math.abs(parseFloat(dms[1].replace(',', '.'))), m = parseFloat((dms[2] || '0').replace(',', '.')), sg = parseFloat((dms[3] || '0').replace(',', '.'));
+    let v = g + m / 60 + sg / 3600; if (dms[1].startsWith('-') || /[SWO]/i.test(dms[4] || '')) v = -v; return v; }
+  // separador decimal = o último entre "." e ","; os outros são de milhar (6.849.687,51 · 6,849,687.51 · 330093,68)
+  let n = t.replace(/\s/g, ''); const iP = n.lastIndexOf('.'), iV = n.lastIndexOf(',');
+  if (iV > iP) n = n.replace(/\./g, '').replace(',', '.'); else if (iP > iV && iV >= 0) n = n.replace(/,/g, ''); else if ((n.match(/\./g) || []).length > 1) n = n.replace(/\./g, '');
+  const v = parseFloat(n); return Number.isFinite(v) ? v : null;
+}
+// lê CSV/TXT de penetrômetro: acha o cabeçalho (pula linhas de identificação), as coordenadas em qualquer formato
+// e as leituras — uma coluna por profundidade, ou o formato longo (ponto, coordenadas, profundidade, RP)
 function penLerTexto(txt){
-  const linhas = txt.replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean); if (linhas.length < 2) throw new Error('Arquivo vazio.');
+  const todas = txt.replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean); if (todas.length < 2) throw new Error('Arquivo vazio.');
+  const ch = h => slCh(h).replace(/"/g, '').replace(/\(.*?\)|\[.*?\]/g, '').trim();
+  const chave = /^(lat|lon|lng|x|y|e|n|este|leste|norte|east|north|easting|northing|ponto|prof|utm|coord)/;
+  let ih = todas.slice(0, 40).findIndex(l => { const sp = [';', '\t', ','].map(c => l.split(c)).sort((a, b) => b.length - a.length)[0]; return sp.length >= 3 && sp.some(c => chave.test(ch(c))); });
+  if (ih < 0) ih = 0;
+  const linhas = todas.slice(ih);
   const sep = [';', '\t', ','].sort((a, b) => linhas[0].split(b).length - linhas[0].split(a).length)[0];
-  const cab = linhas[0].split(sep).map(h => slCh(h).replace(/"/g, '').trim()), dados = linhas.slice(1).map(l => l.split(sep).map(c => c.replace(/"/g, '').trim()));
-  const n = c => slNum(sep === ',' ? c : c.replace(',', '.'));
+  const cabBruto = linhas[0].split(sep).map(h => h.replace(/"/g, '').trim()), cab = cabBruto.map(ch);
+  const dados = linhas.slice(1).map(l => l.split(sep).map(c => c.replace(/"/g, '').trim())).filter(d => d.length >= 2);
+  const n = c => slNum(sep === ',' ? c : String(c ?? '').replace(',', '.'));
   const idx = re => cab.findIndex(h => re.test(h));
-  const iLat = idx(/^lat/), iLon = idx(/^lon|^lng/), iPt = idx(/^(ponto|pt|id|amostra|numero)/), iProf = idx(/^prof/), iRp = idx(/^(rp|resist|mpa|kpa|ic|indice de cone)/);
-  if (iLat < 0 || iLon < 0) throw new Error('O arquivo precisa das colunas de latitude e longitude (em graus). Exporte do penetrômetro com coordenadas geográficas.');
-  const kpa = cab.some(h => /kpa/.test(h)); let pts = [];
+  const iLat = idx(/^lat/), iLon = idx(/^(lon|lng|long)/);
+  const iX = idx(/^(x|e|este|leste|east|easting|coord(enada)? ?x|coord(enada)? ?e|utm ?(e|x)|e utm|x utm)$/), iY = idx(/^(y|n|norte|north|northing|coord(enada)? ?y|coord(enada)? ?n|utm ?(n|y)|n utm|y utm)$/);
+  const iPt = idx(/^(ponto|pt|id|amostra|numero|n[oº°] ?ponto|point)/), iProf = idx(/^prof/), iRp = idx(/^(rp|resist|mpa|kpa|ic|indice de cone|cone index)/);
+  let cx = iLon >= 0 ? iLon : iX, cy = iLat >= 0 ? iLat : iY;
+  if ((cx < 0) !== (cy < 0)) throw new Error('Achei só uma coluna de coordenada. O arquivo precisa das duas (latitude e longitude, ou X/Este e Y/Norte).');
+  const coordTipo = cx < 0 ? 'amostras' : (iLat >= 0 ? 'graus' : 'xy');
+  if (coordTipo === 'amostras' && iPt < 0) throw new Error('O arquivo não tem coordenadas nem o número do ponto. Inclua latitude/longitude, X/Y (UTM) ou o número do ponto amostral.');
+  const usadas = [cx, cy, iPt].filter(i => i >= 0), kpa = cab.some(h => /kpa/.test(h)) || cabBruto.some(h => /kpa/i.test(h));
+  let pts = [];
   if (iProf >= 0 && iRp >= 0) {
     const m = new Map();
-    dados.forEach((d, i) => { const lat = n(d[iLat]), lon = n(d[iLon]), pr = n(d[iProf]), v = n(d[iRp]); if (lat === null || lon === null || pr === null || v === null) return;
-      const k = iPt >= 0 ? d[iPt] : lat.toFixed(6) + ',' + lon.toFixed(6); if (!m.has(k)) m.set(k, { id: iPt >= 0 ? d[iPt] : String(m.size + 1), lat, lon, leituras: [] }); m.get(k).leituras.push([pr, v]); });
+    dados.forEach((d) => { const pr = n(d[iProf]), v = n(d[iRp]); if (pr === null || v === null) return;
+      const X = cx >= 0 ? penCoord(d[cx]) : null, Y = cy >= 0 ? penCoord(d[cy]) : null; if (cx >= 0 && (X === null || Y === null)) return;
+      const k = iPt >= 0 ? d[iPt] : X + ',' + Y; if (!m.has(k)) m.set(k, { id: iPt >= 0 ? d[iPt] : String(m.size + 1), X, Y, leituras: [] }); m.get(k).leituras.push([pr, v]); });
     pts = [...m.values()];
   } else {
-    const cols = cab.map((h, i) => { if ([iLat, iLon, iPt].includes(i)) return null; const ns = h.match(/\d+(?:[.,]\d+)?/g); return ns ? [i, parseFloat(ns[ns.length - 1].replace(',', '.'))] : null; }).filter(Boolean);
+    const cols = cab.map((h, i) => { if (usadas.includes(i) || /data|hora|time|umid|lat|lon|^x$|^y$/.test(h)) return null; const ns = h.match(/\d+(?:[.,]\d+)?/g); return ns ? [i, parseFloat(ns[ns.length - 1].replace(',', '.'))] : null; }).filter(Boolean);
     if (!cols.length) throw new Error('Não achei as colunas de profundidade (ex.: "0-10", "10-20" ou "5", "10", "15"…) nem as colunas profundidade/RP.');
-    pts = dados.map((d, i) => ({ id: iPt >= 0 ? d[iPt] : String(i + 1), lat: n(d[iLat]), lon: n(d[iLon]), leituras: cols.map(([j, pr]) => [pr, n(d[j])]).filter(r => r[1] !== null) })).filter(p => p.lat !== null && p.lon !== null && p.leituras.length);
+    pts = dados.map((d, i) => ({ id: iPt >= 0 ? d[iPt] : String(i + 1), X: cx >= 0 ? penCoord(d[cx]) : null, Y: cy >= 0 ? penCoord(d[cy]) : null,
+      leituras: cols.map(([j, pr]) => [pr, n(d[j])]).filter(r => r[1] !== null) })).filter(p => (cx < 0 || (p.X !== null && p.Y !== null)) && p.leituras.length);
   }
-  const med = pts.flatMap(p => p.leituras.map(r => r[1])).sort((a, b) => a - b); const mediana = med[Math.floor(med.length / 2)] || 0;
+  if (!pts.length) throw new Error('Nenhum ponto com leituras válidas.');
+  const med = pts.flatMap(p => p.leituras.map(r => r[1])).sort((a, b) => a - b), mediana = med[Math.floor(med.length / 2)] || 0;
   if (kpa || mediana > 50) pts.forEach(p => p.leituras.forEach(r => r[1] = r[1] / 1000));
-  if (Math.abs(pts[0]?.lat) > 90) throw new Error('As coordenadas parecem estar em UTM. Exporte em latitude/longitude (graus decimais).');
-  return pts;
+  return { pts, coordTipo, colunas: cx >= 0 ? [cabBruto[cx], cabBruto[cy]] : [cabBruto[iPt]] };
+}
+// transforma as coordenadas do arquivo em latitude/longitude (o servidor reconhece o sistema pelo talhão)
+async function penGeorref(lido, epsg){
+  const { pts, coordTipo } = lido;
+  if (coordTipo === 'amostras') {
+    const mapa = new Map(DATA.samples.map(s => [String(s.id).trim(), s])), ok = pts.filter(p => mapa.has(String(p.id).trim()));
+    if (!ok.length) throw new Error('O arquivo não tem coordenadas e os números dos pontos não batem com as amostras de solo desta safra.');
+    ok.forEach(p => { const s = mapa.get(String(p.id).trim()); p.lat = s.lat; p.lon = s.lon; });
+    return { pts: ok, info: { sistema: 'posição das amostras de solo (pelo número do ponto)', dentro: ok.length, total: pts.length } };
+  }
+  const r = await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/coordenadas/converter`, { x: pts.map(p => p.X), y: pts.map(p => p.Y), epsg: epsg || null });
+  pts.forEach((p, i) => { p.lat = r.lat[i]; p.lon = r.lon[i]; });
+  return { pts, info: r };
+}
+function penSistemas(){
+  const c = GEO.bbox ? (GEO.bbox[0] + GEO.bbox[2]) / 2 : -52, z = Math.floor((c + 180) / 6) + 1, zs = [z - 1, z, z + 1].filter(x => x >= 18 && x <= 25);
+  return [['', 'Automático (reconhece pelo talhão)'], ['4326', 'Graus — WGS 84 / SIRGAS 2000'], ...zs.map(x => [String(31960 + x), `SIRGAS 2000 / UTM ${x}S`]),
+    ...zs.map(x => [String(32700 + x), `WGS 84 / UTM ${x}S`]), ...zs.map(x => [String(29170 + x), `SAD69 / UTM ${x}S`]), ...zs.filter(x => x >= 21).map(x => [String(22500 + x), `Córrego Alegre / UTM ${x}S`])];
 }
 function penImportar(){
   abrirDialogo(`<h3>Importar levantamento de penetrometria</h3>
-    <p class="hint" style="margin-top:0">CSV ou TXT com latitude, longitude e a resistência por profundidade — uma coluna por profundidade (“0-10”, “10-20”… ou “5”, “10”, “15”…) ou colunas ponto, latitude, longitude, profundidade e RP. Aceita MPa ou kPa.</p>
+    <p class="hint" style="margin-top:0">CSV ou TXT do penetrômetro. As coordenadas podem estar em graus (decimais ou °′″), em UTM (SIRGAS 2000, WGS 84, SAD69, Córrego Alegre) ou faltar — nesse caso uso o número do ponto amostral. Leituras em MPa ou kPa, uma coluna por profundidade ou no formato profundidade/RP.</p>
     <div class="field"><label>Arquivo</label><input type="file" name="arq" accept=".csv,.txt" required></div>
+    <div class="field"><label>Sistema de coordenadas</label><select name="epsg">${penSistemas().map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>
+    <div id="penPrev" class="pen-prev hint"></div>
     <div class="row"><div class="field"><label>Nome</label><input type="text" name="nome" required placeholder="Ex.: Penetrometria pós-colheita"></div><div class="field"><label>Data</label><input type="date" name="data"></div></div>
-    <div class="field"><label>Umidade do solo na leitura</label><select name="umid"><option value="">—</option><option>Próxima da capacidade de campo</option><option>Úmido</option><option>Seco</option></select></div>
-    <div id="penPrev" class="hint"></div>`, async f => {
-    const arq = f.elements.arq.files[0]; if (!arq) throw new Error('Escolha o arquivo.');
-    const pts = penLerTexto(await arq.text());
-    await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/penetrometria`, { nome: f.elements.nome.value.trim(), data: f.elements.data.value || null, origem: arq.name, umidade: f.elements.umid.value, safra_id: CURRENT_SAFRA_ID || null, pontos: pts });
+    <div class="field"><label>Umidade do solo na leitura</label><select name="umid"><option value="">—</option><option>Próxima da capacidade de campo</option><option>Úmido</option><option>Seco</option></select></div>`, async f => {
+    if (!f._pen) await analisar();
+    if (!f._pen) throw new Error(document.getElementById('penPrev').textContent || 'Escolha o arquivo.');
+    const arq = f.elements.arq.files[0];
+    await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/penetrometria`, { nome: f.elements.nome.value.trim(), data: f.elements.data.value || null,
+      origem: `${arq.name} · ${f._pen.info.sistema}`, umidade: f.elements.umid.value, safra_id: CURRENT_SAFRA_ID || null,
+      pontos: f._pen.pts.map(p => ({ id: p.id, lat: p.lat, lon: p.lon, leituras: p.leituras })) });
     await penCarregar(true); SL.pen.sel = SL.pen.lista[0] && SL.pen.lista[0].id; renderPanel();
   }, true);
-  const f = document.querySelector('#nvDlg form');
-  f.elements.arq.onchange = async () => { const a = f.elements.arq.files[0]; if (!a) return; if (!f.elements.nome.value) f.elements.nome.value = a.name.replace(/\.\w+$/, '');
-    try { const p = penLerTexto(await a.text()), pr = [...new Set(p.flatMap(x => x.leituras.map(r => r[0])))].sort((x, y) => x - y);
-      document.getElementById('penPrev').textContent = `${p.length} pontos · profundidades de ${pr[0]} a ${pr[pr.length - 1]} cm.`; }
-    catch (e) { document.getElementById('penPrev').textContent = e.message; } };
+  const f = document.querySelector('#nvDlg form'), prev = document.getElementById('penPrev');
+  const analisar = async () => {
+    f._pen = null; const a = f.elements.arq.files[0]; if (!a) return;
+    if (!f.elements.nome.value) f.elements.nome.value = a.name.replace(/\.\w+$/, '');
+    prev.className = 'pen-prev hint'; prev.textContent = 'Lendo o arquivo e reconhecendo as coordenadas…';
+    try {
+      const lido = penLerTexto(await a.text()), g = await penGeorref(lido, f.elements.epsg.value), i = g.info;
+      const pr = [...new Set(g.pts.flatMap(x => x.leituras.map(r => r[0])))].sort((x, y) => x - y);
+      f._pen = g; prev.className = 'pen-prev ok';
+      prev.innerHTML = `<b>${g.pts.length} pontos</b> · profundidades de ${pr[0]} a ${pr[pr.length - 1]} cm<br>Coordenadas (${escHtml(lido.colunas.join(' / '))}): <b>${escHtml(i.sistema)}</b>${i.epsg && i.epsg !== 4326 ? ` · EPSG:${i.epsg}` : ''} → convertidas para latitude/longitude.<br>
+        ${i.dentro} de ${i.total} ponto(s) dentro do talhão.${i.dentro < i.total * .8 ? ' <b>Confira: muitos pontos fora do talhão.</b>' : ''}${i.alternativa ? `<br><small>Também caberia em ${escHtml(i.alternativa)} — se o equipamento usa esse sistema, escolha na lista acima (a diferença é de algumas dezenas de metros).</small>` : ''}`;
+    } catch (e) { prev.className = 'pen-prev erro'; prev.textContent = e.message; }
+  };
+  f.elements.arq.onchange = analisar; f.elements.epsg.onchange = analisar;
 }
 function penDigitar(){
   const cams = [[0, 10], [10, 20], [20, 30], [30, 40]];
