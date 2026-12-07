@@ -2895,3 +2895,98 @@ def excluir_indicador_campo(iid: str, usuario_id: str = Depends(get_usuario_atua
             raise HTTPException(404, "Registro não encontrado.")
         cur.execute("DELETE FROM indicadores_campo WHERE id = %s;", (iid,))
     return {"excluido": True}
+
+
+# ---------- Conversão de coordenadas (arquivos de campo em qualquer sistema) ----------
+# Sistemas usados no Brasil, por zona UTM: SIRGAS 2000, WGS 84, SAD 69 e Córrego Alegre.
+def _crs_candidatos(zona):
+    zonas = [z for z in (zona - 1, zona, zona + 1) if 18 <= z <= 25]
+    c = []
+    for z in zonas:
+        c.append((31960 + z, f"SIRGAS 2000 / UTM {z}S"))
+        c.append((32700 + z, f"WGS 84 / UTM {z}S"))
+        if 18 <= z <= 25:
+            c.append((29170 + z, f"SAD69 / UTM {z}S"))
+        if 21 <= z <= 25:
+            c.append((22500 + z, f"Córrego Alegre / UTM {z}S"))
+    return c
+
+
+def _converter_para_talhao(x, y, poly, epsg=None):
+    """
+    Converte X/Y para lon/lat (WGS84). Com epsg, usa ele. Sem epsg, testa os sistemas mais usados no Brasil
+    (zona do talhão e vizinhas) e escolhe o que deixa mais pontos dentro do talhão — e, no empate, mais perto do centro.
+    """
+    from pyproj import Transformer
+    from shapely.geometry import Point
+    from shapely.prepared import prep
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    c = poly.centroid
+    area = prep(poly.buffer(0.0005))       # ~50 m de folga na borda
+    def avaliar(lon, lat):
+        lon, lat = np.asarray(lon), np.asarray(lat)
+        if not (np.isfinite(lon).all() and np.isfinite(lat).all()):
+            return -1, 1e9
+        dentro = sum(area.contains(Point(a, b)) for a, b in zip(lon, lat))
+        return dentro, float(np.median(np.hypot(lon - c.x, lat - c.y)))
+    # graus decimais (possivelmente com latitude e longitude trocadas)
+    if epsg is None and np.all(np.abs(x) <= 180) and np.all(np.abs(y) <= 180):
+        op = [(x, y, "Graus (longitude, latitude)"), (y, x, "Graus (latitude, longitude)")]
+        op = [o for o in op if np.all(np.abs(o[1]) <= 90)]
+        melhor = max(op, key=lambda o: (avaliar(o[0], o[1])[0], -avaliar(o[0], o[1])[1]))
+        d, dist = avaliar(melhor[0], melhor[1])
+        if dist > 0.5:
+            raise HTTPException(422, "As coordenadas estão em graus, mas longe deste talhão. Confira se o arquivo é desta área.")
+        return melhor[0], melhor[1], {"sistema": "WGS 84 / SIRGAS 2000 (graus)", "epsg": 4326, "detalhe": melhor[2], "dentro": int(d), "total": len(x)}
+    zona = int((c.x + 180) // 6) + 1
+    todos = dict(c for z in range(18, 26) for c in _crs_candidatos(z))
+    cands = [(epsg, todos.get(epsg, f"EPSG:{epsg}"))] if epsg else _crs_candidatos(zona)
+    resultados = []
+    for cod, nome in cands:
+        try:
+            lon, lat = Transformer.from_crs(cod, 4326, always_xy=True).transform(x, y)
+        except Exception:
+            continue
+        d, dist = avaliar(lon, lat)
+        resultados.append((d, -dist, cod, nome, np.asarray(lon), np.asarray(lat)))
+        # X e Y trocados também acontecem em planilhas
+        try:
+            lon2, lat2 = Transformer.from_crs(cod, 4326, always_xy=True).transform(y, x)
+            d2, dist2 = avaliar(lon2, lat2)
+            resultados.append((d2, -dist2, cod, nome + " (X e Y trocados)", np.asarray(lon2), np.asarray(lat2)))
+        except Exception:
+            pass
+    if not resultados:
+        raise HTTPException(422, f"Sistema de coordenadas EPSG:{epsg} inválido." if epsg else "Não consegui converter as coordenadas.")
+    # entre os que deixam (quase) tantos pontos dentro quanto o melhor, fica o primeiro na ordem de preferência:
+    # SIRGAS 2000 (oficial) > WGS 84 > SAD69 > Córrego Alegre, e sem troca de X/Y — o deslocamento entre datums é de dezenas de metros
+    melhor_d = max(r[0] for r in resultados)
+    if melhor_d > 0:
+        empatados = [r for r in resultados if r[0] == melhor_d]                  # a lista já está na ordem de preferência
+    else:
+        empatados = sorted(resultados, key=lambda r: r[1], reverse=True)[:1]     # nenhum dentro: o mais perto
+    d, negdist, cod, nome, lon, lat = empatados[0]
+    if -negdist > 0.5:
+        raise HTTPException(422, "Não achei um sistema de coordenadas em que os pontos caiam neste talhão. "
+                                 "Escolha o sistema na lista (ex.: SIRGAS 2000 / UTM 22S) ou confira se o arquivo é desta área.")
+    # SIRGAS 2000 e WGS 84 coincidem na prática; SAD69 e Córrego Alegre ficam a dezenas de metros — avisa quando a escolha é apertada
+    alternativa = next((r for r in resultados if r[2] != cod and r[0] >= 0.9 * d and 'trocados' not in r[3] and not r[3].startswith('WGS')
+                        and not (nome.startswith('WGS') and r[3].startswith('SIRGAS'))), None) if not epsg else None
+    return lon, lat, {"sistema": nome, "epsg": cod, "dentro": int(d), "total": len(x),
+                      "alternativa": alternativa[3] if alternativa else None}
+
+
+class ConverterCoordBody(BaseModel):
+    x: list[float]
+    y: list[float]
+    epsg: int | None = None
+
+
+@app.post("/talhoes/{talhao_id}/coordenadas/converter")
+def converter_coordenadas(talhao_id: str, body: ConverterCoordBody, usuario_id: str = Depends(get_usuario_atual)):
+    """Converte coordenadas de um arquivo de campo (UTM, graus, qualquer EPSG) para latitude/longitude, reconhecendo o sistema pelo talhão."""
+    if not body.x or len(body.x) != len(body.y) or len(body.x) > 20000:
+        raise HTTPException(400, "Listas de coordenadas inválidas.")
+    poly = _poligono_do_talhao(talhao_id, usuario_id)
+    lon, lat, info = _converter_para_talhao(body.x, body.y, poly, body.epsg)
+    return {"lon": [round(float(v), 8) for v in lon], "lat": [round(float(v), 8) for v in lat], **info}
