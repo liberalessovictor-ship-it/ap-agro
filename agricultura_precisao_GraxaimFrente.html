@@ -612,6 +612,15 @@
   .lf-over > .card:first-child > h3:has(.rl-abas) > span:first-child, .lf-over > .card:first-child > h3:has(.rl-abas) > .tag{ white-space:nowrap; flex:none; }
   .lf-over > .card:first-child > h3 .rl-abas{ flex-wrap:nowrap; overflow-x:auto; min-width:0; scrollbar-width:thin; }
   .lf-over > .card:first-child > h3 .rl-abas button{ flex:none; }
+  /* Mapa de fertilidade: classificação × variabilidade */
+  .fv-modos button:disabled{ opacity:.45; cursor:not-allowed; }
+  .fv-barras{ display:flex; flex-direction:column; gap:7px; margin:12px 0 6px; }
+  .fv-barra{ display:grid; grid-template-columns:118px 1fr 96px; align-items:center; gap:8px; font-size:12.5px; }
+  .fv-barra span{ display:flex; align-items:center; gap:6px; } .fv-barra span i{ width:11px; height:11px; border-radius:3px; flex:none; }
+  .fv-barra b{ height:9px; border-radius:5px; background:#ebe7da; overflow:hidden; display:block; } .fv-barra b em{ display:block; height:100%; border-radius:5px; }
+  .fv-barra small{ text-align:right; color:var(--ink-soft); font-family:'IBM Plex Mono', monospace; font-size:11px; }
+  .fv-kpis{ margin:10px 0 4px; grid-template-columns:repeat(3, 1fr); }
+  .rel-modo{ display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; width:100%; font-size:12.5px; color:var(--ink-soft); margin-bottom:4px; }
 </style>
 </head>
 <body>
@@ -3899,7 +3908,7 @@ const REL = {
          ap_presc: true, ap_relevo: false, mj_ops: true, tr_proj: false,
          fs_comp: false, fs_textura: false, fs_densidade: false, fs_agua: false, bs_bioas: false, bs_biomassa: false, bs_carbono: false, bs_campo: false },
   soloInds: {}, penCams: new Set([0, 1, 2, 3]), penTab: true, penFixa: false, icInds: new Set(['vess', 'minhocas', 'cobertura', 'palhada']), icTab: true,
-  fertAttrs: null, diagNut: { P: true, K: true }, mjTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true },
+  fertAttrs: null, fertModo: 'classe', diagNut: { P: true, K: true }, mjTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true },
   relModos: { superficie: true, declividade: true, classificacao: true }, mjDetalhes: true, paginas: true, terrSel: null, terrLista: null, terrChave: '', trLinhas: true, prescSel: null, prescLista: [], carregando: false, html: '', erro: '',
 };
 const REL_GRUPOS = [
@@ -3943,7 +3952,7 @@ function panelRelatorios(){
   const chk = (k, t) => `<label class="rel-chk"><input type="checkbox" data-rel-sec="${k}" ${REL.sec[k] ? 'checked' : ''}> ${t}</label>`;
   const extra = k => {
     if (!REL.sec[k]) return '';
-    if (k === 'ap_fert') return `<div class="rel-sub">${todos('ap_fert', attrs.length, attrs.filter(a => REL.fertAttrs.has(a)).length)}${attrs.length ? attrs.map(a => `<label class="rel-chk"><input type="checkbox" data-rel-attr="${escHtml(a)}" ${REL.fertAttrs.has(a) ? 'checked' : ''}> ${escHtml(a)}</label>`).join('') : '<span class="hint">O talhão aberto não tem análises.</span>'}</div>`;
+    if (k === 'ap_fert') return `<div class="rel-sub"><div class="rel-modo">Mapas: ${[['classe', 'Classificação'], ['variabilidade', 'Variabilidade'], ['ambos', 'Os dois']].map(([v, t]) => `<label class="rel-chk"><input type="radio" name="relFertModo" data-rel-fmodo="${v}" ${REL.fertModo === v ? 'checked' : ''}> ${t}</label>`).join('')}</div>${todos('ap_fert', attrs.length, attrs.filter(a => REL.fertAttrs.has(a)).length)}${attrs.length ? attrs.map(a => `<label class="rel-chk"><input type="checkbox" data-rel-attr="${escHtml(a)}" ${REL.fertAttrs.has(a) ? 'checked' : ''}> ${escHtml(a)}</label>`).join('') : '<span class="hint">O talhão aberto não tem análises.</span>'}</div>`;
     if (k === 'ap_diag') return `<div class="rel-sub">${[['P', 'Fósforo (P₂O₅)'], ['K', 'Potássio (K₂O)']].map(([n, t]) => `<label class="rel-chk"><input type="checkbox" data-rel-diag="${n}" ${REL.diagNut[n] ? 'checked' : ''}> ${t}</label>`).join('')}<span class="hint">Usa teor-alvo, profundidade e eficiência da tela Diagnóstico.</span></div>`;
     if (k === 'ap_calagem') return `<div class="rel-sub"><span class="hint">V2 ${state.calagem.v2}% · PRNT ${state.calagem.prnt}% · ${state.calagem.prof} cm (da tela Calagem).</span></div>`;
     if (k === 'ap_presc') return `<div class="rel-sub">${todos('ap_presc', prescVis.length, prescVis.filter(x => REL.prescSel.has(x.id)).length)}${prescVis.length ? prescVis.map(x => `<label class="rel-chk"><input type="checkbox" data-rel-presc="${x.id}" ${REL.prescSel.has(x.id) ? 'checked' : ''}> ${escHtml(x.talhao)} — ${escHtml(x.nome)} <small class="hint">${new Date(x.criado_em).toLocaleDateString('pt-BR')}</small></label>`).join('') : `<span class="hint">Nenhuma prescrição salva ${REL.safra ? 'na safra ' + escHtml(REL.safra) : ''} para os talhões escolhidos.</span>`}</div>`;
@@ -4013,6 +4022,7 @@ async function afterRelatorios(){
     else if (d.relTal) { e.target.checked ? REL.talhoes.add(d.relTal) : REL.talhoes.delete(d.relTal); REL.prescSel = null; }
     else if (d.relAttr) e.target.checked ? REL.fertAttrs.add(d.relAttr) : REL.fertAttrs.delete(d.relAttr);
     else if (d.relDiag) REL.diagNut[d.relDiag] = e.target.checked;
+    else if (d.relFmodo) REL.fertModo = d.relFmodo;
     else if (d.relPresc) e.target.checked ? REL.prescSel.add(d.relPresc) : REL.prescSel.delete(d.relPresc);
     else if (d.relOp) REL.mjTipos[d.relOp] = e.target.checked;
     else if ('relMjdet' in d) REL.mjDetalhes = e.target.checked;
@@ -4296,8 +4306,12 @@ async function relMontar(){
         if (temAmostras && REL.sec.ap_fert) for (const a of [...REL.fertAttrs].filter(a => DATA.elements_meta[a] && !ehElevacao(a))) {
           const temCl = DATA.samples.some(s => sampleClass(s, a)), v = DATA.samples.map(s => sampleValue(s, a)).filter(x => x !== null && x !== undefined), mn = Math.min(...v), mx = Math.max(...v);
           const area = {}; DATA.samples.forEach(s => { const c = sampleClass(s, a); if (c) area[c] = (area[c] || 0) + (s.area_ha || 0); });
-          cx.fert += `<div class="rel-bloco rel-meia"><h3>${escHtml(a)} <small>${escHtml(DATA.elements_meta[a].unidade || '')}</small></h3>${relMapaZonas(s => temCl ? CLASS_HEX[sampleClass(s, a)] : corContinua(sampleValue(s, a), mn, mx, a))}
+          const un = DATA.elements_meta[a].unidade || '', est = fvEstat(v), dec = est && Math.abs(est.media) >= 100 ? 1 : 2;
+          const gr = REL.fertModo !== 'classe' || !temCl ? fvGrade(a) : null, querCl = temCl && REL.fertModo !== 'variabilidade';
+          if (querCl || !gr) cx.fert += `<div class="rel-bloco rel-meia"><h3>${escHtml(a)} <small>${escHtml(un)}${querCl && REL.fertModo === 'ambos' ? ' · classificação' : ''}</small></h3>${relMapaZonas(s => temCl ? CLASS_HEX[sampleClass(s, a)] : corContinua(sampleValue(s, a), mn, mx, a))}
             ${temCl ? relLegenda(CLASS_ORDER.filter(c => area[c]).map(c => [CLASS_HEX[c], c, fmt(area[c], 1) + ' ha'])) : relRampa(RAMP_NEUTRO, fmt(mn, 1), fmt(mx, 1))}</div>`;
+          if (gr && (REL.fertModo !== 'classe' || !temCl)) cx.fert += `<div class="rel-bloco rel-meia"><h3>${escHtml(a)} <small>${escHtml(un)} · variabilidade</small></h3>${relSvgCampo(gr.imagem, DATA.samples.filter(s => s.lat !== null && s.lat !== undefined).map(s => { const [px, py] = penXY(+s.lat, +s.lon); return { x: px, y: py, r: 2.5 }; }))}
+            ${fvRampaHtml(gr.mn, gr.mx, dec, un, 'rel-rampa')}<p class="hint">Média ${fmt(est.media, dec)} · D.P. ${fmt(est.dp, dec)} · C.V. ${fmt(100 * est.cv, 0)}% · ${gr.metodo}</p></div>`;
         }
         if (temAmostras && REL.sec.ap_calagem) {
           const d = DATA.samples.map(s => calagemDose(s)), v = d.filter(x => x !== null);
@@ -5106,7 +5120,7 @@ function cmpOpcoes(d, ex, safra){
   return cmpCom(d, () => {
     const g = [], tem = vs => vs.some(v => v !== null && v !== undefined && v !== '');
     const attrs = Object.keys(DATA.elements_meta).filter(a => !ehElevacao(a) && tem(DATA.samples.map(s => sampleValue(s, a)))).sort((a, b) => a.localeCompare(b, 'pt'));
-    if (attrs.length) g.push(['Fertilidade', attrs.map(a => ['fert|' + a, a])]);
+    if (attrs.length) g.push(['Fertilidade — classificação', attrs.map(a => ['fert|' + a, a])], ['Fertilidade — variabilidade', attrs.map(a => ['fertv|' + a, a + ' (variabilidade)'])]);
     const diag = [];
     if (tem(DATA.samples.map(calagemDose))) diag.push(['cal', 'Calagem (t/ha de calcário)']);
     ['P', 'K'].forEach(n => { if (dgAtributo(n) && tem(DATA.samples.map(s => dgNecessidade(s, n)))) diag.push(['diag|' + n, `Diagnóstico — ${n === 'P' ? 'fósforo' : 'potássio'} (${PR_OXIDO[n]})`]); });
@@ -5163,6 +5177,13 @@ async function cmpSpec(lado){
     return cmpZonas(d, { titulo: a, sub: `Fertilidade${temCl ? ' · por classe' : ''} · safra ${sfNome}`, var: 'fert|' + a, un, dec: 2,
       vals: temCl ? DATA.samples.map(s => sampleClass(s, a)) : num, cores: temCl ? Object.fromEntries(CLASS_ORDER.map(c => [c, CLASS_HEX[c]])) : null,
       rotulo: temCl ? i => `${num[i] === null ? '—' : fmt(num[i], 2) + (un ? ' ' + un : '')} · ${clA[i] || 'sem classe'}` : null });
+  });
+  if (tipo === 'fertv') return cmpCom(d, () => {
+    const meta = DATA.elements_meta[a] || {}, un = meta.unidade || '', g0 = fvGrade(a); if (!g0) return null;
+    const est = fvEstat(DATA.samples.map(s => sampleValue(s, a))), dec = est && Math.abs(est.media) >= 100 ? 1 : 2;
+    return { titulo: a + ' — variabilidade', sub: `Fertilidade · ${g0.metodo} · safra ${sfNome}${est ? ` · média ${fmt(est.media, dec)}, CV ${fmt(100 * est.cv, 0)}%` : ''}`, var: 'fertv|' + a, cont: true, un, dec, mn: g0.mn, mx: g0.mx,
+      montar(mn, mx){ const gr = mn !== g0.mn || mx !== g0.mx ? cmpCom(d, () => fvGrade(a, [mn, mx])) : g0;
+        return { svg: gr.interno('cfv' + (CMP.seq++)), leg: fvRampaHtml(gr.mn, gr.mx, dec, un), valor: (x, y) => { const v = gr.em(x, y); return v === null ? null : `${fmt(v, 2)} ${escHtml(un)} <small>interpolado</small>`; } }; } };
   });
   if (tipo === 'cal') return cmpCom(d, () => cmpZonas(d, { titulo: 'Calagem', sub: `t/ha de calcário · V2 ${state.calagem.v2}% · PRNT ${state.calagem.prnt}% · safra ${sfNome}`, var: 'cal', un: 't/ha', dec: 2,
     vals: DATA.samples.map(calagemDose), rampa: DG_RAMP, corDe: (v, mn, mx) => interpolarCor(DG_RAMP, mx > 0 ? Math.min(1, v / mx) : 0) }));
@@ -5408,6 +5429,89 @@ async function cmpDesenhar(recriar){
   });
   [0, 1].forEach(i => { const el = document.getElementById('cmpLeg' + i); if (el) el.innerHTML = cmpLegendaHtml(i); });
   if (CMP.modo === 'swipe' && CMP.recortar) CMP.recortar();
+}
+
+/* ================= MAPA DE FERTILIDADE: Classificação × Variabilidade ================= */
+// Classificação: zonas pintadas pela classe do teor (Muito Baixo … Muito Alto), com área por classe.
+// Variabilidade: superfície interpolada (krigagem ordinária / IDW) em faixas do menor (vermelho) ao maior valor (verde escuro) do talhão.
+const FV = { modo: 'classe' };   // padrão: Classificação; a escolha vale durante o uso
+const FV_FAIXAS = 10;
+const fvFaixa = (v, mn, mx) => { const t = mx > mn ? Math.max(0, Math.min(.9999, (v - mn) / (mx - mn))) : .5; return interpolarCor(RAMP_NEUTRO, (Math.floor(t * FV_FAIXAS) + .5) / FV_FAIXAS); };
+const fvRampaHtml = (mn, mx, dec, un, cls = 'sl-rampa') => { const f = Array.from({ length: FV_FAIXAS }, (_, k) => interpolarCor(RAMP_NEUTRO, (k + .5) / FV_FAIXAS));
+  return `<div class="${cls}"><span>${fmt(mn, dec)}</span><i style="background:linear-gradient(90deg, ${f.map((c, k) => `${c} ${(k * 100 / FV_FAIXAS).toFixed(2)}%, ${c} ${((k + 1) * 100 / FV_FAIXAS).toFixed(2)}%`).join(', ')})"></i><span>${fmt(mx, dec)}${un ? ' ' + un : ''}</span></div>`; };
+function fvEstat(vs){ const v = vs.filter(x => typeof x === 'number' && Number.isFinite(x)); if (!v.length) return null;
+  const m = v.reduce((a, b) => a + b, 0) / v.length, dp = Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, v.length - 1));
+  return { n: v.length, media: m, dp, cv: m ? dp / Math.abs(m) : 0, min: Math.min(...v), max: Math.max(...v) }; }
+// grade interpolada de um atributo de fertilidade do talhão carregado (DATA/GEO); escala opcional [mn, mx]
+function fvGrade(attr, escala){
+  if (!GEO || !GEO.bbox || !GEO.field) return null;
+  const pts = []; DATA.samples.forEach(s => { const v = sampleValue(s, attr); if (typeof v === 'number' && Number.isFinite(v) && s.lat !== null && s.lat !== undefined && s.lon !== null && s.lon !== undefined) { const [x, y] = penXY(+s.lat, +s.lon); pts.push({ x, y, v }); } });
+  if (pts.length < 3) return null;
+  const G = penGrade(pts); let mn = Infinity, mx = -Infinity;
+  for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) if (pontoNoPoligono(c * G.passo, r * G.passo, GEO.field)) { const v = G.g[r * G.cols + c]; if (v < mn) mn = v; if (v > mx) mx = v; }
+  if (!Number.isFinite(mn)) { mn = Math.min(...pts.map(p => p.v)); mx = Math.max(...pts.map(p => p.v)); }
+  if (escala) [mn, mx] = escala;
+  const cv = document.createElement('canvas'); cv.width = G.cols; cv.height = G.rows;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(G.cols, G.rows), cache = new Map();
+  for (let k = 0; k < G.g.length; k++) { const hex = fvFaixa(G.g[k], mn, mx); let c = cache.get(hex); if (!c) { c = hexRgb(hex); cache.set(hex, c); }
+    img.data[k * 4] = c[0]; img.data[k * 4 + 1] = c[1]; img.data[k * 4 + 2] = c[2]; img.data[k * 4 + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+  const imagem = `<image href="${cv.toDataURL('image/png')}" x="${-G.passo / 2}" y="${-G.passo / 2}" width="${G.cols * G.passo}" height="${G.rows * G.passo}" preserveAspectRatio="none"/>`;
+  const fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z';
+  return { G, n: pts.length, mn, mx, imagem, metodo: G.metodo === 'krigagem' ? 'krigagem ordinária' : 'inverso da distância (IDW)',
+    em: (x, y) => { const c = Math.round(x / G.passo), r = Math.round(y / G.passo); return c >= 0 && r >= 0 && c < G.cols && r < G.rows ? G.g[r * G.cols + c] : null; },
+    interno: uid => `<defs><clipPath id="${uid}"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#${uid})">${imagem}</g>` };
+}
+const fvTemClasse = attr => DATA.samples.some(s => sampleClass(s, attr) !== null && sampleClass(s, attr) !== undefined);
+
+function panelMapaFV(){
+  const a = state.mapElement, meta = DATA.elements_meta[a] || {}, un = meta.unidade || '', temCl = fvTemClasse(a);
+  const modo = temCl ? FV.modo : 'variabilidade';
+  return `<div class="grid map-layout">
+    <div class="card"><h3><span>${escHtml(a)}</span> <span class="tag">${escHtml(un)}</span> <span class="tabs-sub rl-abas fv-modos"><button data-fv-modo="classe" class="${modo === 'classe' ? 'active' : ''}" ${temCl ? '' : 'disabled title="Este atributo não tem faixas de classificação"'}>Classificação</button><button data-fv-modo="variabilidade" class="${modo === 'variabilidade' ? 'active' : ''}">Variabilidade</button></span></h3>
+      <div id="mapaMap"></div><div id="fvLeg"></div></div>
+    <div class="card" id="fvSide"></div></div>`;
+}
+function afterMapaFV(){
+  const a = state.mapElement, meta = DATA.elements_meta[a] || {}, un = meta.unidade || '', temCl = fvTemClasse(a);
+  const el = document.getElementById('mapaMap'), leg = document.getElementById('fvLeg'), side = document.getElementById('fvSide'); if (!el) return;
+  let modo = temCl ? FV.modo : 'variabilidade';
+  const vs = DATA.samples.map(s => sampleValue(s, a)), est = fvEstat(vs), dec = est && Math.abs(est.media) >= 100 ? 1 : 2;
+  const gr = modo === 'variabilidade' ? fvGrade(a) : null;
+  if (modo === 'variabilidade' && !gr) modo = temCl ? 'classe' : 'zonas';
+  const seletor = `<div class="field"><label>Elemento</label><select id="mapElemSelect">${ELEMENT_LIST.map(e => `<option value="${escHtml(e)}" ${e === a ? 'selected' : ''}>${escHtml(e)}</option>`).join('')}</select></div>`;
+  const kpis = est ? `<div class="tr-kpis pn-kpis fv-kpis"><div><b>${fmt(est.media, dec)}</b><span>média</span></div><div><b>${fmt(est.dp, dec)}</b><span>D.P.</span></div><div><b>${fmt(100 * est.cv, 0)}%</b><span>C.V.</span></div></div>` : '';
+  const tabela = `<table style="margin-top:12px"><thead><tr><th>Amostra</th><th class="num">Valor</th><th>${temCl ? 'Classe' : ''}</th></tr></thead><tbody>${sortedSamples().map(s => `<tr><td>#${escHtml(String(s.id))}</td><td class="num">${fmt(sampleValue(s, a), 2)}</td><td>${temCl ? `<span class="badge ${badgeClass(sampleClass(s, a))}">${sampleClass(s, a) || '—'}</span>` : ''}</td></tr>`).join('')}</tbody></table>`;
+  if (modo === 'classe') {
+    const area = {}; let tot = 0; DATA.samples.forEach(s => { const c = sampleClass(s, a), h = +s.area_ha || 0; tot += h; if (c) area[c] = (area[c] || 0) + h; });
+    const semCl = tot - Object.values(area).reduce((x, y) => x + y, 0);
+    const lim = (DATA.limites || {})[a];
+    el.innerHTML = renderFieldMap(s => CLASS_HEX[sampleClass(s, a)] || '#C9C4AF');
+    attachMapEvents(el, s => `#${s.id}: ${fmt(sampleValue(s, a), 2)} ${escHtml(un)} · ${sampleClass(s, a) || 'sem classe'}`);
+    leg.innerHTML = legendRow(CLASS_ORDER);
+    side.innerHTML = `<h3>Selecionar atributo</h3>${seletor}
+      <div class="fv-barras">${[...CLASS_ORDER].reverse().map(c => { const p = tot ? 100 * (area[c] || 0) / tot : 0; return `<div class="fv-barra"><span><i style="background:${CLASS_HEX[c]}"></i>${escHtml(c)}</span><b><em style="width:${p.toFixed(1)}%;background:${CLASS_HEX[c]}"></em></b><small>${fmt(p, 1)}% · ${fmt(area[c] || 0, 1)} ha</small></div>`; }).join('')}
+        ${semCl > 0.05 ? `<div class="fv-barra"><span><i style="background:#C9C4AF"></i>Sem classe</span><b><em style="width:${(100 * semCl / tot).toFixed(1)}%;background:#C9C4AF"></em></b><small>${fmt(100 * semCl / tot, 1)}% · ${fmt(semCl, 1)} ha</small></div>` : ''}</div>
+      ${Array.isArray(lim) && lim.length ? `<p class="hint" style="margin:6px 0 0">Faixas: ${lim.map(l => `${escHtml(l.classe || '')} ${l.inf === null || l.inf === undefined ? '< ' + fmt(l.sup, 1) : l.sup === null || l.sup === undefined ? '> ' + fmt(l.inf, 1) : fmt(l.inf, 1) + '–' + fmt(l.sup, 1)}`).join(' · ')} ${escHtml(un)}</p>` : ''}
+      ${kpis}${tabela}`;
+  } else if (modo === 'variabilidade') {
+    el.innerHTML = registrarMapaLeaflet({ svgInterno: gr.interno('clipFv'), rotuloCamada: a, aoIniciar: (m, aj) => {
+      const tip = document.getElementById('zoneTooltip');
+      m.on('mousemove', e => { const [x, y] = aj.toVB(e.latlng), v = gr.em(x, y); if (v === null || !pontoNoPoligono(x, y, GEO.field)) { tip.style.display = 'none'; return; }
+        tip.style.display = 'block'; tip.style.left = (e.originalEvent.pageX + 14) + 'px'; tip.style.top = (e.originalEvent.pageY + 10) + 'px';
+        tip.innerHTML = `<b>${fmt(v, 2)} ${escHtml(un)}</b><br><small>${escHtml(a)} · interpolado</small>`; });
+      m.on('mouseout', () => { tip.style.display = 'none'; }); } });
+    leg.innerHTML = fvRampaHtml(gr.mn, gr.mx, dec, un) + `<p class="hint" style="margin:4px 0 0">Variabilidade dentro do talhão: do menor ao maior valor, em ${FV_FAIXAS} faixas · ${gr.metodo} a partir de ${gr.n} pontos.</p>`;
+    side.innerHTML = `<h3>Selecionar atributo</h3>${seletor}${kpis}
+      <p class="hint" style="margin:6px 0 0">Mínimo ${fmt(est.min, 2)} · máximo ${fmt(est.max, 2)} ${escHtml(un)} nas amostras. As cores comparam as áreas do talhão entre si, sem a interpretação agronômica (use Classificação para isso).</p>${tabela}`;
+  } else {   // sem classes e com menos de 3 pontos: zonas em escala contínua
+    el.innerHTML = renderFieldMap(s => corContinua(sampleValue(s, a), est.min, est.max, a));
+    attachMapEvents(el, s => `#${s.id}: ${fmt(sampleValue(s, a), 2)} ${escHtml(un)}`);
+    leg.innerHTML = fvRampaHtml(est.min, est.max, dec, un);
+    side.innerHTML = `<h3>Selecionar atributo</h3>${seletor}${kpis}${tabela}`;
+  }
+  document.getElementById('mapElemSelect').onchange = e => { state.mapElement = e.target.value; renderPanel(); };
+  document.querySelectorAll('[data-fv-modo]').forEach(b => b.onclick = () => { if (b.disabled) return; FV.modo = b.dataset.fvModo; renderPanel(); });
 }
 
 /* ================= HELPERS ================= */
@@ -6645,7 +6749,7 @@ const PANEL_FN = {
   comparar: {render:panelComparar, after:afterComparar},
   ...SOLO_PANELS,
   dashboard: {render:panelDashboard, after:afterDashboard},
-  mapa: {render:panelMapa, after:afterMapa},
+  mapa: {render:panelMapaFV, after:afterMapaFV},
   relevo: {render:panelRelevoLf, after:afterRelevoLf},
   terracos: {render:panelTerracos, after:afterTerracos},
   propriedade: {render:panelPropriedade, after:afterPropriedade},
