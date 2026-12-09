@@ -2990,3 +2990,29 @@ def converter_coordenadas(talhao_id: str, body: ConverterCoordBody, usuario_id: 
     poly = _poligono_do_talhao(talhao_id, usuario_id)
     lon, lat, info = _converter_para_talhao(body.x, body.y, poly, body.epsg)
     return {"lon": [round(float(v), 8) for v in lon], "lat": [round(float(v), 8) for v in lat], **info}
+
+
+@app.post("/utils/planilha_texto")
+async def planilha_texto(arquivo: UploadFile = File(...), usuario_id: str = Depends(get_usuario_atual)):
+    """Converte a primeira aba de uma planilha Excel (.xlsx/.xls) em texto separado por ';' (ponto como decimal),
+    para os importadores que leem CSV no navegador (ex.: penetrometria)."""
+    conteudo = await arquivo.read()
+    if len(conteudo) > 20 * 1024 * 1024:
+        raise HTTPException(400, "Planilha grande demais (máx. 20 MB).")
+    try:
+        df = pd.read_excel(io.BytesIO(conteudo), header=None, dtype=object)
+    except ImportError:
+        raise HTTPException(400, "Formato .xls antigo não suportado. No Excel, use Salvar como → Pasta de Trabalho do Excel (.xlsx) ou CSV.")
+    except Exception as e:
+        raise HTTPException(400, f"Não consegui ler a planilha: {e}")
+    df = df.dropna(how="all").dropna(axis=1, how="all")
+    def cel(v):
+        if v is None or (isinstance(v, float) and np.isnan(v)):
+            return ""
+        if hasattr(v, "isoformat"):
+            return v.isoformat()[:19]
+        if isinstance(v, float) and v.is_integer():
+            v = int(v)
+        return str(v).replace(";", ",").replace("\n", " ").strip()
+    linhas = [";".join(cel(v) for v in row) for row in df.itertuples(index=False)]
+    return {"texto": "\n".join(linhas), "linhas": len(linhas)}
