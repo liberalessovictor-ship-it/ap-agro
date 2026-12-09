@@ -621,6 +621,30 @@
   .lf-over .lf-abas-baixo button{ padding:2px 9px; font-size:11px; line-height:1.35; border-radius:6px; min-height:0; }
   .lf-over .lf-sob:has(.lf-abas-baixo){ display:block; }
   .lf-over .lf-sob .lf-abas-baixo:only-child{ margin:0 !important; }
+  /* ---------- Relatório: sucessão de culturas e manejo (linha do tempo) ---------- */
+  .rel-bloco.tl{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .tl-grid{ display:grid; border-radius:10px; overflow:hidden; border:1px solid #d9d3c2; margin-bottom:12px; break-inside:avoid; }
+  .tl-col{ display:flex; flex-direction:column; min-width:0; position:relative; }
+  .tl-col + .tl-col{ border-left:2px dashed rgba(40,35,25,.45); }
+  .tl-ceu{ background:linear-gradient(#fbfaf5, #eef1e6); padding:10px 8px 8px; height:276px; box-sizing:border-box; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; gap:6px; }
+  .tl-pec{ display:flex; align-items:center; justify-content:center; gap:5px; } .tl-pec small{ font-size:10px; color:var(--ink-soft); }
+  .tl-cults{ display:flex; justify-content:center; align-items:flex-end; gap:4px; flex-wrap:nowrap; min-width:0; }
+  .tl-cult{ display:flex; flex-direction:column; align-items:center; gap:3px; flex:0 1 50px; min-width:0; }
+  .tl-cult small{ font-size:9.5px; line-height:1.2; text-align:center; color:#3f3a2e; word-break:break-word; height:60px; overflow:hidden; } .tl-cult small b{ color:#1d1a14; }
+  .tl-barra{ width:min(34px, 100%); height:150px; border-radius:9px; background:var(--c); box-shadow:inset 0 0 0 2px rgba(0,0,0,.12); display:flex; align-items:center; justify-content:center; }
+  .tl-barra span{ writing-mode:vertical-rl; text-orientation:upright; text-transform:uppercase; font-weight:800; font-size:11.5px; letter-spacing:-1px; color:#1d1a14; max-height:142px; overflow:hidden; }
+  .tl-cult.plan .tl-barra{ background:repeating-linear-gradient(135deg, var(--c) 0 6px, color-mix(in srgb, var(--c) 55%, #fff) 6px 12px); }
+  .tl-solo{ flex:1; min-height:150px; padding:10px 7px; display:flex; flex-direction:column; gap:6px;
+    background:linear-gradient(180deg, #2f2a24 0, #3d3127 7%, #7a4f33 18%, #a8714a 45%, #b38559 72%, #9a7650 100%); }
+  .tl-op{ display:flex; align-items:center; gap:6px; background:rgba(255,253,247,.93); border-radius:8px; padding:4px 7px 4px 4px; box-shadow:0 1px 3px rgba(0,0,0,.25); }
+  .tl-op.plan{ background:rgba(255,253,247,.7); outline:1.5px dashed #fff; }
+  .tl-op span{ min-width:0; } .tl-op b{ display:block; font-size:11px; line-height:1.2; } .tl-op small{ display:block; font-size:9.5px; color:#5a5345; line-height:1.25; }
+  .tl-ico{ flex:none; width:24px; height:24px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; }
+  .tl-ico svg{ width:15px; height:15px; fill:none; stroke:#fff; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+  .tl-safra{ background:#DDEFD3; color:#1d3a17; font-weight:800; text-align:center; padding:7px 4px; font-size:14px; border-top:2px solid #b9d9a9; }
+  .tl-vazio{ font-size:10.5px; color:rgba(255,255,255,.75); text-align:center; } .tl-ceu .tl-vazio{ color:var(--ink-soft); }
+  .tl-leg{ display:flex; flex-wrap:wrap; gap:4px 14px; font-size:11.5px; } .tl-leg span{ display:inline-flex; align-items:center; gap:5px; } .tl-leg i{ width:12px; height:12px; border-radius:3px; }
+  .tl-leg-plan i{ background:repeating-linear-gradient(135deg, #888 0 3px, #ddd 3px 6px); }
 </style>
 </head>
 <body>
@@ -2625,7 +2649,8 @@ const SATELITE = {
 const PAINEL = { escopo: 'propriedade', mapa: null, geo: null, geoProd: null, rotulos: true, info: true, culturas: false, safraCult: null, cult: null, cultProd: null, cultErro: '' };
 const SEM_SAFRA = '__sem__';
 const CULT_CORES = { soja:'#3FA34D', milho:'#F2C230', trigo:'#D4A55A', arroz:'#2FB3C9', feijao:'#8B4A2B', aveia:'#D98CB3', 'aveia preta':'#B565A7', 'aveia branca':'#E8B4D0',
-  azevem:'#9C7AD6', sorgo:'#E0703A', canola:'#F3E04B', cevada:'#B5C95A', algodao:'#E8E4D8', girassol:'#F59E0B', 'cana-de-acucar':'#7FB800', nabo:'#6C8EBF', 'nabo forrageiro':'#6C8EBF', tifton:'#5E8C61' };
+  azevem:'#9C7AD6', sorgo:'#E0703A', canola:'#F3E04B', cevada:'#B5C95A', algodao:'#E8E4D8', girassol:'#F59E0B', 'cana-de-acucar':'#7FB800', nabo:'#6C8EBF', 'nabo forrageiro':'#6C8EBF', tifton:'#5E8C61',
+  cobertura:'#1B8A63', 'plantas de cobertura':'#1B8A63', 'cultura de cobertura':'#1B8A63', braquiaria:'#F08A4B', brachiaria:'#F08A4B', ruziziensis:'#F08A4B', pastagem:'#7A9A3A', centeio:'#A3B86C', ervilhaca:'#8E6CB5', 'milheto':'#C98B2B' };
 const CULT_EXTRA = ['#4E79A7', '#E15759', '#76B7B2', '#FF9DA7', '#B07AA1', '#9C755F', '#59A14F', '#EDC948'];
 const cultChave = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 function corCultura(nome, extras){
@@ -3922,7 +3947,8 @@ const REL = {
   etapa: 'selecao', fazenda: '', talhoes: null, safra: '', titulo: 'Relatório técnico', responsavel: '', obs: '',
   sec: { dash_culturas: true, dash_cultivares: true, dash_quadro: true, ap_resumo: true, ap_fert: true, ap_calagem: false, ap_diag: true,
          ap_presc: true, ap_relevo: false, mj_ops: true, tr_proj: false,
-         fs_comp: false, fs_textura: false, fs_densidade: false, fs_agua: false, bs_bioas: false, bs_biomassa: false, bs_carbono: false, bs_campo: false },
+         mj_suc: false, fs_comp: false, fs_textura: false, fs_densidade: false, fs_agua: false, bs_bioas: false, bs_biomassa: false, bs_carbono: false, bs_campo: false },
+  sucSafras: null, sucTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true }, sucTab: true, sucResumo: false, sucVazias: false,
   soloInds: {}, penCams: new Set([0, 1, 2, 3]), penTab: true, penFixa: false, icInds: new Set(['vess', 'minhocas', 'cobertura', 'palhada']), icTab: true,
   fertAttrs: null, fertModo: 'classe', diagNut: { P: true, K: true }, mjTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true },
   relModos: { superficie: true, declividade: true, classificacao: true }, mjDetalhes: true, paginas: true, terrSel: null, terrLista: null, terrChave: '', trLinhas: true, prescSel: null, prescLista: [], carregando: false, html: '', erro: '',
@@ -3933,7 +3959,7 @@ const REL_GRUPOS = [
     ['ap_diag', 'Diagnóstico (necessidade de correção)'], ['ap_presc', 'Prescrições salvas'], ['ap_relevo', 'Relevo']]],
   ['Física do Solo', 'fisica', [['fs_comp', 'Compactação (penetrometria)'], ['fs_textura', 'Textura'], ['fs_densidade', 'Densidade e porosidade'], ['fs_agua', 'Água e infiltração']]],
   ['Biologia do Solo', 'biologia', [['bs_bioas', 'BioAS (enzimas)'], ['bs_biomassa', 'Biomassa e respiração'], ['bs_carbono', 'Carbono e matéria orgânica'], ['bs_campo', 'Indicadores de campo']]],
-  ['Manejo', 'manejo', [['mj_ops', 'Operações da safra']]],
+  ['Manejo', 'manejo', [['mj_ops', 'Operações da safra'], ['mj_suc', 'Sucessão de culturas e manejo (linha do tempo)']]],
   ['Terraceamento', 'terracos', [['tr_proj', 'Projetos de terraceamento']]],
 ];
 const relCtx = () => { const c = painelCtx(); return { p: c.p, f: c.f }; };
@@ -3986,6 +4012,12 @@ function panelRelatorios(){
     if (k === 'bs_campo') return `<div class="rel-sub">${IC_INDS.map(([c, n]) => `<label class="rel-chk"><input type="checkbox" data-rel-icind="${c}" ${REL.icInds.has(c) ? 'checked' : ''}> ${escHtml(n)}</label>`).join('')}
       <label class="rel-chk"><input type="checkbox" data-rel-ictab ${REL.icTab ? 'checked' : ''}> Tabela dos pontos avaliados</label></div>`;
     if (k === 'ap_relevo') return `<div class="rel-sub">${[['superficie', 'Superfície de elevação'], ['declividade', 'Declividade'], ['classificacao', 'Classes de relevo (Embrapa)']].map(([m, t]) => `<label class="rel-chk"><input type="checkbox" data-rel-rmodo="${m}" ${REL.relModos[m] ? 'checked' : ''}> ${t}</label>`).join('')}</div>`;
+    if (k === 'mj_suc') { const lista = [...safras].sort(), sel = REL.sucSafras || new Set(lista);
+      return `<div class="rel-sub"><div class="rel-modo">Safras: ${todos('mj_suc', lista.length, lista.filter(x => sel.has(x)).length)}</div>${lista.map(n => `<label class="rel-chk"><input type="checkbox" data-rel-ssafra="${escHtml(n)}" ${sel.has(n) ? 'checked' : ''}> ${escHtml(n)}</label>`).join('')}
+        <div class="rel-modo" style="margin-top:6px">Operações:</div>${Object.entries(OP_TIPOS).map(([tp, v]) => `<label class="rel-chk"><input type="checkbox" data-rel-stipo="${tp}" ${REL.sucTipos[tp] ? 'checked' : ''}> ${v.t === 'Semeadura' ? 'Semeadura (culturas)' : v.t}</label>`).join('')}
+        <label class="rel-chk"><input type="checkbox" data-rel-sres ${REL.sucResumo ? 'checked' : ''}> Resumo técnico nas operações da linha do tempo</label>
+        <label class="rel-chk"><input type="checkbox" data-rel-stab ${REL.sucTab ? 'checked' : ''}> Tabela das operações por safra</label>
+        <label class="rel-chk"><input type="checkbox" data-rel-svaz ${REL.sucVazias ? 'checked' : ''}> Mostrar safras sem operações</label></div>`; }
     if (k === 'mj_ops') return `<div class="rel-sub">${todos('mj_ops', 6, Object.values(REL.mjTipos).filter(Boolean).length + (REL.mjDetalhes ? 1 : 0))}${Object.entries(OP_TIPOS).map(([t, v]) => `<label class="rel-chk"><input type="checkbox" data-rel-op="${t}" ${REL.mjTipos[t] ? 'checked' : ''}> ${v.t}</label>`).join('')}<label class="rel-chk"><input type="checkbox" data-rel-mjdet ${REL.mjDetalhes ? 'checked' : ''}> Informações técnicas completas</label></div>`;
     return '';
   };
@@ -4030,6 +4062,7 @@ async function afterRelatorios(){
     if (SOLO_MENUS[k]) REL.soloInds[k] = new Set(marcar ? SOLO_MENUS[k].inds.map(x => x.k) : []);
     if (k === 'fs_comp') REL.penCams = new Set(marcar ? REL_PEN_CAMS.map((c, i) => i) : []);
     if (k === 'mj_ops') { Object.keys(REL.mjTipos).forEach(t => REL.mjTipos[t] = marcar); REL.mjDetalhes = marcar; }
+    if (k === 'mj_suc') REL.sucSafras = new Set(marcar ? [...new Set([...CAD.safras.map(x => x.nome), ...SAFRAS_LIST.map(x => x.nome)])] : []);
     renderPanel();
   };
   root.onchange = e => {
@@ -4042,6 +4075,11 @@ async function afterRelatorios(){
     else if (d.relPresc) e.target.checked ? REL.prescSel.add(d.relPresc) : REL.prescSel.delete(d.relPresc);
     else if (d.relOp) REL.mjTipos[d.relOp] = e.target.checked;
     else if ('relMjdet' in d) REL.mjDetalhes = e.target.checked;
+    else if (d.relSsafra !== undefined) { if (!REL.sucSafras) REL.sucSafras = new Set([...new Set([...CAD.safras.map(x => x.nome), ...SAFRAS_LIST.map(x => x.nome)])]); e.target.checked ? REL.sucSafras.add(d.relSsafra) : REL.sucSafras.delete(d.relSsafra); }
+    else if (d.relStipo) REL.sucTipos[d.relStipo] = e.target.checked;
+    else if ('relStab' in d) REL.sucTab = e.target.checked;
+    else if ('relSres' in d) REL.sucResumo = e.target.checked;
+    else if ('relSvaz' in d) REL.sucVazias = e.target.checked;
     else if ('relPag' in d) REL.paginas = e.target.checked;
     else if (d.relTerr) e.target.checked ? REL.terrSel.add(d.relTerr) : REL.terrSel.delete(d.relTerr);
     else if ('relTrlin' in d) REL.trLinhas = e.target.checked;
@@ -4302,12 +4340,12 @@ async function relMontar(){
   // ---- por talhão ----
   const SOLO_LAB = ['fs_textura', 'fs_densidade', 'fs_agua', 'bs_bioas', 'bs_biomassa', 'bs_carbono'];
   const precisaApp = REL.sec.ap_resumo || REL.sec.ap_fert || REL.sec.ap_calagem || REL.sec.ap_diag || REL.sec.ap_relevo || REL.sec.ap_presc || REL.sec.fs_comp || REL.sec.bs_campo || SOLO_LAB.some(k => REL.sec[k]);
-  const algoTalhao = precisaApp || REL.sec.mj_ops || REL.sec.tr_proj;
+  const algoTalhao = precisaApp || REL.sec.mj_ops || REL.sec.mj_suc || REL.sec.tr_proj;
   const salvo = { DATA, GEO };
   try {
     if (algoTalhao) for (const t of tals) {
       const safras = await cadReq('GET', `/talhoes/${t.id}/safras`), sf = safras.find(s => s.nome === REL.safra);
-      const cx = { fert: '', diag: '', presc: '', relevo: '', fisica: '', biologia: '', manejo: '', terraco: '' };
+      const cx = { fert: '', diag: '', presc: '', relevo: '', fisica: '', biologia: '', sucessao: '', manejo: '', terraco: '' };
       if (precisaApp) {
         const app = await cadReq('GET', `/talhoes/${t.id}/app${sf ? '?safra_id=' + sf.id : ''}`);
         DATA = { talhao: app.talhao, samples: app.samples, elements_meta: app.elements_meta, limites: app.limites || {} }; GEO = app.geo;
@@ -4384,6 +4422,11 @@ async function relMontar(){
           : relTab(['Data', 'Operação', 'Situação', 'Resumo técnico', 'R$/ha'], ops.map(o => [dataBRm(o.data_inicio), OP_TIPOS[o.tipo].t, o.status === 'planejada' ? 'Planejada' : 'Realizada', escHtml(opResumo(o)), o.custo_ha !== null && o.custo_ha !== undefined ? fmt(+o.custo_ha, 2) : '—']), [4])}
           ${custo ? `<p class="hint">Custo informado das operações realizadas: R$ ${fmt(custo, 2)}/ha · R$ ${fmt(custo * (+t.area_ha || 0), 2)} no talhão</p>` : ''}</div>`;
       }
+      if (REL.sec.mj_suc) {
+        const [opsT, sfT] = await Promise.all([cadReq('GET', `/talhoes/${t.id}/operacoes`).catch(() => []), cadReq('GET', `/talhoes/${t.id}/safras`).catch(() => [])]);
+        const todasN = [...new Set([...CAD.safras.map(x => x.nome), ...sfT.map(x => x.nome)])].sort();
+        cx.sucessao = relSucessao(t, opsT, sfT, todasN.filter(n => !REL.sucSafras || REL.sucSafras.has(n)));
+      }
       if (REL.sec.tr_proj) {
         const pjs = (REL.terrLista || []).filter(x => x.talhao_id === t.id && REL.terrSel && REL.terrSel.has(x.id));
         if (pjs.length && !REL._geoProd) REL._geoProd = await cadReq('GET', `/propriedades/${relCtx().p.id}/geojson`);
@@ -4408,8 +4451,9 @@ async function relMontar(){
       }
       const BOX = [['fert', 'Fertilidade', 'Amostragem de solo e mapas de fertilidade'], ['diag', 'Diagnóstico', 'Necessidade de correção (calagem e P/K até a classe Alto)'],
         ['presc', 'Prescrição', 'Prescrições salvas para a safra'], ['relevo', 'Relevo', 'Superfície, declividade e classes de relevo'],
-        ['fisica', 'Física do solo', 'Compactação, textura, densidade e porosidade, água'], ['biologia', 'Biologia do solo', 'Enzimas, biomassa, carbono e indicadores de campo'], ['manejo', 'Manejo', ''], ['terraco', 'Terraceamento', '']].filter(([k]) => cx[k]);
-      h += `<section class="rel-sec rel-talhao">${BOX.map(([k, tit, sub], i) => `<div class="rel-box rel-box-${k} ${i && REL.paginas && (['fert', 'diag', 'presc'].includes(k) || (['terraco', 'relevo', 'fisica', 'biologia'].includes(k) && cx[k].includes('<svg'))) ? 'rel-pag' : ''}">
+        ['fisica', 'Física do solo', 'Compactação, textura, densidade e porosidade, água'], ['biologia', 'Biologia do solo', 'Enzimas, biomassa, carbono e indicadores de campo'],
+        ['sucessao', 'Sucessão de culturas e manejo', 'Culturas e operações de manejo ao longo das safras'], ['manejo', 'Manejo', ''], ['terraco', 'Terraceamento', '']].filter(([k]) => cx[k]);
+      h += `<section class="rel-sec rel-talhao">${BOX.map(([k, tit, sub], i) => `<div class="rel-box rel-box-${k} ${i && REL.paginas && (['fert', 'diag', 'presc'].includes(k) || (['terraco', 'relevo', 'fisica', 'biologia'].includes(k) && cx[k].includes('<svg')) || k === 'sucessao') ? 'rel-pag' : ''}">
           <div class="rel-box-cab"><div><span class="rel-box-tal">${escHtml(t.nome)} · ${escHtml(t.faz.nome)} · ${fmt(t.area_ha, 2)} ha</span><h2>${tit}</h2>${sub ? `<small>${sub}</small>` : ''}</div></div>
           <div class="rel-grade">${cx[k]}</div></div>`).join('') || `<h2>${escHtml(t.nome)}</h2><p class="hint">Nada selecionado para este talhão.</p>`}</section>`;
     }
@@ -5547,6 +5591,72 @@ function afterMapaFV(){
   }
   document.getElementById('mapElemSelect').onchange = e => { state.mapElement = e.target.value; renderPanel(); };
   document.querySelectorAll('[data-fv-modo]').forEach(b => b.onclick = () => { if (b.disabled) return; FV.modo = b.dataset.fvModo; renderPanel(); });
+}
+
+/* ================= RELATÓRIO: SUCESSÃO DE CULTURAS E MANEJO (linha do tempo) ================= */
+// Uma coluna por safra: no alto as culturas semeadas (barras verticais na cor da cultura), no meio uma faixa de solo
+// com as operações de manejo (ícone, nome e data) e embaixo a safra. Pastejo/pecuária aparece como ícone acima das culturas.
+const SUC_ICO = {
+  escarificacao: '<path d="M3 6h14"/><path d="M6 6v7l-2 4"/><path d="M11 6v7l-2 4"/><path d="M16 6v7l-2 4"/><path d="M17 6l3-2"/>',
+  calagem: '<path d="M4 9h16l-2 7H6z"/><path d="M8 16l-1 4M16 16l1 4M12 16v4"/><path d="M7 9l2-4h6l2 4"/>',
+  correcao: '<path d="M4 9h16l-2 7H6z"/><circle cx="8" cy="19" r="1.3"/><circle cx="12" cy="20" r="1.3"/><circle cx="16" cy="19" r="1.3"/><path d="M9 5h6v4H9z"/>',
+  gado: '<path d="M7 9c-2 0-4-1-4-3 2 0 3 .5 4 1.5M17 9c2 0 4-1 4-3-2 0-3 .5-4 1.5"/><path d="M7 8h10v5a5 5 0 0 1-10 0z"/><circle cx="10" cy="11" r=".6"/><circle cx="14" cy="11" r=".6"/><path d="M10.5 15.5h3"/>',
+  outra: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+};
+const SUC_PECUARIA = /pastej|pastoreio|gado|bovin|pecu[aá]r|animal|lota[cç]|ovin/i;
+// nome e ícone de uma operação na linha do tempo
+function sucRotulo(o){
+  const d = o.dados || {}, txt = s => String(s || '');
+  if (o.tipo === 'adubacao') {
+    if (/calc[aá]rio|calagem/i.test(txt(d.produto))) return ['Calagem', SUC_ICO.calagem, '#B5651D'];
+    if (/gesso/i.test(txt(d.produto))) return ['Gessagem', SUC_ICO.calagem, '#B5651D'];
+    if (d.momento === 'Correção do solo') return ['Correção', SUC_ICO.correcao, '#B5651D'];
+    return [d.momento === 'Cobertura' ? 'Adubação de cobertura' : 'Adubação', ICONES.op_adubacao, OP_TIPOS.adubacao.cor];
+  }
+  if (o.tipo === 'pulverizacao') return [d.finalidade && d.finalidade !== 'Outros' ? d.finalidade : 'Pulverização', ICONES.op_pulverizacao, OP_TIPOS.pulverizacao.cor];
+  if (o.tipo === 'colheita') return ['Colheita', ICONES.op_colheita, OP_TIPOS.colheita.cor];
+  if (o.tipo === 'semeadura') return ['Semeadura', ICONES.op_semeadura, OP_TIPOS.semeadura.cor];
+  const desc = txt(d.descricao).trim();
+  if (/escarifica|subsola/i.test(desc)) return [/subsola/i.test(desc) ? 'Subsolagem' : 'Escarificação', SUC_ICO.escarificacao, '#6B6F62'];
+  if (/calc[aá]rio|calagem/i.test(desc)) return ['Calagem', SUC_ICO.calagem, '#B5651D'];
+  if (SUC_PECUARIA.test(desc)) return ['Pastejo', SUC_ICO.gado, '#8A5A3A'];
+  return [desc ? (desc.length > 26 ? desc.slice(0, 25) + '…' : desc) : 'Outra operação', SUC_ICO.outra, OP_TIPOS.outra.cor];
+}
+const sucSvg = (paths, cor) => `<i class="tl-ico" style="background:${cor}"><svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg></i>`;
+const sucMes = d => { if (!d) return ''; const [a, m] = String(d).slice(0, 10).split('-'); return `${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+m - 1]}/${a.slice(2)}`; };
+
+// t: talhão; ops: operações do talhão (todas as safras); safrasTal: safras do talhão [{id, nome}]; nomes: safras escolhidas (nomes, em ordem)
+function relSucessao(t, ops, safrasTal, nomes){
+  const porNome = new Map(safrasTal.map(s => [s.id, s.nome]));
+  const cols = nomes.map(n => ({ nome: n, ops: ops.filter(o => porNome.get(o.safra_id) === n).sort((a, b) => a.data_inicio < b.data_inicio ? -1 : a.data_inicio > b.data_inicio ? 1 : 0) }))
+    .filter(c => c.ops.length || REL.sucVazias);
+  if (!cols.length) return `<div class="rel-bloco"><p class="hint">Nenhuma operação de manejo lançada nas safras escolhidas.</p></div>`;
+  const extras = new Map(), culturas = new Map();
+  const colHtml = c => {
+    const sem = c.ops.filter(o => o.tipo === 'semeadura' && (o.dados || {}).cultura);
+    const pec = c.ops.filter(o => o.tipo === 'outra' && SUC_PECUARIA.test((o.dados || {}).descricao || ''));
+    const solo = c.ops.filter(o => REL.sucTipos[o.tipo] && o.tipo !== 'semeadura' && !(o.tipo === 'outra' && SUC_PECUARIA.test((o.dados || {}).descricao || '')));
+    const barras = sem.map(o => { const d = o.dados, cor = corCultura(d.cultura, extras); culturas.set(d.cultura, cor);
+      const colh = c.ops.find(x => x.tipo === 'colheita' && x.data_inicio >= o.data_inicio && (!(x.dados || {}).cultura || cultChave(x.dados.cultura) === cultChave(d.cultura)) && (x.dados || {}).produtividade);
+      const u = colh ? (OP_UN_PROD.find(x => x[0] === colh.dados.unidade) || OP_UN_PROD[0])[1].split(' ')[0] : '';
+      return `<div class="tl-cult ${o.status === 'planejada' ? 'plan' : ''}" title="${escHtml(d.cultura)}${d.cultivar ? ' · ' + escHtml(d.cultivar) : ''} · semeadura ${dataBRm(o.data_inicio)}">
+        <div class="tl-barra" style="--c:${cor}"><span>${escHtml(d.cultura)}</span></div>
+        <small>${d.cultivar ? escHtml(d.cultivar) + '<br>' : ''}${sucMes(o.data_inicio)}${colh ? `<br><b>${f1(colh.dados.produtividade)} ${u}</b>` : ''}</small></div>`; }).join('');
+    const chips = solo.map(o => { const [nome, paths, cor] = sucRotulo(o), r = opResumo(o);
+      return `<div class="tl-op ${o.status === 'planejada' ? 'plan' : ''}">${sucSvg(paths, cor)}<span><b>${escHtml(nome)}</b><small>${dataBRm(o.data_inicio)}${o.status === 'planejada' ? ' · planejada' : ''}${REL.sucResumo && r ? '<br>' + escHtml(r.length > 60 ? r.slice(0, 58) + '…' : r) : ''}</small></span></div>`; }).join('');
+    return `<div class="tl-col"><div class="tl-ceu">${pec.length && REL.sucTipos.outra ? `<div class="tl-pec" title="${escHtml(pec.map(o => (o.dados || {}).descricao).join(' · '))}">${sucSvg(SUC_ICO.gado, '#8A5A3A')}<small>${escHtml(pec.map(o => sucMes(o.data_inicio)).join(', '))}</small></div>` : ''}
+        <div class="tl-cults">${REL.sucTipos.semeadura ? (barras || '<span class="tl-vazio">sem semeadura lançada</span>') : ''}</div></div>
+      <div class="tl-solo">${chips || '<span class="tl-vazio">—</span>'}</div><div class="tl-safra">${escHtml(c.nome)}</div></div>`;
+  };
+  // até 5 safras por faixa, para caber na página
+  const faixas = []; for (let i = 0; i < cols.length; i += 5) faixas.push(cols.slice(i, i + 5));
+  let h = `<div class="rel-bloco tl">${faixas.map(f => `<div class="tl-grid" style="grid-template-columns:repeat(${f.length}, minmax(0, 1fr))">${f.map(colHtml).join('')}</div>`).join('')}
+    ${culturas.size ? `<div class="tl-leg">${[...culturas].map(([n, c]) => `<span><i style="background:${c}"></i>${escHtml(n)}</span>`).join('')}<span class="tl-leg-plan"><i></i>planejada</span></div>` : ''}</div>`;
+  if (REL.sucTab) {
+    const linhas = cols.flatMap(c => c.ops.filter(o => REL.sucTipos[o.tipo]).map(o => [escHtml(c.nome), dataBRm(o.data_inicio), escHtml(sucRotulo(o)[0]), o.status === 'planejada' ? 'Planejada' : 'Realizada', escHtml(opResumo(o)), o.custo_ha !== null && o.custo_ha !== undefined ? fmt(+o.custo_ha, 2) : '—']));
+    if (linhas.length) h += `<div class="rel-bloco"><h3>Operações por safra</h3>${relTab(['Safra', 'Data', 'Operação', 'Situação', 'Resumo técnico', 'R$/ha'], linhas, [5])}</div>`;
+  }
+  return h;
 }
 
 /* ================= HELPERS ================= */
