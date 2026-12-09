@@ -538,6 +538,13 @@
   .sl-leg{ display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; } .sl-leg i{ display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-1px; border:1px solid rgba(0,0,0,.2); } .sl-leg small{ color:var(--ink-soft); }
   .sl-rampa{ display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--ink-soft); } .sl-rampa i{ flex:1; min-width:200px; height:10px; border-radius:5px; }
   .pen-prev{ border-radius:8px; padding:8px 10px; margin:0 0 10px; font-size:12.5px; line-height:1.5; } .pen-prev:empty{ display:none; } .pen-prev.ok{ background:#EEF3E6; color:var(--ink); } .pen-prev.erro{ background:#FBEAE5; color:#8A2B12; }
+  .pen-rot span{ position:absolute; transform:translate(-50%, -100%); margin-top:-4px; background:rgba(255,255,255,.88); color:#1d1a14; font:600 11px 'IBM Plex Mono',monospace; padding:1px 6px; border-radius:9px; box-shadow:0 1px 4px rgba(0,0,0,.35); white-space:nowrap; }
+  .pen-rot span::after{ content:''; position:absolute; left:50%; bottom:-5px; transform:translateX(-50%); border:5px solid transparent; border-bottom:0; border-top-color:rgba(255,255,255,.88); }
+  .pen-escala{ position:relative; display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--ink-soft); } .pen-escala i{ flex:1; min-width:220px; height:12px; border-radius:3px; }
+  .pen-crit{ position:absolute; top:-14px; margin-left:24px; font-size:10px; color:#A50026; }
+  .pen-ctrl{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; font-size:11.5px; } .pen-ctrl .tr-chip{ font-size:11px; padding:3px 9px; } .pen-est{ color:var(--ink-soft); } .pen-est b{ color:var(--ink); }
+  #penLeg .pen-prof{ display:inline-flex !important; align-items:center; gap:6px; margin:0 4px 0 0 !important; font:500 11.5px 'IBM Plex Sans',sans-serif !important; text-transform:none !important; letter-spacing:0 !important; color:var(--ink-soft); }
+  #penLeg .pen-prof select{ width:auto !important; min-width:0; height:auto; padding:3px 26px 3px 8px !important; font:600 12px 'IBM Plex Sans',sans-serif !important; border-radius:999px; }
   .pen-perfil{ width:100%; height:auto; margin:4px 0 10px; }
   .pen-dig input{ padding:4px 6px; font-size:12px; } .pen-dig th{ font-size:11px; white-space:nowrap; }
   .sl-grade-wrap{ overflow:auto; max-height:62vh; border:1px solid var(--line); border-radius:8px; }
@@ -4421,18 +4428,64 @@ async function penCarregar(forcar){
 // camadas de 10 cm até a maior profundidade lida (máx. 60 cm)
 function penCamadas(L){ const mx = Math.min(60, Math.max(10, ...L.pontos.flatMap(p => p.leituras.map(r => r[0])))); const c = []; for (let a = 0; a < mx; a += 10) c.push([a, a + 10]); return c; }
 function penValor(p, [a, b]){ const l = p.leituras.filter(r => r[0] > a && r[0] <= b).map(r => r[1]); return l.length ? l.reduce((x, y) => x + y, 0) / l.length : null; }
+function penMetrosPorUnidade(){ const [minx, miny, maxx, maxy] = GEO.bbox; return (maxx - minx) * 111320 * Math.cos((miny + maxy) / 2 * Math.PI / 180) / GEO.viewBox[2]; }
 function penXY(lat, lon){ const [minx, miny, maxx, maxy] = GEO.bbox, W = GEO.viewBox[2], H = GEO.viewBox[3]; return [(lon - minx) / (maxx - minx) * W, H - (lat - miny) / (maxy - miny) * H]; }
 // superfície por inverso da distância (IDW, potência 2) dentro do talhão
-function penGrade(pts){
-  const W = GEO.viewBox[2], H = GEO.viewBox[3], passo = 6, cols = Math.ceil(W / passo) + 1, rows = Math.ceil(H / passo) + 1, g = new Float32Array(cols * rows);
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const x = c * passo, y = r * passo; let sw = 0, sv = 0, exato = null;
-    for (const p of pts) { const d2 = (p.x - x) ** 2 + (p.y - y) ** 2; if (d2 < 1) { exato = p.v; break; } const w = 1 / d2; sw += w; sv += w * p.v; }
-    g[r * cols + c] = exato ?? sv / sw; }
-  return { g, cols, rows, passo };
+// ---- interpolação: krigagem ordinária com semivariograma esférico ajustado automaticamente;
+//      inverso da distância (IDW) quando há poucos pontos ou não há estrutura espacial ----
+function semivarEsferico(h, c0, c1, a){ return h <= 0 ? 0 : h >= a ? c0 + c1 : c0 + c1 * (1.5 * h / a - 0.5 * (h / a) ** 3); }
+function ajustarVariograma(pts){
+  const n = pts.length, d = [], g = []; let dmax = 0;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const h = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y); d.push(h); g.push(.5 * (pts[i].v - pts[j].v) ** 2); dmax = Math.max(dmax, h); }
+  const nb = 10, lim = dmax * .6, bins = Array.from({ length: nb }, () => [0, 0, 0]);
+  d.forEach((h, k) => { if (h > lim) return; const b = Math.min(nb - 1, Math.floor(h / lim * nb)); bins[b][0] += h; bins[b][1] += g[k]; bins[b][2]++; });
+  const emp = bins.filter(b => b[2] >= 3).map(b => [b[0] / b[2], b[1] / b[2], b[2]]);
+  const vari = pts.reduce((a, p) => a + p.v * p.v, 0) / n - (pts.reduce((a, p) => a + p.v, 0) / n) ** 2;
+  if (emp.length < 3) return null;
+  let best = null;
+  for (let k = 1; k <= 30; k++) { const a = lim * k / 20;
+    // mínimos quadrados ponderados (pelo nº de pares) para c0 e c1 com o alcance fixo
+    let s11 = 0, s12 = 0, s22 = 0, t1 = 0, t2 = 0; emp.forEach(([h, y, w]) => { const f = h >= a ? 1 : 1.5 * h / a - .5 * (h / a) ** 3; s11 += w; s12 += w * f; s22 += w * f * f; t1 += w * y; t2 += w * y * f; });
+    const det = s11 * s22 - s12 * s12; if (Math.abs(det) < 1e-12) continue;
+    let c0 = (t1 * s22 - t2 * s12) / det, c1 = (s11 * t2 - s12 * t1) / det;
+    if (c0 < 0) { c0 = 0; c1 = t2 / s22; } if (c1 < 0) { c1 = 0; c0 = t1 / s11; }
+    const sse = emp.reduce((x, [h, y, w]) => x + w * (y - semivarEsferico(h, c0, c1, a)) ** 2, 0);
+    if (!best || sse < best.sse) best = { c0, c1, a, sse };
+  }
+  if (!best || best.c1 <= 1e-9 || best.c1 < .1 * (best.c0 + best.c1) || vari <= 0) return null;   // sem estrutura espacial: IDW
+  return best;
 }
+// inversa por eliminação de Gauss-Jordan (matriz pequena: até algumas centenas de pontos)
+function matrizInversa(A){
+  const n = A.length, M = A.map((r, i) => [...r, ...Array.from({ length: n }, (_, j) => +(i === j))]);
+  for (let c = 0; c < n; c++) { let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-12) return null; [M[c], M[p]] = [M[p], M[c]];
+    const d = M[c][c]; for (let k = 0; k < 2 * n; k++) M[c][k] /= d;
+    for (let r = 0; r < n; r++) if (r !== c && M[r][c]) { const f = M[r][c]; for (let k = 0; k < 2 * n; k++) M[r][k] -= f * M[c][k]; } }
+  return M.map(r => r.slice(n));
+}
+function penGrade(pts){
+  const W = GEO.viewBox[2], H = GEO.viewBox[3], passo = 4, cols = Math.ceil(W / passo) + 1, rows = Math.ceil(H / passo) + 1, g = new Float32Array(cols * rows);
+  const vmin = Math.min(...pts.map(p => p.v)), vmax = Math.max(...pts.map(p => p.v));
+  const vg = pts.length >= 6 && pts.length <= 400 ? ajustarVariograma(pts) : null;
+  let lam = null;
+  if (vg) {   // krigagem ordinária: [Γ 1; 1ᵀ 0]·[w; μ] = [γ0; 1]  →  z = λ·[γ0; 1], com λ = A⁻¹·[v; 0]
+    const n = pts.length, A = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: n + 1 }, (_, j) => i === n || j === n ? (i === n && j === n ? 0 : 1) : (i === j ? 0 : semivarEsferico(Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y), vg.c0, vg.c1, vg.a))));
+    const inv = matrizInversa(A);
+    if (inv) { const v = [...pts.map(p => p.v), 0]; lam = inv.map(r => r.reduce((a, x, k) => a + x * v[k], 0)); }
+  }
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const x = c * passo, y = r * passo; let z;
+    if (lam) { z = lam[pts.length]; for (let i = 0; i < pts.length; i++) z += lam[i] * semivarEsferico(Math.hypot(pts[i].x - x, pts[i].y - y), vg.c0, vg.c1, vg.a); }
+    else { let sw = 0, sv = 0; z = null; for (const p of pts) { const d2 = (p.x - x) ** 2 + (p.y - y) ** 2; if (d2 < 1) { z = p.v; break; } const w = 1 / d2; sw += w; sv += w * p.v; } z = z ?? sv / sw; }
+    g[r * cols + c] = Math.min(vmax, Math.max(vmin, z)); }
+  return { g, cols, rows, passo, metodo: lam ? 'krigagem' : 'idw', vg };
+}
+// faixas de cor do mapa de resistência (verde = baixa, vermelho = alta)
+const RAMP_RP = ['#00602F', '#1A9850', '#66BD63', '#A6D96A', '#D9EF8B', '#FEE08B', '#FDAE61', '#F46D43', '#D73027', '#A50026'];
+const penFaixa = (v, mn, mx, nf = 12) => { const t = mx > mn ? Math.max(0, Math.min(.9999, (v - mn) / (mx - mn))) : .5; return interpolarCor(RAMP_RP, (Math.floor(t * nf) + .5) / nf); };
 function panelCompactacao(){
   if (SL.pen.talhao !== CURRENT_TALHAO_ID) return `<div class="hint" style="padding:40px 0;text-align:center">Carregando levantamentos…</div>`;
-  return `<div class="grid map-layout"><div class="card"><h3>Resistência à penetração <span class="tag">MPa</span> <span class="tabs-sub rl-abas" id="penAbas"></span></h3><div id="penMap"></div><div id="penLeg"></div></div><div class="card" id="penSide"></div></div>`;
+  return `<div class="grid map-layout"><div class="card"><h3>Resistência à penetração <span class="tag" id="penTag">MPa</span></h3><div id="penMap"></div><div id="penLeg"></div></div><div class="card" id="penSide"></div></div>`;
 }
 async function afterCompactacao(){
   if (SL.pen.talhao !== CURRENT_TALHAO_ID) { await penCarregar(); if (state.tab === 'fs_compactacao') renderPanel(); return; }
@@ -4446,8 +4499,7 @@ async function afterCompactacao(){
   }
   const cams = penCamadas(L); if (SL.pen.camada >= cams.length) SL.pen.camada = 0;
   const cam = cams[SL.pen.camada], pts = L.pontos.map(p => { const [x, y] = penXY(p.lat, p.lon); return { x, y, v: penValor(p, cam), id: p.id, p }; }).filter(p => p.v !== null);
-  document.getElementById('penAbas').innerHTML = cams.map((c, i) => `<button data-pen-cam="${i}" class="${i === SL.pen.camada ? 'active' : ''}">${c[0]}–${c[1]} cm</button>`).join('');
-  document.getElementById('penAbas').onclick = e => { const b = e.target.closest('[data-pen-cam]'); if (b) { SL.pen.camada = +b.dataset.penCam; renderPanel(); } };
+  document.getElementById('penTag').textContent = `MPa · ${cam[0]}–${cam[1]} cm`;
   // estatística por camada: média e % da área (células da grade dentro do talhão) acima de 2 MPa
   const porCam = cams.map(c => { const ps = L.pontos.map(p => { const [x, y] = penXY(p.lat, p.lon); return { x, y, v: penValor(p, c) }; }).filter(p => p.v !== null);
     if (!ps.length) return null; const G = penGrade(ps); let n = 0, n2 = 0, mx = 0;
@@ -4455,20 +4507,34 @@ async function afterCompactacao(){
     ps.forEach(p => mx = Math.max(mx, p.v)); return { media: ps.reduce((a, p) => a + p.v, 0) / ps.length, max: mx, acima: n ? n2 / n : 0, n: ps.length }; });
   const G = penGrade(pts), cv = document.createElement('canvas'); cv.width = G.cols; cv.height = G.rows;
   const ctx = cv.getContext('2d'), img = ctx.createImageData(G.cols, G.rows);
-  for (let k = 0; k < G.g.length; k++) { const c = hexRgb(slClasseDe(CL_RP, G.g[k]).cor); img.data[k * 4] = c[0]; img.data[k * 4 + 1] = c[1]; img.data[k * 4 + 2] = c[2]; img.data[k * 4 + 3] = 235; }
+  // escala: da camada (mín.–máx. interpolado dentro do talhão) ou fixa de 0 a 6 MPa, para comparar camadas
+  let gmin = Infinity, gmax = -Infinity;
+  for (let rr = 0; rr < G.rows; rr++) for (let k = 0; k < G.cols; k++) if (pontoNoPoligono(k * G.passo, rr * G.passo, GEO.field)) { const v = G.g[rr * G.cols + k]; gmin = Math.min(gmin, v); gmax = Math.max(gmax, v); }
+  if (!Number.isFinite(gmin)) { gmin = Math.min(...pts.map(p => p.v)); gmax = Math.max(...pts.map(p => p.v)); }
+  const [emin, emax] = SL.pen.escalaFixa ? [0, 6] : [Math.floor(gmin * 10) / 10, Math.ceil(gmax * 10) / 10];
+  for (let k = 0; k < G.g.length; k++) { const c = hexRgb(penFaixa(G.g[k], emin, emax)); img.data[k * 4] = c[0]; img.data[k * 4 + 1] = c[1]; img.data[k * 4 + 2] = c[2]; img.data[k * 4 + 3] = 255; }
   ctx.putImageData(img, 0, 0);
   const fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z';
   const interno = `<defs><clipPath id="clipPen"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#clipPen)"><image href="${cv.toDataURL('image/png')}" x="${-G.passo / 2}" y="${-G.passo / 2}" width="${G.cols * G.passo}" height="${G.rows * G.passo}" preserveAspectRatio="none"/></g>
-    ${pts.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="5" fill="#fff" stroke="#1d1a14" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}`;
+    `;
   if (GEO.bbox) mapa.innerHTML = registrarMapaLeaflet({ svgInterno: interno, semPontos: true, rotuloCamada: 'RP', aoIniciar: (m, aj) => {
+    // valor medido em cada ponto, como etiqueta
+    if (SL.pen.rotulos !== false) pts.forEach(p => window.L.marker([p.p.lat, p.p.lon], { interactive: false, keyboard: false,
+      icon: window.L.divIcon({ className: 'pen-rot', html: `<span>${fmt(p.v, 2)}</span>`, iconSize: [0, 0] }) }).addTo(m));
     const tip = document.getElementById('zoneTooltip');
     m.on('mousemove', e => { const [x, y] = aj.toVB(e.latlng); if (!pontoNoPoligono(x, y, GEO.field)) { tip.style.display = 'none'; return; }
       const c = Math.round(x / G.passo), r = Math.round(y / G.passo), v = G.g[r * G.cols + c]; if (v === undefined) return;
       tip.style.display = 'block'; tip.style.left = (e.originalEvent.pageX + 14) + 'px'; tip.style.top = (e.originalEvent.pageY + 10) + 'px';
-      tip.innerHTML = `${fmt(v, 2)} MPa · ${slClasseDe(CL_RP, v).nome.split(' (')[0]}<br><small>${cam[0]}–${cam[1]} cm</small>`; });
+      tip.innerHTML = `<b>${fmt(v, 2)} MPa</b> · ${slClasseDe(CL_RP, v).nome.split(' (')[0]}<br><small>${cam[0]}–${cam[1]} cm · interpolado</small>`; });
     m.on('mouseout', () => { tip.style.display = 'none'; }); } });
   else mapa.innerHTML = `<svg class="fieldmap" viewBox="${GEO.viewBox.join(' ')}" xmlns="http://www.w3.org/2000/svg">${interno}<path class="field-outline" d="${fieldD}"/></svg>`;
-  document.getElementById('penLeg').innerHTML = `<div class="sl-leg">${CL_RP.map(c => `<span><i style="background:${c.cor}"></i>${c.nome}</span>`).join('')}</div>`;
+  const nf = 12, faixas = Array.from({ length: nf }, (_, k) => interpolarCor(RAMP_RP, (k + .5) / nf));
+  const vs = pts.map(p => p.v), med = vs.reduce((a, b) => a + b, 0) / vs.length, dp = Math.sqrt(vs.reduce((a, b) => a + (b - med) ** 2, 0) / Math.max(1, vs.length - 1));
+  document.getElementById('penLeg').innerHTML = `<div class="pen-escala"><span>${fmt(emin, 1)}</span><i style="background:linear-gradient(90deg, ${faixas.map((c, k) => `${c} ${(k * 100 / nf).toFixed(2)}%, ${c} ${((k + 1) * 100 / nf).toFixed(2)}%`).join(', ')})"></i><span>${fmt(emax, 1)} MPa</span></div>
+    <div class="pen-ctrl"><label class="pen-prof">Profundidade <select id="penCam">${cams.map((c, i) => `<option value="${i}" ${i === SL.pen.camada ? 'selected' : ''}>${c[0]}–${c[1]} cm</option>`).join('')}</select></label><button class="tr-chip" data-pen-escala aria-pressed="${!!SL.pen.escalaFixa}">Escala fixa 0–6 MPa</button><button class="tr-chip" data-pen-rot aria-pressed="${SL.pen.rotulos !== false}">Valores nos pontos</button>
+    <span class="pen-est">Média <b>${fmt(med, 2)}</b> · D.P. <b>${fmt(dp, 2)}</b> · C.V. <b>${fmt(med ? 100 * dp / med : 0, 0)}%</b></span></div>`;
+  document.getElementById('penCam').onchange = e => { SL.pen.camada = +e.target.value; renderPanel(); };
+  document.getElementById('penLeg').onclick = e => { if (e.target.closest('[data-pen-escala]')) { SL.pen.escalaFixa = !SL.pen.escalaFixa; renderPanel(); } if (e.target.closest('[data-pen-rot]')) { SL.pen.rotulos = SL.pen.rotulos === false; renderPanel(); } };
   // perfil médio
   const ok = porCam.map((x, i) => [cams[i], x]).filter(([, x]) => x), maxV = Math.max(3, ...ok.map(([, x]) => x.max)), Wc = 300, Hc = 200, mx = 46, my = 14, iw = Wc - mx - 12, ih = Hc - my - 26;
   const X = v => mx + iw * v / maxV, Y = p => my + ih * p / cams[cams.length - 1][1];
@@ -4486,15 +4552,16 @@ async function afterCompactacao(){
   const indic = critica ? `Camada mais crítica: <b>${critica[0][0]}–${critica[0][1]} cm</b>, com ${fmt(critica[1].acima * 100, 0)}% da área acima de 2 MPa. Avalie descompactação mecânica (escarificação) logo abaixo dessa camada, cerca de ${critica[0][1] + 5} cm, e plantas de raiz agressiva (braquiária, nabo forrageiro) para manter a estrutura. Confira a umidade do solo na leitura: solo seco aumenta a resistência.`
     : `Nenhuma camada até 40 cm tem 30% ou mais da área acima de 2 MPa. Mantenha o plantio direto com rotação e cobertura; descompactação mecânica não é indicada por este levantamento.`;
   side.innerHTML = `<h3>Compactação do solo</h3>${lista}${botoes}
-    <p class="hint" style="margin-top:0">${L.origem ? escHtml(L.origem) + ' · ' : ''}${L.umidade ? 'umidade: ' + escHtml(L.umidade) + ' · ' : ''}${L.pontos.length} pontos. Mapa interpolado (inverso da distância) da camada ${cam[0]}–${cam[1]} cm.</p>
+    <p class="hint" style="margin-top:0">${L.origem ? escHtml(L.origem) + ' · ' : ''}${L.umidade ? 'umidade: ' + escHtml(L.umidade) + ' · ' : ''}${L.pontos.length} pontos. Mapa da camada ${cam[0]}–${cam[1]} cm interpolado por ${G.metodo === 'krigagem' ? `<b>krigagem ordinária</b> (semivariograma esférico: efeito pepita ${fmt(G.vg.c0, 3)}, patamar ${fmt(G.vg.c0 + G.vg.c1, 3)}, alcance ~${fmt(G.vg.a * penMetrosPorUnidade(), 0)} m)` : '<b>inverso do quadrado da distância</b> (poucos pontos ou sem dependência espacial para a krigagem)'}.</p>
     ${perfil}
     <table><thead><tr><th>Camada</th><th class="num">Média</th><th class="num">Máx.</th><th class="num">Área &gt; 2 MPa</th></tr></thead><tbody>${cams.map((c, i) => { const x = porCam[i];
-      return `<tr class="${i === SL.pen.camada ? 'ex-on' : ''}"><td>${c[0]}–${c[1]} cm</td><td class="num">${x ? fmt(x.media, 2) : '—'}</td><td class="num">${x ? fmt(x.max, 2) : '—'}</td><td class="num">${x ? fmt(x.acima * 100, 0) + '%' : '—'}</td></tr>`; }).join('')}</tbody></table>
+      return `<tr class="${i === SL.pen.camada ? 'ex-on' : ''}" data-pen-cam="${i}" style="cursor:pointer" title="Ver no mapa"><td>${c[0]}–${c[1]} cm</td><td class="num">${x ? fmt(x.media, 2) : '—'}</td><td class="num">${x ? fmt(x.max, 2) : '—'}</td><td class="num">${x ? fmt(x.acima * 100, 0) + '%' : '—'}</td></tr>`; }).join('')}</tbody></table>
     <div class="note" style="margin-top:10px">${indic}</div>
     <p class="hint">Referência: 2 MPa é o limite crítico mais usado para restrição ao crescimento das raízes (Taylor et al., 1966; Tormena et al., 1998).</p>`;
   penLigar(L);
 }
 function penLigar(L){
+  const side = document.getElementById('penSide'); if (side) side.onclick = e => { const tr = e.target.closest('tr[data-pen-cam]'); if (tr) { SL.pen.camada = +tr.dataset.penCam; renderPanel(); } };
   const sel = document.getElementById('penSel'); if (sel) sel.onchange = e => { SL.pen.sel = e.target.value; SL.pen.camada = 0; renderPanel(); };
   document.getElementById('penImp').onclick = () => penImportar();
   document.getElementById('penDig').onclick = () => penDigitar();
