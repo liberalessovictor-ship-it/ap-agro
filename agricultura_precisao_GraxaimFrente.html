@@ -607,6 +607,11 @@
     .cmp-host.lado{ height:auto; } .cmp-par{ position:static; grid-template-columns:1fr; grid-auto-rows:420px; } .cmp-par .cmp-leg{ max-width:calc(100% - 70px); } }
   .rel-grade > h4.rel-gtit{ grid-column:1 / -1; margin:6px 0 -4px; padding-bottom:4px; border-bottom:1px solid var(--line, #e4e0d2); font-size:14px; }
   .rel-grade > h4.rel-gtit small{ display:block; font-weight:400; color:var(--ink-soft); font-size:11.5px; margin-top:2px; }
+  /* abas dos indicadores numa linha só (rolam na horizontal) para não cobrir os botões do mapa */
+  .lf-over > .card:first-child > h3:has(.rl-abas){ display:flex; align-items:center; gap:4px; }
+  .lf-over > .card:first-child > h3:has(.rl-abas) > span:first-child, .lf-over > .card:first-child > h3:has(.rl-abas) > .tag{ white-space:nowrap; flex:none; }
+  .lf-over > .card:first-child > h3 .rl-abas{ flex-wrap:nowrap; overflow-x:auto; min-width:0; scrollbar-width:thin; }
+  .lf-over > .card:first-child > h3 .rl-abas button{ flex:none; }
 </style>
 </head>
 <body>
@@ -4152,6 +4157,16 @@ function relSoloMapas(tab){
         cor = i => vs[i] === null ? '#C9C4AF' : interpolarCor(rampa, mx > mn ? (vs[i] - mn) / (mx - mn) : .5);
         leg = relRampa(rampa, fmt(mn, dec), fmt(mx, dec) + (un ? ' ' + un : '')); } }
     const num = vs.filter(v => typeof v === 'number'), fv = v => x.fmt ? x.fmt(v) : fmt(v, dec) + (un ? ' ' + un : '');
+    // física: superfície interpolada a partir dos pontos com resultado
+    const gr = tab.startsWith('fs_') ? slGradeFisica(x, vs) : null;
+    if (gr) {
+      const lg = gr.cont ? relRampa(x.inverso ? [...RAMP_NEUTRO].reverse() : RAMP_NEUTRO, fmt(gr.mn, dec), fmt(gr.mx, dec) + (un ? ' ' + un : ''))
+        : relLegenda((x.cat ? Object.keys(x.cores).map(c => [x.cores[c], c]) : gr.cls.map(c => [c.cor, c.nome])).filter(([c, n]) => gr.area[n]).map(([c, n]) => [c, n, fmt(gr.area[n], 1) + ' ha']));
+      const pts = DATA.samples.map((s, i) => vs[i] !== null && s.lat !== null && s.lat !== undefined ? (([px, py]) => ({ x: px, y: py, r: 2.5 }))(penXY(+s.lat, +s.lon)) : null).filter(Boolean);
+      const resumoG = num.length ? `${num.length} ponto(s) · média ${fv(num.reduce((a, b) => a + b, 0) / num.length)} · ${fv(Math.min(...num))} a ${fv(Math.max(...num))}` : `${vs.filter(v => v !== null).length} ponto(s)`;
+      h += `<div class="rel-bloco rel-meia"><h3>${escHtml(x.nome)}${un ? ` <small>${escHtml(un)}</small>` : ''}</h3>${relSvgCampo(gr.imagem, pts)}${lg}<p class="hint">${resumoG} · ${gr.metodo}</p></div>`;
+      continue;
+    }
     const resumo = num.length ? `${num.length} ponto(s) · média ${fv(num.reduce((a, b) => a + b, 0) / num.length)} · ${fv(Math.min(...num))} a ${fv(Math.max(...num))}` : `${vs.filter(v => v !== null).length} ponto(s)`;
     h += `<div class="rel-bloco rel-meia"><h3>${escHtml(x.nome)}${un ? ` <small>${escHtml(un)}</small>` : ''}</h3>${relMapaZonas((s, i) => cor(i))}${leg}<p class="hint">${resumo}</p></div>`;
   }
@@ -4426,7 +4441,8 @@ function classeTextural(ar, si, sa){
 }
 function slTextura(s){
   const ar = slPct(s, slAttr(/argila/)), sa = slPct(s, slAttr(/areia/, /fina|grossa/)), siA = slAttr(/silte/);
-  const si = siA ? slPct(s, siA) : (ar !== null && sa !== null ? Math.max(0, 100 - ar - sa) : null);
+  // silte do laudo; sem ele no ponto, por diferença (100 − argila − areia)
+  const siL = siA ? slPct(s, siA) : null, si = siL !== null ? siL : (ar !== null && sa !== null ? Math.max(0, 100 - ar - sa) : null);
   return { ar, si, sa, classe: classeTextural(ar, si, sa) };
 }
 // classe de argila do Manual de Calagem e Adubação RS/SC (CQFS-RS/SC, 2016), usada na interpretação do fósforo
@@ -4457,7 +4473,7 @@ const SOLO_MENUS = {
     inds: [
       { k: 'dsrel', nome: 'Densidade × limite crítico', classes: CL_DSREL, v: s => { const d = slDs(s); return d === null ? null : d / dsCritica(slTextura(s).ar); },
         fmt: v => fmt(v * 100, 0) + '% do limite', ref: 'Limite crítico pela argila (Reichert et al., 2003): > 55% argila 1,30–1,40; 20–55% 1,40–1,50; < 20% 1,70–1,80 g/cm³ (usado o meio da faixa).' },
-      { k: 'ds', nome: 'Densidade do solo', un: 'g/cm³', v: slDs, dec: 2 },
+      { k: 'ds', nome: 'Densidade do solo', un: 'g/cm³', v: slDs, dec: 2, inverso: true },
       { k: 'pt', nome: 'Porosidade total', un: '%', v: s => { const a = slAttr(/porosidade total|^pt\b|volume total de poros/); if (a) return slVol(s, a); const d = slDs(s); return d === null ? null : 100 * (1 - d / SL.dp); }, ref: 'Sem porosidade no laudo, é estimada por 1 − Ds/Dp (Dp = 2,65 g/cm³).' },
       { k: 'macro', nome: 'Macroporosidade', un: '%', classes: CL_MACRO, v: s => slVol(s, slAttr(/macropor/)), ref: 'Abaixo de 10% (0,10 m³/m³) a aeração das raízes fica limitada.' },
       { k: 'micro', nome: 'Microporosidade', un: '%', v: s => slVol(s, slAttr(/micropor/)) },
@@ -4548,15 +4564,31 @@ function afterSolo(tab){
   else { const v = vs.filter(x => x !== null), mn = Math.min(...v), mx = Math.max(...v), rampa = d.inverso ? [...RAMP_NEUTRO].reverse() : RAMP_NEUTRO;
     cor = (s, i) => vs[i] === null ? '#C9C4AF' : interpolarCor(rampa, mx > mn ? (vs[i] - mn) / (mx - mn) : .5);
     leg.innerHTML = `<div class="sl-rampa"><span>${fmt(mn, dec)}</span><i style="background:linear-gradient(90deg, ${rampa.join(',')})"></i><span>${fmt(mx, dec)}${d.un ? ' ' + d.un : ''}</span></div>`; }
-  el.innerHTML = renderFieldMap(cor);
-  attachMapEvents(el, s => { const i = DATA.samples.indexOf(s), c = cls && !d.cat ? slClasseDe(cls, vs[i]) : null; return `<b>Zona ${escHtml(String(s.id))}</b><br>${d.nome}: ${escHtml(f(vs[i]))}${c ? ` · ${c.nome}` : ''}`; });
+  // Física do solo: superfície interpolada a partir dos pontos com resultado (como a Compactação)
+  const gr = tab.startsWith('fs_') ? slGradeFisica(d, vs) : null;
+  if (gr) {
+    area = gr.area;
+    if (gr.cont) { const rampa = d.inverso ? [...RAMP_NEUTRO].reverse() : RAMP_NEUTRO;
+      leg.innerHTML = `<div class="sl-rampa"><span>${fmt(gr.mn, dec)}</span><i style="background:linear-gradient(90deg, ${rampa.join(',')})"></i><span>${fmt(gr.mx, dec)}${d.un ? ' ' + d.un : ''}</span></div>`; }
+    else { const itens = d.cat ? Object.keys(d.cores).map(c => [d.cores[c], c]) : cls.map(c => [c.cor, c.nome]);
+      leg.innerHTML = `<div class="sl-leg">${itens.filter(([c, n]) => area[n]).map(([c, n]) => `<span><i style="background:${c}"></i>${escHtml(n)} <small>${fmt(area[n], 1)} ha</small></span>`).join('')}</div>`; }
+    leg.innerHTML += `<p class="hint" style="margin:4px 0 0">Interpolado por ${gr.metodo} a partir de ${gr.n} pontos com resultado.</p>`;
+    el.innerHTML = registrarMapaLeaflet({ svgInterno: gr.interno('clipSlF'), rotuloCamada: d.nome, aoIniciar: (m, aj) => {
+      const tip = document.getElementById('zoneTooltip');
+      m.on('mousemove', e => { const [x, y] = aj.toVB(e.latlng), k = gr.em(x, y); if (k < 0 || !pontoNoPoligono(x, y, GEO.field)) { tip.style.display = 'none'; return; }
+        const v = gr.valor(k), c = !d.cat && cls ? slClasseDe(cls, v) : null;
+        tip.style.display = 'block'; tip.style.left = (e.originalEvent.pageX + 14) + 'px'; tip.style.top = (e.originalEvent.pageY + 10) + 'px';
+        tip.innerHTML = `<b>${escHtml(d.cat ? (v || '—') : f(v))}</b>${c ? ' · ' + escHtml(c.nome) : ''}<br><small>${escHtml(d.nome)} · interpolado</small>`; });
+      m.on('mouseout', () => { tip.style.display = 'none'; }); } });
+  } else el.innerHTML = renderFieldMap(cor);
+  if (!gr) attachMapEvents(el, s => { const i = DATA.samples.indexOf(s), c = cls && !d.cat ? slClasseDe(cls, vs[i]) : null; return `<b>Zona ${escHtml(String(s.id))}</b><br>${d.nome}: ${escHtml(f(vs[i]))}${c ? ` · ${c.nome}` : ''}`; });
   const num = vs.filter(x => x !== null && !d.cat), soma = DATA.samples.reduce((a, s, i) => a + (vs[i] !== null && !d.cat ? vs[i] * (s.area_ha || 0) : 0), 0), aCom = DATA.samples.reduce((a, s, i) => a + (vs[i] !== null ? s.area_ha || 0 : 0), 0);
   const ref = d.refFn ? d.refFn() : d.ref;
   const lim = d.limites ? slLimites(d.k) || { b: null, a: null } : null;
   const extra = tab === 'bs_carbono' || tab === 'fs_agua' ? `<div class="row"><div class="field"><label>Camada (cm)</label><input type="number" id="slProf" value="${SL.prof}" min="5" max="100"></div>${tab === 'bs_carbono' ? `<div class="field"><label>Densidade se faltar (g/cm³)</label><input type="number" step="0.05" id="slDs" value="${SL.dsRef}"></div>` : ''}</div>` : '';
   side.innerHTML = `<h3>${M.titulo}</h3><p class="hint" style="margin-top:0">${M.desc}</p>
     ${num.length ? `<div class="tr-kpis pn-kpis" style="margin:8px 0"><div><b>${f(aCom ? soma / aCom : null)}</b><span>média ponderada pela área</span></div><div><b>${f(Math.min(...num))} – ${f(Math.max(...num))}</b><span>mínimo e máximo</span></div></div>` : ''}
-    ${Object.keys(area).length ? `<table><thead><tr><th>${d.cat ? 'Classe' : 'Interpretação'}</th><th class="num">ha</th><th class="num">%</th></tr></thead><tbody>${Object.entries(area).sort((a, b) => b[1] - a[1]).map(([k, a]) => `<tr><td>${escHtml(k)}</td><td class="num">${fmt(a, 1)}</td><td class="num">${fmt(100 * a / (aCom || 1), 0)}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${Object.keys(area).length ? `<table><thead><tr><th>${d.cat ? 'Classe' : 'Interpretação'}${gr ? ' <small class="hint">(mapa interpolado)</small>' : ''}</th><th class="num">ha</th><th class="num">%</th></tr></thead><tbody>${Object.entries(area).sort((a, b) => b[1] - a[1]).map(([k, a]) => `<tr><td>${escHtml(k)}</td><td class="num">${fmt(a, 1)}</td><td class="num">${fmt(100 * a / ((gr ? Object.values(area).reduce((x, y) => x + y, 0) : aCom) || 1), 0)}</td></tr>`).join('')}</tbody></table>` : ''}
     ${ref ? `<p class="hint">${escHtml(ref)}</p>` : ''}${M.nota && d.limites ? `<div class="note" style="margin-top:8px">${M.nota}</div>` : ''}
     ${lim ? `<div class="row"><div class="field"><label>Baixo até</label><input type="number" id="slLimB" value="${lim.b ?? ''}" placeholder="do laudo"></div><div class="field"><label>Adequado acima de</label><input type="number" id="slLimA" value="${lim.a ?? ''}" placeholder="do laudo"></div></div>` : ''}
     ${extra}
@@ -4652,6 +4684,48 @@ function penGrade(pts){
 // faixas de cor do mapa de resistência (verde = baixa, vermelho = alta)
 const RAMP_RP = ['#00602F', '#1A9850', '#66BD63', '#A6D96A', '#D9EF8B', '#FEE08B', '#FDAE61', '#F46D43', '#D73027', '#A50026'];
 const penFaixa = (v, mn, mx, nf = 12) => { const t = mx > mn ? Math.max(0, Math.min(.9999, (v - mn) / (mx - mn))) : .5; return interpolarCor(RAMP_RP, (Math.floor(t * nf) + .5) / nf); };
+
+/* ---------- Física do solo interpolada (krigagem ordinária / IDW) a partir dos pontos com resultado ---------- */
+// numéricos: grade do próprio indicador; classe textural: grades de argila, silte e areia classificadas célula a célula;
+// classe de argila: grade de argila. Devolve null com menos de 3 pontos (fica o mapa por zonas).
+function slGradeFisica(d, vs, escala){
+  if (!GEO || !GEO.bbox || !GEO.field) return null;
+  const pos = DATA.samples.map(s => s.lat !== null && s.lat !== undefined && s.lon !== null && s.lon !== undefined ? penXY(+s.lat, +s.lon) : null);
+  const grade = arr => { const pts = []; arr.forEach((v, i) => { if (typeof v === 'number' && Number.isFinite(v) && pos[i]) pts.push({ x: pos[i][0], y: pos[i][1], v }); }); return pts.length >= 3 ? { G: penGrade(pts), n: pts.length } : null; };
+  let base, valor, cor, cls = null, cont = false, mn = 0, mx = 1;
+  if (d.cat) {
+    const tx = DATA.samples.map(slTextura);
+    if (d.k === 'classe') { const a = grade(tx.map(t => t.ar)), si = grade(tx.map(t => t.si)), sa = grade(tx.map(t => t.sa)); if (!a || !si || !sa) return null;
+      base = a; valor = k => classeTextural(Math.max(0, a.G.g[k]), Math.max(0, si.G.g[k]), Math.max(0, sa.G.g[k])); }
+    else if (d.k === 'clarg') { const a = grade(tx.map(t => t.ar)); if (!a) return null; base = a; valor = k => clArgila(Math.max(0, a.G.g[k])); }
+    else return null;
+    cor = k => d.cores[valor(k)] || '#999';
+  } else {
+    base = grade(vs); if (!base) return null;
+    const g = base.G.g; valor = k => g[k]; cls = slClassesInd(d);
+    if (cls) cor = k => slClasseDe(cls, g[k]).cor;
+    else { cont = true; mn = Infinity; mx = -Infinity;
+      for (let r = 0; r < base.G.rows; r++) for (let c = 0; c < base.G.cols; c++) if (pontoNoPoligono(c * base.G.passo, r * base.G.passo, GEO.field)) { const v = g[r * base.G.cols + c]; if (v < mn) mn = v; if (v > mx) mx = v; }
+      if (!Number.isFinite(mn)) { const v = vs.filter(x => typeof x === 'number'); mn = Math.min(...v); mx = Math.max(...v); }
+      if (escala) [mn, mx] = escala;
+      const rampa = d.inverso ? [...RAMP_NEUTRO].reverse() : RAMP_NEUTRO; cor = k => interpolarCor(rampa, mx > mn ? Math.max(0, Math.min(1, (g[k] - mn) / (mx - mn))) : .5); }
+  }
+  const G = base.G, cv = document.createElement('canvas'); cv.width = G.cols; cv.height = G.rows;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(G.cols, G.rows), cache = new Map();
+  const area = {}; let nDentro = 0;
+  for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) {
+    const k = r * G.cols + c, hex = cor(k); let rgb = cache.get(hex); if (!rgb) { rgb = hexRgb(hex); cache.set(hex, rgb); }
+    img.data[k * 4] = rgb[0]; img.data[k * 4 + 1] = rgb[1]; img.data[k * 4 + 2] = rgb[2]; img.data[k * 4 + 3] = 255;
+    if (pontoNoPoligono(c * G.passo, r * G.passo, GEO.field)) { nDentro++; if (!cont) { const nome = d.cat ? valor(k) : slClasseDe(cls, valor(k)).nome; if (nome) area[nome] = (area[nome] || 0) + 1; } }
+  }
+  ctx.putImageData(img, 0, 0);
+  const ha = +(DATA.talhao && DATA.talhao.area_ha) || 0; Object.keys(area).forEach(k => area[k] = nDentro ? area[k] / nDentro * ha : 0);
+  const imagem = `<image href="${cv.toDataURL('image/png')}" x="${-G.passo / 2}" y="${-G.passo / 2}" width="${G.cols * G.passo}" height="${G.rows * G.passo}" preserveAspectRatio="none"/>`;
+  const fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z';
+  const em = (x, y) => { const c = Math.round(x / G.passo), r = Math.round(y / G.passo); return c >= 0 && r >= 0 && c < G.cols && r < G.rows ? r * G.cols + c : -1; };
+  return { G, n: base.n, metodo: G.metodo === 'krigagem' ? 'krigagem ordinária' : 'inverso da distância (IDW)', cont, mn, mx, cls, area, imagem, valor, em,
+    interno: uid => `<defs><clipPath id="${uid}"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#${uid})">${imagem}</g>` };
+}
 function panelCompactacao(){
   if (SL.pen.talhao !== CURRENT_TALHAO_ID) return `<div class="hint" style="padding:40px 0;text-align:center">Carregando levantamentos…</div>`;
   return `<div class="grid map-layout"><div class="card"><h3>Resistência à penetração <span class="tag" id="penTag">MPa</span></h3><div id="penMap"></div><div id="penLeg"></div></div><div class="card" id="penSide"></div></div>`;
@@ -5118,6 +5192,20 @@ async function cmpSpec(lado){
   }
   if (tipo === 'solo') return cmpCom(d, () => {
     const M = SOLO_MENUS[a], x = M.inds.find(i => i.k === b); if (!x) return null;
+    if (a.startsWith('fs_')) {   // física: superfície interpolada
+      const vs = DATA.samples.map(s => { const v = x.v(s); return v === undefined || (typeof v === 'number' && !Number.isFinite(v)) ? null : v; });
+      const g0 = slGradeFisica(x, vs);
+      if (g0) { const dec = x.dec ?? 1, fv = v => x.fmt ? x.fmt(v) : fmt(v, dec) + (x.un ? ' ' + x.un : ''), rampa = x.inverso ? [...RAMP_NEUTRO].reverse() : RAMP_NEUTRO;
+        return { titulo: x.nome, sub: `${M.titulo} · ${g0.metodo} · safra ${sfNome}`, var: mapa, cont: g0.cont, un: x.un || '', dec, mn: g0.mn, mx: g0.mx,
+          montar(mn, mx){
+            const gr = g0.cont && (mn !== g0.mn || mx !== g0.mx) ? cmpCom(d, () => slGradeFisica(x, vs, [mn, mx])) : g0;
+            const leg = gr.cont ? cmpRampa(rampa, fmt(gr.mn, dec), fmt(gr.mx, dec) + (x.un ? ' ' + x.un : ''))
+              : cmpCats((x.cat ? Object.keys(x.cores).map(c => [x.cores[c], c]) : gr.cls.map(c => [c.cor, c.nome])).filter(([c, n]) => gr.area[n]).map(([c, n]) => [c, n, fmt(gr.area[n], 1) + ' ha']));
+            return { svg: gr.interno('cpf' + (CMP.seq++)), leg, valor: (px, py) => { const k = gr.em(px, py); if (k < 0) return null; const v = gr.valor(k);
+              return x.cat ? escHtml(v || '—') : `${fv(v)}${gr.cls ? ' · ' + escHtml(slClasseDe(gr.cls, v).nome) : ''} <small>interpolado</small>`; } };
+          } };
+      }
+    }
     return cmpZonas(d, { titulo: x.nome, sub: `${M.titulo} · safra ${sfNome}`, var: mapa, un: x.un || '', dec: x.dec ?? 1, fmtV: x.cat ? null : x.fmt,
       vals: DATA.samples.map(s => x.v(s)), cores: x.cat ? x.cores : null, classes: x.cat ? null : slClassesInd(x), rampa: x.inverso ? [...RAMP_NEUTRO].reverse() : RAMP_NEUTRO });
   });
