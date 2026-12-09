@@ -577,6 +577,34 @@
     .hub-lista{ display:inline-block; }
   }
   @media (prefers-reduced-motion:reduce){ #sidebar, .nv-chev, #tipFlutuante{ transition:none; } }
+  /* ---------- Comparar mapas ---------- */
+  .cmp-card{ padding:14px 16px 10px; }
+  .cmp-barra{ display:grid; grid-template-columns:1fr auto 1fr; gap:14px; align-items:end; margin-bottom:12px; }
+  .cmp-lado{ display:flex; gap:10px; align-items:flex-end; min-width:0; }
+  .cmp-lado .field{ margin:0; min-width:110px; } .cmp-lado .cmp-mapa{ flex:1; min-width:0; } .cmp-lado select{ width:100%; }
+  .cmp-meio{ display:flex; flex-direction:column; align-items:center; gap:6px; } .cmp-meio .tabs-sub{ margin:0; } .cmp-meio-b{ display:flex; gap:6px; }
+  .cmp-meio-b .tr-chip:disabled{ opacity:.45; cursor:not-allowed; }
+  .cmp-letra{ display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; flex:none; border-radius:50%; background:#2f5d27; color:#fff; font-weight:700; font-size:12px; margin-bottom:6px; }
+  .cmp-letra.b{ background:#B5651D; }
+  .cmp-host{ position:relative; height:calc(100vh - 250px); min-height:440px; border-radius:10px; overflow:hidden; background:#1d1f1a; }
+  .cmp-host > .cmp-m, .cmp-cel > .cmp-m{ position:absolute; inset:0; }
+  .cmp-par{ position:absolute; inset:0; display:grid; grid-template-columns:1fr 1fr; gap:4px; } .cmp-cel{ position:relative; overflow:hidden; }
+  .cmp-cortina{ position:absolute; top:0; bottom:0; width:0; z-index:900; border-left:3px solid #fff; box-shadow:0 0 6px rgba(0,0,0,.5); pointer-events:none; transform:translateX(-1.5px); }
+  .cmp-alca{ position:absolute; top:50%; left:0; transform:translate(-50%,-50%); width:38px; height:38px; border-radius:50%; background:#fff; color:#2b2b2b; display:flex; align-items:center; justify-content:center; font-size:18px; cursor:ew-resize; pointer-events:auto; box-shadow:0 2px 8px rgba(0,0,0,.4); touch-action:none; user-select:none; }
+  .cmp-rot{ position:absolute; top:12px; padding:2px 9px; border-radius:10px; font-weight:700; font-size:12px; color:#fff; background:#2f5d27; white-space:nowrap; }
+  .cmp-rot.a{ right:10px; } .cmp-rot.b{ left:10px; background:#B5651D; }
+  .cmp-leg{ position:absolute; bottom:12px; z-index:800; max-width:min(42%, 380px); background:rgba(255,255,255,.94); border-radius:10px; padding:8px 12px; box-shadow:0 2px 10px rgba(0,0,0,.25); display:flex; gap:8px; font-size:12px; }
+  .cmp-leg.a{ left:12px; } .cmp-leg.b{ right:60px; } .cmp-par .cmp-leg{ max-width:calc(100% - 70px); }
+  .cmp-leg b{ display:block; font-size:13px; } .cmp-leg small{ display:block; color:var(--ink-soft); margin-bottom:5px; } .cmp-leg .cmp-letra{ margin:0; }
+  .cmp-leg .sl-rampa i{ min-width:140px; } .cmp-leg > div{ min-width:0; flex:1; }
+  .cmp-tip{ display:flex; gap:8px; align-items:flex-start; margin:3px 0; } .cmp-tip .cmp-letra{ width:18px; height:18px; font-size:10px; margin:0; }
+  .cmp-ptrot{ background:rgba(255,255,255,.9); border:0; box-shadow:none; padding:0 4px; font:600 11px 'IBM Plex Mono', monospace; } .cmp-ptrot::before{ display:none; }
+  .cmp-dica{ margin:8px 2px 0; }
+  @media (max-width:900px){ .cmp-barra{ grid-template-columns:1fr; } .cmp-meio{ flex-direction:row; justify-content:center; }
+    .cmp-host:not(.lado){ overflow:visible; margin-bottom:200px; height:62vh; min-height:380px; } .cmp-dica{ display:none; }
+    .cmp-host:not(.lado) .cmp-leg{ top:calc(100% + 8px); bottom:auto; max-width:none; flex-direction:column; gap:4px; } .cmp-host:not(.lado) .cmp-leg.a{ left:0; right:calc(50% + 4px); } .cmp-host:not(.lado) .cmp-leg.b{ left:calc(50% + 4px); right:0; }
+    .cmp-host:not(.lado) .cmp-leg .sl-rampa i{ min-width:40px; } .cmp-host .cmp-m{ border-radius:10px; overflow:hidden; }
+    .cmp-host.lado{ height:auto; } .cmp-par{ position:static; grid-template-columns:1fr; grid-auto-rows:420px; } .cmp-par .cmp-leg{ max-width:calc(100% - 70px); } }
 </style>
 </head>
 <body>
@@ -1970,6 +1998,7 @@ let state = {
 
 /* ================= MÓDULOS E BARRA DE FERRAMENTAS ================= */
 const ICONES = {
+  comparar:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 2v20"/><path d="M8 10l-2 2 2 2M16 10l2 2-2 2"/>',
   relatorios:'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h6M10 9h2"/>',
   manejo:'<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M4 14.5V9h6l2.5 6H16l2-3h2v4"/><path d="M10 9V5h4v5"/>',
   op_semeadura:'<path d="M12 21v-9"/><path d="M12 12c0-4 3-6.5 7-6.5 0 4-3 6.5-7 6.5z"/><path d="M12 15c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/>',
@@ -2031,6 +2060,7 @@ const MODULOS = [
   {id:'bs_carbono', g:'bs', t:'Carbono e matéria orgânica', d:'Matéria orgânica, carbono orgânico e estoque de carbono.'},
   {id:'bs_campo', g:'bs', t:'Indicadores de campo', d:'VESS, minhocas, cobertura e palhada lançados no campo.'},
   {id:'bs_dados', g:'bs', t:'Lançar dados', d:'Digitar os resultados de biologia do solo por ponto amostral.'},
+  {id:'comparar', g:'top', t:'Comparar mapas', d:'Compare dois mapas do talhão (safras, atributos, física, biologia, relevo, prescrições) com cortina de swipe ou lado a lado.'},
   {id:'relatorios', g:'top', t:'Relatórios', d:'Monte um relatório escolhendo mapas e informações de cada menu, para imprimir ou salvar em PDF.'},
   {id:'terracos', g:'cs', t:'Terraceamento', d:'Terraços em nível, em gradiente ou misto, a partir do MDT do talhão.'},
 ];
@@ -2066,6 +2096,7 @@ function toolbarHtml(){
       </div></div>`; }).join('')}
     <button class="tb-btn tb-top ${state.tab==='manejo'?'on':''}" data-tab="manejo" data-tip="Manejo" data-tip-desc="${escHtml(MOD.manejo.d)}" aria-label="Manejo" ${DATA?'':'disabled'}>${ico('manejo')}</button>
     <button class="tb-btn tb-top ${state.tab==='terracos'?'on':''}" data-tab="terracos" data-tip="Terraceamento" data-tip-desc="${escHtml(MOD.terracos.d)}" aria-label="Terraceamento" ${DATA?'':'disabled'}>${ico('terracos')}</button>
+    <button class="tb-btn tb-top ${state.tab==='comparar'?'on':''}" data-tab="comparar" data-tip="Comparar mapas" data-tip-desc="${escHtml(MOD.comparar.d)}" aria-label="Comparar mapas" ${DATA?'':'disabled'}>${ico('comparar')}</button>
     <button class="tb-btn tb-top ${state.tab==='relatorios'?'on':''}" data-tab="relatorios" data-tip="Relatórios" data-tip-desc="${escHtml(MOD.relatorios.d)}" aria-label="Relatórios" ${painelDisponivel()?'':'disabled'}>${ico('relatorios')}</button>`;
 }
 function fecharMenuAp(exceto){ Object.entries(MENUS_DROP).forEach(([k, [id]]) => { if (k === exceto) return; const m = document.getElementById(id + 'Menu'), b = document.getElementById(id); if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }); }
@@ -4077,7 +4108,7 @@ function relRelevo(R){
     <path d="${cont.finas}" fill="none" stroke="rgba(30,20,10,${claro ? .45 : .25})" stroke-width="1.2"/><path d="${cont.mestras}" fill="none" stroke="rgba(30,20,10,${claro ? .85 : .55})" stroke-width="2.4"/>
     ${claro ? cont.rotulos.map(l => `<text x="${l.x.toFixed(1)}" y="${l.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-family="IBM Plex Mono, monospace" font-size="15" font-weight="600" fill="#1d1a14" stroke="#fff" stroke-width="4" paint-order="stroke">${l.txt}</text>`).join('') : ''}
     </g><path d="${fieldD}" fill="none" stroke="#fff" stroke-width="3"/></svg>`; };
-  return { eq, svg, smax, dMed, dMax, area: area.map(a => a * fA), aTot: aTot * fA };
+  return { eq, svg, smax, dMed, dMax, area: area.map(a => a * fA), aTot: aTot * fA, campo, decl, cols, rows, passo };
 }
 async function relMontar(){
   REL._geoProd = null;
@@ -4419,11 +4450,27 @@ function afterSolo(tab){
   on('slLimB', salvaLim); on('slLimA', salvaLim);
 }
 
+/* ---------- safra dos levantamentos (cadastros básicos) ---------- */
+function slCadSafraDe(safraIdTalhao){
+  const st = SAFRAS_LIST.find(x => x.id === safraIdTalhao);
+  return st ? (CAD.safras.find(c => c.id === st.cad_safra_id) || CAD.safras.find(c => c.nome === st.nome) || null) : null;
+}
+function slSafraCampo(safraIdTalhao){
+  const sel = slCadSafraDe(safraIdTalhao);
+  return `<div class="field"><label>Safra</label><select name="cad_safra" required><option value="">Selecione…</option>${CAD.safras.map(c => `<option value="${c.id}" ${sel && sel.id === c.id ? 'selected' : ''}>${escHtml(c.nome)}</option>`).join('')}</select></div>`;
+}
+const slDaSafra = (lista, todas) => todas || !CURRENT_SAFRA_ID ? lista : lista.filter(x => x.safra_id === CURRENT_SAFRA_ID);
+function slSafraToggle(attr, todas){
+  const sf = SAFRAS_LIST.find(x => x.id === CURRENT_SAFRA_ID);
+  return `<div class="tabs-sub" style="margin:0 0 10px"><button ${attr}="0" class="${todas ? '' : 'active'}" ${sf ? '' : 'disabled'}>${sf ? 'Safra ' + escHtml(sf.nome) : 'Esta safra'}</button><button ${attr}="1" class="${todas ? 'active' : ''}">Todas as safras</button></div>`;
+}
+
 /* ---------- Compactação (penetrometria) ---------- */
 async function penCarregar(forcar){
   if (!forcar && SL.pen.talhao === CURRENT_TALHAO_ID) return;
   try { SL.pen.lista = await cadReq('GET', `/talhoes/${CURRENT_TALHAO_ID}/penetrometria`); SL.pen.erro = ''; } catch (e) { SL.pen.lista = []; SL.pen.erro = e.message; }
-  SL.pen.talhao = CURRENT_TALHAO_ID; if (!SL.pen.lista.some(x => x.id === SL.pen.sel)) SL.pen.sel = SL.pen.lista[0] ? SL.pen.lista[0].id : null;
+  if (!CAD.carregado) await cadCarregar();
+  SL.pen.talhao = CURRENT_TALHAO_ID;
 }
 // camadas de 10 cm até a maior profundidade lida (máx. 60 cm)
 function penCamadas(L){ const mx = Math.min(60, Math.max(10, ...L.pontos.flatMap(p => p.leituras.map(r => r[0])))); const c = []; for (let a = 0; a < mx; a += 10) c.push([a, a + 10]); return c; }
@@ -4489,12 +4536,13 @@ function panelCompactacao(){
 }
 async function afterCompactacao(){
   if (SL.pen.talhao !== CURRENT_TALHAO_ID) { await penCarregar(); if (state.tab === 'fs_compactacao') renderPanel(); return; }
-  const side = document.getElementById('penSide'), L = SL.pen.lista.find(x => x.id === SL.pen.sel), mapa = document.getElementById('penMap');
-  const lista = `<div class="field"><label>Levantamento</label><select id="penSel">${SL.pen.lista.map(x => `<option value="${x.id}" ${x.id === SL.pen.sel ? 'selected' : ''}>${escHtml(x.nome)}${x.data ? ' — ' + dataBRm(x.data) : ''} (${x.pontos.length} pontos)</option>`).join('')}</select></div>`;
+  const vis = slDaSafra(SL.pen.lista, SL.pen.todas); if (!vis.some(x => x.id === SL.pen.sel)) SL.pen.sel = vis[0] ? vis[0].id : null;
+  const side = document.getElementById('penSide'), L = vis.find(x => x.id === SL.pen.sel), mapa = document.getElementById('penMap');
+  const lista = slSafraToggle('data-pen-todas', SL.pen.todas) + (vis.length ? `<div class="field"><label>Levantamento</label><select id="penSel">${vis.map(x => `<option value="${x.id}" ${x.id === SL.pen.sel ? 'selected' : ''}>${escHtml(x.nome)}${x.data ? ' — ' + dataBRm(x.data) : ''}${SL.pen.todas ? ' · ' + escHtml(x.safra_nome || 'sem safra') : ''} (${x.pontos.length} pontos)</option>`).join('')}</select></div>` : '');
   const botoes = `<div class="tr-btns" style="margin:6px 0 12px"><button class="btn" id="penImp">Importar arquivo</button><button class="btn ghost" id="penDig">Digitar leituras</button>${L ? '<button class="btn ghost cad-mini tr-dan" id="penDel">Excluir</button>' : ''}</div>`;
   if (!L) {
     mapa.innerHTML = renderFieldMap(() => '#C9C4AF'); document.getElementById('penLeg').innerHTML = '';
-    side.innerHTML = `<h3>Compactação do solo</h3>${SL.pen.erro ? `<div class="note">${escHtml(SL.pen.erro)}</div>` : '<p class="hint" style="margin-top:0">Nenhum levantamento de penetrometria neste talhão. Importe o arquivo do penetrômetro (CSV/TXT com latitude, longitude e leituras por profundidade) ou digite as leituras.</p>'}${botoes}`;
+    side.innerHTML = `<h3>Compactação do solo</h3>${lista}${SL.pen.erro ? `<div class="note">${escHtml(SL.pen.erro)}</div>` : `<p class="hint" style="margin-top:0">Nenhum levantamento de penetrometria ${SL.pen.todas || !CURRENT_SAFRA_ID ? 'neste talhão' : 'nesta safra'}${!SL.pen.todas && SL.pen.lista.length ? ` (há ${SL.pen.lista.length} em outras safras — veja em “Todas as safras”)` : ''}. Importe o arquivo do penetrômetro (CSV/TXT com latitude, longitude e leituras por profundidade) ou digite as leituras.</p>`}${botoes}`;
     return penLigar(null);
   }
   const cams = penCamadas(L); if (SL.pen.camada >= cams.length) SL.pen.camada = 0;
@@ -4552,6 +4600,7 @@ async function afterCompactacao(){
   const indic = critica ? `Camada mais crítica: <b>${critica[0][0]}–${critica[0][1]} cm</b>, com ${fmt(critica[1].acima * 100, 0)}% da área acima de 2 MPa. Avalie descompactação mecânica (escarificação) logo abaixo dessa camada, cerca de ${critica[0][1] + 5} cm, e plantas de raiz agressiva (braquiária, nabo forrageiro) para manter a estrutura. Confira a umidade do solo na leitura: solo seco aumenta a resistência.`
     : `Nenhuma camada até 40 cm tem 30% ou mais da área acima de 2 MPa. Mantenha o plantio direto com rotação e cobertura; descompactação mecânica não é indicada por este levantamento.`;
   side.innerHTML = `<h3>Compactação do solo</h3>${lista}${botoes}
+    <div class="row pen-safra"><div class="field"><label>Safra do levantamento</label><select id="penMudaSafra"><option value="">— sem safra —</option>${CAD.safras.map(c => { const at = slCadSafraDe(L.safra_id); return `<option value="${c.id}" ${at && at.id === c.id ? 'selected' : ''}>${escHtml(c.nome)}</option>`; }).join('')}</select></div></div>
     <p class="hint" style="margin-top:0">${L.origem ? escHtml(L.origem) + ' · ' : ''}${L.umidade ? 'umidade: ' + escHtml(L.umidade) + ' · ' : ''}${L.pontos.length} pontos. Mapa da camada ${cam[0]}–${cam[1]} cm interpolado por ${G.metodo === 'krigagem' ? `<b>krigagem ordinária</b> (semivariograma esférico: efeito pepita ${fmt(G.vg.c0, 3)}, patamar ${fmt(G.vg.c0 + G.vg.c1, 3)}, alcance ~${fmt(G.vg.a * penMetrosPorUnidade(), 0)} m)` : '<b>inverso do quadrado da distância</b> (poucos pontos ou sem dependência espacial para a krigagem)'}.</p>
     ${perfil}
     <table><thead><tr><th>Camada</th><th class="num">Média</th><th class="num">Máx.</th><th class="num">Área &gt; 2 MPa</th></tr></thead><tbody>${cams.map((c, i) => { const x = porCam[i];
@@ -4561,10 +4610,13 @@ async function afterCompactacao(){
   penLigar(L);
 }
 function penLigar(L){
-  const side = document.getElementById('penSide'); if (side) side.onclick = e => { const tr = e.target.closest('tr[data-pen-cam]'); if (tr) { SL.pen.camada = +tr.dataset.penCam; renderPanel(); } };
+  const side = document.getElementById('penSide'); if (side) side.onclick = e => { const tr = e.target.closest('tr[data-pen-cam]'); if (tr) { SL.pen.camada = +tr.dataset.penCam; renderPanel(); }
+    const t = e.target.closest('[data-pen-todas]'); if (t && !t.disabled) { SL.pen.todas = t.dataset.penTodas === '1'; renderPanel(); } };
+  const ms = document.getElementById('penMudaSafra');
+  if (ms && L) ms.onchange = async () => { try { await cadReq('PATCH', `/penetrometria/${L.id}`, { cad_safra_id: ms.value || null }); await Promise.all([penCarregar(true), loadSafrasList(CURRENT_TALHAO_ID)]); SL.pen.todas = true; renderContext(); renderPanel(); } catch (e) { alert(e.message); } };
   const sel = document.getElementById('penSel'); if (sel) sel.onchange = e => { SL.pen.sel = e.target.value; SL.pen.camada = 0; renderPanel(); };
-  document.getElementById('penImp').onclick = () => penImportar();
-  document.getElementById('penDig').onclick = () => penDigitar();
+  document.getElementById('penImp').onclick = async () => { if (!CAD.carregado) await cadCarregar(); penImportar(); };
+  document.getElementById('penDig').onclick = async () => { if (!CAD.carregado) await cadCarregar(); penDigitar(); };
   const del = document.getElementById('penDel');
   if (del) del.onclick = async () => { if (!del.dataset.armed) { del.dataset.armed = 1; del.textContent = 'Confirmar'; return; }
     try { await cadReq('DELETE', `/penetrometria/${L.id}`); await penCarregar(true); renderPanel(); } catch (e) { alert(e.message); } };
@@ -4663,15 +4715,15 @@ function penImportar(){
     <div class="field"><label>Arquivo</label><input type="file" name="arq" accept=".csv,.txt,.xlsx,.xlsm,.xls" required></div>
     <div class="field"><label>Sistema de coordenadas</label><select name="epsg">${penSistemas().map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>
     <div id="penPrev" class="pen-prev hint"></div>
-    <div class="row"><div class="field"><label>Nome</label><input type="text" name="nome" required placeholder="Ex.: Penetrometria pós-colheita"></div><div class="field"><label>Data</label><input type="date" name="data"></div></div>
+    <div class="row"><div class="field"><label>Nome</label><input type="text" name="nome" required placeholder="Ex.: Penetrometria pós-colheita"></div><div class="field"><label>Data</label><input type="date" name="data"></div>${slSafraCampo(CURRENT_SAFRA_ID)}</div>
     <div class="field"><label>Umidade do solo na leitura</label><select name="umid"><option value="">—</option><option>Próxima da capacidade de campo</option><option>Úmido</option><option>Seco</option></select></div>`, async f => {
     if (!f._pen) await analisar();
     if (!f._pen) throw new Error(document.getElementById('penPrev').textContent || 'Escolha o arquivo.');
     const arq = f.elements.arq.files[0];
     await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/penetrometria`, { nome: f.elements.nome.value.trim(), data: f.elements.data.value || null,
-      origem: `${arq.name} · ${f._pen.info.sistema}`, umidade: f.elements.umid.value, safra_id: CURRENT_SAFRA_ID || null,
+      origem: `${arq.name} · ${f._pen.info.sistema}`, umidade: f.elements.umid.value, cad_safra_id: f.elements.cad_safra.value || null,
       pontos: f._pen.pts.map(p => ({ id: p.id, lat: p.lat, lon: p.lon, leituras: p.leituras })) });
-    await penCarregar(true); SL.pen.sel = SL.pen.lista[0] && SL.pen.lista[0].id; renderPanel();
+    await Promise.all([penCarregar(true), loadSafrasList(CURRENT_TALHAO_ID)]); SL.pen.sel = SL.pen.lista[0] && SL.pen.lista[0].id; SL.pen.todas = SL.pen.lista[0] && SL.pen.lista[0].safra_id !== CURRENT_SAFRA_ID; renderContext(); renderPanel();
   }, true);
   const f = document.querySelector('#nvDlg form'), prev = document.getElementById('penPrev');
   const analisar = async () => {
@@ -4694,7 +4746,7 @@ function penDigitar(){
   const linha = (p = {}) => `<tr><td><input type="text" name="id" value="${escHtml(p.id ?? '')}" style="width:56px"></td><td><input type="number" step="any" name="lat" value="${p.lat ?? ''}" style="width:110px"></td><td><input type="number" step="any" name="lon" value="${p.lon ?? ''}" style="width:110px"></td>${cams.map(() => `<td><input type="number" step="any" name="rp" style="width:70px"></td>`).join('')}</tr>`;
   abrirDialogo(`<h3>Digitar leituras de penetrometria</h3>
     <div class="row"><div class="field"><label>Nome</label><input type="text" name="nome" required value="Penetrometria ${new Date().toLocaleDateString('pt-BR')}"></div><div class="field"><label>Data</label><input type="date" name="data" value="${new Date().toISOString().slice(0, 10)}"></div>
-      <div class="field"><label>Umidade do solo</label><select name="umid"><option value="">—</option><option>Próxima da capacidade de campo</option><option>Úmido</option><option>Seco</option></select></div></div>
+      <div class="field"><label>Umidade do solo</label><select name="umid"><option value="">—</option><option>Próxima da capacidade de campo</option><option>Úmido</option><option>Seco</option></select></div>${slSafraCampo(CURRENT_SAFRA_ID)}</div>
     <p class="hint">Resistência média de cada camada em MPa. ${DATA.samples.length ? 'Os pontos das amostras de solo já vêm com as coordenadas.' : ''}</p>
     <div style="max-height:46vh;overflow:auto"><table class="pen-dig"><thead><tr><th>Ponto</th><th>Latitude</th><th>Longitude</th>${cams.map(c => `<th>${c[0]}–${c[1]} cm</th>`).join('')}</tr></thead><tbody id="penLin">${(DATA.samples.length ? sortedSamples().map(s => linha({ id: s.id, lat: s.lat, lon: s.lon })) : [linha(), linha(), linha()]).join('')}</tbody></table></div>
     <button type="button" class="btn ghost cad-mini" id="penMais" style="margin-top:6px">+ Ponto</button>`, async f => {
@@ -4702,8 +4754,8 @@ function penDigitar(){
       return { id: g('id'), lat: slNum(g('lat')), lon: slNum(g('lon')), leituras: cams.map((c, i) => [c[1], rp[i]]).filter(r => r[1] !== null) }; }).filter(p => p.leituras.length);
     if (!pts.length) throw new Error('Digite pelo menos uma leitura.');
     if (pts.some(p => p.lat === null || p.lon === null)) throw new Error('Informe latitude e longitude de todos os pontos com leitura.');
-    await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/penetrometria`, { nome: f.elements.nome.value.trim(), data: f.elements.data.value || null, origem: 'Digitação', umidade: f.elements.umid.value, safra_id: CURRENT_SAFRA_ID || null, pontos: pts });
-    await penCarregar(true); SL.pen.sel = SL.pen.lista[0] && SL.pen.lista[0].id; renderPanel();
+    await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/penetrometria`, { nome: f.elements.nome.value.trim(), data: f.elements.data.value || null, origem: 'Digitação', umidade: f.elements.umid.value, cad_safra_id: f.elements.cad_safra.value || null, pontos: pts });
+    await Promise.all([penCarregar(true), loadSafrasList(CURRENT_TALHAO_ID)]); SL.pen.sel = SL.pen.lista[0] && SL.pen.lista[0].id; SL.pen.todas = SL.pen.lista[0] && SL.pen.lista[0].safra_id !== CURRENT_SAFRA_ID; renderContext(); renderPanel();
   }, true);
   document.getElementById('penMais').onclick = () => document.getElementById('penLin').insertAdjacentHTML('beforeend', linha());
 }
@@ -4713,6 +4765,7 @@ const IC_INDS = [['vess', 'Estrutura (VESS)', 'Sq', CL_VESS, 1], ['minhocas', 'M
 async function icCarregar(forcar){
   if (!forcar && SL.campo.talhao === CURRENT_TALHAO_ID) return;
   try { SL.campo.lista = await cadReq('GET', `/talhoes/${CURRENT_TALHAO_ID}/indicadores-campo`); SL.campo.erro = ''; } catch (e) { SL.campo.lista = []; SL.campo.erro = e.message; }
+  if (!CAD.carregado) await cadCarregar();
   SL.campo.talhao = CURRENT_TALHAO_ID;
 }
 function panelCampo(){
@@ -4721,7 +4774,7 @@ function panelCampo(){
 }
 async function afterCampo(){
   if (SL.campo.talhao !== CURRENT_TALHAO_ID) { await icCarregar(); if (state.tab === 'bs_campo') renderPanel(); return; }
-  const ind = IC_INDS.find(x => x[0] === SL.campo.ind) || IC_INDS[0], [k, nome, un, cls, dec] = ind, L = SL.campo.lista;
+  const ind = IC_INDS.find(x => x[0] === SL.campo.ind) || IC_INDS[0], [k, nome, un, cls, dec] = ind, L = slDaSafra(SL.campo.lista, SL.campo.todas);
   document.getElementById('icTit').textContent = nome;
   document.getElementById('icAbas').innerHTML = IC_INDS.map(x => `<button data-ic="${x[0]}" class="${x[0] === k ? 'active' : ''}">${x[1]}</button>`).join('');
   document.getElementById('icAbas').onclick = e => { const b = e.target.closest('[data-ic]'); if (b) { SL.campo.ind = b.dataset.ic; renderPanel(); } };
@@ -4736,16 +4789,17 @@ async function afterCampo(){
     : `<div class="sl-rampa"><span>${fmt(mn, dec)}</span><i style="background:linear-gradient(90deg, ${RAMP_NEUTRO.join(',')})"></i><span>${fmt(mx, dec)} ${un}</span></div>`;
   const media = f => { const v = L.map(r => r[f]).filter(x => x !== null); return v.length ? v.reduce((a, b) => a + +b, 0) / v.length : null; };
   document.getElementById('icSide').innerHTML = `<h3>Indicadores de campo</h3>
-    <p class="hint" style="margin-top:0">Avaliações feitas no campo: estrutura do solo pelo VESS, minhocas, cobertura e palhada.</p>
+    <p class="hint" style="margin-top:0">Avaliações feitas no campo: estrutura do solo pelo VESS, minhocas, cobertura e palhada.</p>${slSafraToggle('data-ic-todas', SL.campo.todas)}
     ${SL.campo.erro ? `<div class="note">${escHtml(SL.campo.erro)}</div>` : ''}
     <div class="tr-btns" style="margin-bottom:10px"><button class="btn" id="icNovo">+ Registrar ponto</button></div>
     ${L.length ? `<div class="tr-kpis pn-kpis" style="margin-bottom:10px">${IC_INDS.map(([f, n, u, c, d]) => { const m = media(f); return `<div><b>${m === null ? '—' : fmt(m, d)}${m !== null ? ' ' + u : ''}</b><span>${n} (média)${c && m !== null ? ' · ' + slClasseDe(c, m).nome.split(' (')[0] : ''}</span></div>`; }).join('')}</div>
-    <table><thead><tr><th>Data</th><th>Ponto</th><th class="num">VESS</th><th class="num">Minh.</th><th class="num">Cob.</th><th class="num">Palha</th><th></th></tr></thead><tbody>${L.map(r => `<tr><td>${dataBRm(r.data)}</td><td>${escHtml(r.ponto || '—')}${r.lat === null ? ' <small class="hint">sem coord.</small>' : ''}</td>
+    <table><thead><tr><th>Data</th><th>Ponto</th><th class="num">VESS</th><th class="num">Minh.</th><th class="num">Cob.</th><th class="num">Palha</th><th></th></tr></thead><tbody>${L.map(r => `<tr><td>${dataBRm(r.data)}${SL.campo.todas ? `<br><small class="hint">${escHtml(r.safra_nome || 'sem safra')}</small>` : ''}</td><td>${escHtml(r.ponto || '—')}${r.lat === null ? ' <small class="hint">sem coord.</small>' : ''}</td>
       <td class="num">${r.vess ?? '—'}</td><td class="num">${r.minhocas ?? '—'}</td><td class="num">${r.cobertura ?? '—'}</td><td class="num">${r.palhada ?? '—'}</td>
       <td class="tr-btns"><button class="btn ghost cad-mini" data-ic-edit="${r.id}">Editar</button><button class="btn ghost cad-mini tr-dan" data-ic-del="${r.id}">Excluir</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">Nenhum registro ainda.</p>'}
     <p class="hint">VESS (avaliação visual da estrutura do solo): Sq 1–2 boa; 2–3 moderada, com melhorias a longo prazo; 3–5 ruim, pedindo mudanças de manejo a curto prazo (Ball et al., 2007; Guimarães et al., 2011).</p>`;
   document.getElementById('icNovo').onclick = () => icForm(null);
   document.getElementById('icSide').onclick = async e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.icTodas !== undefined) { if (!b.disabled) { SL.campo.todas = b.dataset.icTodas === '1'; renderPanel(); } return; }
     if (b.dataset.icEdit) icForm(L.find(r => r.id === b.dataset.icEdit));
     if (b.dataset.icDel) { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmar'; return; }
       try { await cadReq('DELETE', `/indicadores-campo/${b.dataset.icDel}`); await icCarregar(true); renderPanel(); } catch (err) { alert(err.message); } } };
@@ -4753,7 +4807,7 @@ async function afterCampo(){
 function icForm(r){
   const v = r || { data: new Date().toISOString().slice(0, 10) };
   abrirDialogo(`<h3>${r ? 'Editar' : 'Registrar'} indicadores de campo</h3>
-    <div class="row"><div class="field"><label>Data</label><input type="date" name="data" value="${escHtml(v.data || '')}" required></div>
+    <div class="row"><div class="field"><label>Data</label><input type="date" name="data" value="${escHtml(v.data || '')}" required></div>${slSafraCampo(r ? r.safra_id : CURRENT_SAFRA_ID)}</div><div class="row">
       <div class="field"><label>Ponto</label><input type="text" name="ponto" value="${escHtml(v.ponto || '')}" list="icPts" placeholder="Nº da amostra ou nome"><datalist id="icPts">${DATA.samples.map(s => `<option value="${escHtml(String(s.id))}">`).join('')}</datalist></div></div>
     <div class="row"><div class="field"><label>Latitude</label><input type="number" step="any" name="lat" value="${v.lat ?? ''}"></div><div class="field"><label>Longitude</label><input type="number" step="any" name="lon" value="${v.lon ?? ''}"></div></div>
     <p class="hint" style="margin-top:-4px">Se o ponto for o número de uma amostra de solo, as coordenadas são preenchidas.</p>
@@ -4763,9 +4817,10 @@ function icForm(r){
       <div class="field"><label>Palhada (t/ha de MS)</label><input type="number" step="any" min="0" name="palhada" value="${v.palhada ?? ''}"></div></div>
     <div class="field"><label>Observações</label><textarea name="obs" rows="2">${escHtml(v.observacoes || '')}</textarea></div>`, async f => {
     const g = n => f.elements[n].value.trim();
-    const body = { data: g('data'), ponto: g('ponto'), lat: slNum(g('lat')), lon: slNum(g('lon')), vess: slNum(g('vess')), minhocas: slNum(g('minhocas')), cobertura: slNum(g('cobertura')), palhada: slNum(g('palhada')), observacoes: g('obs'), safra_id: (r ? r.safra_id : CURRENT_SAFRA_ID) || null };
+    const body = { data: g('data'), ponto: g('ponto'), lat: slNum(g('lat')), lon: slNum(g('lon')), vess: slNum(g('vess')), minhocas: slNum(g('minhocas')), cobertura: slNum(g('cobertura')), palhada: slNum(g('palhada')), observacoes: g('obs'), cad_safra_id: g('cad_safra') || null };
+    if (!body.cad_safra_id) throw new Error('Selecione a safra.');
     await cadReq(r ? 'PUT' : 'POST', r ? `/indicadores-campo/${r.id}` : `/talhoes/${CURRENT_TALHAO_ID}/indicadores-campo`, body);
-    await icCarregar(true); renderPanel();
+    await Promise.all([icCarregar(true), loadSafrasList(CURRENT_TALHAO_ID)]); renderContext(); renderPanel();
   });
   const f = document.querySelector('#nvDlg form');
   f.elements.ponto.onchange = () => { const s = DATA.samples.find(x => String(x.id) === f.elements.ponto.value.trim()); if (s && !f.elements.lat.value) { f.elements.lat.value = s.lat; f.elements.lon.value = s.lon; } };
@@ -4821,6 +4876,329 @@ const SOLO_PANELS = {
   bs_campo: { render: panelCampo, after: afterCampo },
   bs_dados: { render: () => panelDados('bs_dados'), after: () => afterDados('bs_dados') },
 };
+
+/* ================= COMPARAR MAPAS (swipe e lado a lado) ================= */
+// Dois lados (A e B), cada um com sua safra e seu mapa. Qualquer mapa do sistema pode ir em qualquer lado:
+// fertilidade, calagem, diagnóstico, prescrições salvas, relevo, física e biologia do solo, compactação e indicadores de campo.
+// Swipe: um mapa só, com o lado B recortado pela cortina arrastável. Lado a lado: dois mapas sincronizados com cursor espelhado.
+const CMP = { modo: 'swipe', pos: 0.5, escalaComum: true, lados: [{ safra: null, mapa: null }, { safra: null, mapa: null }],
+  talhao: null, apps: {}, extras: null, mapas: [], camadas: [], res: [null, null], seq: 0 };
+
+function cmpCom(d, fn){
+  const salvo = { DATA, GEO };
+  DATA = { talhao: d.talhao, samples: d.samples, elements_meta: d.elements_meta, limites: d.limites || {} }; GEO = d.geo;
+  try { return fn(); } finally { DATA = salvo.DATA; GEO = salvo.GEO; }
+}
+async function cmpApp(safraId){
+  const k = safraId || '-';
+  if (!CMP.apps[k]) CMP.apps[k] = cadReq('GET', `/talhoes/${CMP.talhao}/app${safraId ? '?safra_id=' + safraId : ''}`).catch(e => { delete CMP.apps[k]; throw e; });
+  return CMP.apps[k];
+}
+async function cmpExtras(){
+  if (!CMP.extras) CMP.extras = Promise.all([
+    cadReq('GET', `/talhoes/${CMP.talhao}/prescricoes`).catch(() => []),
+    cadReq('GET', `/talhoes/${CMP.talhao}/penetrometria`).catch(() => []),
+    cadReq('GET', `/talhoes/${CMP.talhao}/indicadores-campo`).catch(() => []),
+    cadReq('GET', `/talhoes/${CMP.talhao}/relevo`).catch(() => null),
+  ]).then(([presc, pen, ic, relevo]) => ({ presc, pen, ic, relevo: relevo && relevo.disponivel ? relevo : null, rv: null }));
+  return CMP.extras;
+}
+const cmpDaSafra = (lista, safra) => lista.filter(x => x.safra_id === safra || (!x.safra_id && !safra));
+
+/* ---------- catálogo de mapas de uma safra ---------- */
+function cmpOpcoes(d, ex, safra){
+  return cmpCom(d, () => {
+    const g = [], tem = vs => vs.some(v => v !== null && v !== undefined && v !== '');
+    const attrs = Object.keys(DATA.elements_meta).filter(a => !ehElevacao(a) && tem(DATA.samples.map(s => sampleValue(s, a)))).sort((a, b) => a.localeCompare(b, 'pt'));
+    if (attrs.length) g.push(['Fertilidade', attrs.map(a => ['fert|' + a, a])]);
+    const diag = [];
+    if (tem(DATA.samples.map(calagemDose))) diag.push(['cal', 'Calagem (t/ha de calcário)']);
+    ['P', 'K'].forEach(n => { if (dgAtributo(n) && tem(DATA.samples.map(s => dgNecessidade(s, n)))) diag.push(['diag|' + n, `Diagnóstico — ${n === 'P' ? 'fósforo' : 'potássio'} (${PR_OXIDO[n]})`]); });
+    if (diag.length) g.push(['Diagnóstico', diag]);
+    const pr = cmpDaSafra(ex.presc, safra);
+    if (pr.length) g.push(['Prescrições salvas', pr.map(x => ['presc|' + x.id, `${x.nome} — ${x.produto || prescTipoNome(x.tipo)}`])]);
+    if (ex.relevo) g.push(['Relevo', [['rel|superficie', 'Superfície de elevação'], ['rel|declividade', 'Declividade'], ['rel|classificacao', 'Classes de relevo']]]);
+    const solo = (pref, extra) => { const it = [];
+      Object.entries(SOLO_MENUS).filter(([k]) => k.startsWith(pref)).forEach(([tab, M]) => M.inds.forEach(x => { if (tem(DATA.samples.map(s => { const v = x.v(s); return typeof v === 'number' && !Number.isFinite(v) ? null : v; }))) it.push([`solo|${tab}|${x.k}`, `${x.nome} · ${M.titulo}`]); }));
+      return [...extra, ...it]; };
+    const pen = cmpDaSafra(ex.pen, safra).flatMap(L => penCamadas(L).map((c, i) => [`pen|${L.id}|${i}`, `Resistência à penetração ${c[0]}–${c[1]} cm · ${L.nome}`]));
+    const fis = solo('fs_', pen); if (fis.length) g.push(['Física do solo', fis]);
+    const ic = cmpDaSafra(ex.ic, safra), icIt = IC_INDS.filter(([k]) => ic.some(r => r[k] !== null && r[k] !== undefined && r.lat !== null && r.lon !== null)).map(([k, nome]) => [`ic|${k}`, `${nome} · indicadores de campo`]);
+    const bio = solo('bs_', icIt); if (bio.length) g.push(['Biologia do solo', bio]);
+    return g;
+  });
+}
+const cmpNomeOpcao = (ops, k) => { for (const [, it] of ops) { const x = it.find(i => i[0] === k); if (x) return x[1]; } return null; };
+
+/* ---------- especificação de uma camada (antes de definir a escala) ---------- */
+// cont: escala contínua (pode ser igualada entre os lados); montar(mn, mx) devolve { svg, pontos, leg, valor(x, y) }
+function cmpIdxZona(geo, x, y){ for (let i = 0; i < geo.zones.length; i++) if (geo.zones[i] && pontoNoPoligono(x, y, geo.zones[i])) return i; return -1; }
+const cmpRampa = (rampa, a, b) => `<div class="sl-rampa"><span>${a}</span><i style="background:linear-gradient(90deg, ${rampa.join(',')})"></i><span>${b}</span></div>`;
+const cmpCats = itens => `<div class="sl-leg">${itens.map(([c, t, x]) => `<span><i style="background:${c}"></i>${escHtml(t)}${x ? ` <small>${escHtml(x)}</small>` : ''}</span>`).join('')}</div>`;
+function cmpZonas(d, o){
+  // o: { titulo, sub, var, un, dec, vals, cores (categorias) | classes | rampa | corDe, fmtV }
+  const vs = o.vals.map(v => v === undefined || (typeof v === 'number' && !Number.isFinite(v)) ? null : v);
+  const num = vs.filter(v => typeof v === 'number'), cont = !o.cores && !o.classes;
+  const dec = o.dec ?? 1, fv = v => v === null ? '—' : o.fmtV ? o.fmtV(v) : typeof v === 'number' ? fmt(v, dec) + (o.un ? ' ' + o.un : '') : String(v);
+  const areaDe = chave => { const a = {}; d.samples.forEach((s, i) => { const k = chave(vs[i]); if (k) a[k] = (a[k] || 0) + (s.area_ha || 0); }); return a; };
+  return { titulo: o.titulo, sub: o.sub, var: o.var, cont, un: o.un, dec, mn: num.length ? Math.min(...num) : 0, mx: num.length ? Math.max(...num) : 1,
+    montar(mn, mx){
+      let cor, leg;
+      if (o.cores) { cor = i => vs[i] ? (o.cores[vs[i]] || '#999') : '#C9C4AF'; const a = areaDe(v => v);
+        leg = cmpCats(Object.keys(o.cores).filter(c => a[c]).map(c => [o.cores[c], c, fmt(a[c], 1) + ' ha'])); }
+      else if (o.classes) { const cl = v => v === null ? null : o.classes.find(c => v <= c.ate) || o.classes[o.classes.length - 1];
+        cor = i => vs[i] === null ? '#C9C4AF' : cl(vs[i]).cor; const a = areaDe(v => cl(v) && cl(v).nome);
+        leg = cmpCats(o.classes.filter(c => a[c.nome]).map(c => [c.cor, c.nome, fmt(a[c.nome], 1) + ' ha'])); }
+      else { const rampa = o.rampa || RAMP_NEUTRO;
+        cor = i => vs[i] === null ? '#C9C4AF' : o.corDe ? o.corDe(vs[i], mn, mx) : interpolarCor(rampa, mx > mn ? Math.max(0, Math.min(1, (vs[i] - mn) / (mx - mn))) : .5);
+        leg = cmpRampa(rampa, fmt(mn, dec), fmt(mx, dec) + (o.un ? ' ' + o.un : '')); }
+      const svg = cmpCom(d, () => zonasSvgInterno((s, i) => cor(i)));
+      return { svg, leg, valor: (x, y) => { const i = cmpIdxZona(d.geo, x, y); if (i < 0) return null;
+        const c = o.classes && vs[i] !== null ? (o.classes.find(k => vs[i] <= k.ate) || o.classes[o.classes.length - 1]).nome : '';
+        return `${o.rotulo ? o.rotulo(i) : fv(vs[i]) + (c ? ' · ' + c : '')} <small>zona ${escHtml(String(d.samples[i].id))}</small>`; } };
+    } };
+}
+async function cmpSpec(lado){
+  const { safra, mapa } = CMP.lados[lado]; if (!mapa) return null;
+  const d = await cmpApp(safra), ex = await cmpExtras(), [tipo, a, b] = mapa.split('|');
+  const sfNome = (SAFRAS_LIST.find(x => x.id === safra) || {}).nome || 'sem safra';
+  if (tipo === 'fert') return cmpCom(d, () => {
+    const meta = DATA.elements_meta[a] || {}, temCl = DATA.samples.some(s => sampleClass(s, a)), un = meta.unidade || '', num = DATA.samples.map(s => sampleValue(s, a)), clA = DATA.samples.map(s => sampleClass(s, a));
+    return cmpZonas(d, { titulo: a, sub: `Fertilidade${temCl ? ' · por classe' : ''} · safra ${sfNome}`, var: 'fert|' + a, un, dec: 2,
+      vals: temCl ? DATA.samples.map(s => sampleClass(s, a)) : num, cores: temCl ? Object.fromEntries(CLASS_ORDER.map(c => [c, CLASS_HEX[c]])) : null,
+      rotulo: temCl ? i => `${num[i] === null ? '—' : fmt(num[i], 2) + (un ? ' ' + un : '')} · ${clA[i] || 'sem classe'}` : null });
+  });
+  if (tipo === 'cal') return cmpCom(d, () => cmpZonas(d, { titulo: 'Calagem', sub: `t/ha de calcário · V2 ${state.calagem.v2}% · PRNT ${state.calagem.prnt}% · safra ${sfNome}`, var: 'cal', un: 't/ha', dec: 2,
+    vals: DATA.samples.map(calagemDose), rampa: DG_RAMP, corDe: (v, mn, mx) => interpolarCor(DG_RAMP, mx > 0 ? Math.min(1, v / mx) : 0) }));
+  if (tipo === 'diag') return cmpCom(d, () => { const attr = dgAtributo(a), alvo = dgAlvo(attr);
+    const sp = cmpZonas(d, { titulo: `Diagnóstico — ${a === 'P' ? 'fósforo' : 'potássio'}`, sub: `kg/ha de ${PR_OXIDO[a]} até a classe Alto${alvo === null ? '' : ` (${fmt(alvo, 1)} ${dgUnidade(attr)})`} · safra ${sfNome}`,
+      var: 'diag|' + a, un: 'kg/ha', dec: 0, vals: DATA.samples.map(s => dgNecessidade(s, a)), rampa: DG_RAMP, corDe: (v, mn, mx) => dgCor(v, mx) });
+    sp.mn = 0; return sp; });
+  if (tipo === 'presc') {
+    const x = ex.presc.find(p => p.id === a); if (!x) return null;
+    const dd = x.amostras_safra_id && x.amostras_safra_id !== safra ? await cmpApp(x.amostras_safra_id) : d;
+    const dz = new Map((x.zonas || []).map(z => [String(z.numero_ponto), z]));
+    return cmpZonas(dd, { titulo: x.nome, sub: `Prescrição · ${prescTipoNome(x.tipo)}${x.cultura ? ' · ' + x.cultura : ''} · safra ${x.safra_nome || sfNome}`, var: 'presc|' + (x.produto || x.tipo),
+      un: 'kg/ha', dec: 0, vals: dd.samples.map(s => { const z = dz.get(String(s.id)); return z ? +z.dose : null; }), rampa: DG_RAMP });
+  }
+  if (tipo === 'rel') {
+    if (!ex.rv) { const salvoSat = SAT_ON; SAT_ON = false; try { ex.rv = cmpCom(d, () => relRelevo(ex.relevo)); } finally { SAT_ON = salvoSat; } }
+    const R = ex.relevo, rv = ex.rv, en = (x, y) => { const c = Math.round(x / rv.passo), r = Math.round(y / rv.passo); return c >= 0 && r >= 0 && c < rv.cols && r < rv.rows ? r * rv.cols + c : -1; };
+    const tit = { superficie: 'Superfície de elevação', declividade: 'Declividade', classificacao: 'Classes de relevo' }[a];
+    return { titulo: tit, sub: `Relevo · ${R.fonte || ''}`, var: 'rel|' + a, cont: false, montar(){
+      const salvoSat = SAT_ON; SAT_ON = false; let html; try { html = cmpCom(d, () => rv.svg(a)); } finally { SAT_ON = salvoSat; }
+      const m = html.match(/<svg[^>]*>([\s\S]*)<\/svg>/);
+      const leg = a === 'superficie' ? cmpRampa(RAMP_ELEV, fmt(R.zmin, 1) + ' m', fmt(R.zmax, 1) + ' m') + `<small class="hint">curvas a cada ${fmt(rv.eq, 1)} m</small>`
+        : a === 'declividade' ? cmpRampa(RAMP_DECL, '0%', fmt(rv.smax, 0) + '% ou mais') : cmpCats(CLASSES_DECL.map((c, k) => [c.cor, c.nome, fmt(rv.area[k], 1) + ' ha']).filter((c, k) => rv.area[k] > 0));
+      return { svg: m ? m[1] : '', leg, valor: (x, y) => { const k = en(x, y); if (k < 0) return null;
+        return a === 'superficie' ? fmt(rv.campo[k], 1) + ' m' : a === 'declividade' ? fmt(rv.decl[k], 1) + '%' : CLASSES_DECL[classeDecl(rv.decl[k])].nome; } };
+    } };
+  }
+  if (tipo === 'solo') return cmpCom(d, () => {
+    const M = SOLO_MENUS[a], x = M.inds.find(i => i.k === b); if (!x) return null;
+    return cmpZonas(d, { titulo: x.nome, sub: `${M.titulo} · safra ${sfNome}`, var: mapa, un: x.un || '', dec: x.dec ?? 1, fmtV: x.cat ? null : x.fmt,
+      vals: DATA.samples.map(s => x.v(s)), cores: x.cat ? x.cores : null, classes: x.cat ? null : slClassesInd(x), rampa: x.inverso ? [...RAMP_NEUTRO].reverse() : RAMP_NEUTRO });
+  });
+  if (tipo === 'pen') return cmpCom(d, () => {
+    const L = ex.pen.find(p => p.id === a); if (!L) return null;
+    const cam = penCamadas(L)[+b]; if (!cam) return null;
+    const pts = L.pontos.map(p => { const [x, y] = penXY(p.lat, p.lon); return { x, y, v: penValor(p, cam) }; }).filter(p => p.v !== null); if (!pts.length) return null;
+    const G = penGrade(pts); let gmin = Infinity, gmax = -Infinity;
+    for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) if (pontoNoPoligono(c * G.passo, r * G.passo, GEO.field)) { const v = G.g[r * G.cols + c]; gmin = Math.min(gmin, v); gmax = Math.max(gmax, v); }
+    if (!Number.isFinite(gmin)) { gmin = Math.min(...pts.map(p => p.v)); gmax = Math.max(...pts.map(p => p.v)); }
+    const fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z';
+    return { titulo: `Resistência à penetração ${cam[0]}–${cam[1]} cm`, sub: `${L.nome}${L.data ? ' · ' + dataBRm(L.data) : ''} · ${G.metodo === 'krigagem' ? 'krigagem ordinária' : 'IDW'}`,
+      var: 'pen', cont: true, un: 'MPa', dec: 1, mn: Math.floor(gmin * 10) / 10, mx: Math.ceil(gmax * 10) / 10,
+      montar(mn, mx){
+        const cv = document.createElement('canvas'); cv.width = G.cols; cv.height = G.rows; const ctx = cv.getContext('2d'), img = ctx.createImageData(G.cols, G.rows);
+        for (let k = 0; k < G.g.length; k++) { const c = hexRgb(penFaixa(G.g[k], mn, mx)); img.data[k * 4] = c[0]; img.data[k * 4 + 1] = c[1]; img.data[k * 4 + 2] = c[2]; img.data[k * 4 + 3] = 255; }
+        ctx.putImageData(img, 0, 0);
+        const uid = 'cpc' + (CMP.seq++), nf = 12, faixas = Array.from({ length: nf }, (_, k) => interpolarCor(RAMP_RP, (k + .5) / nf));
+        return { svg: `<defs><clipPath id="${uid}"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#${uid})"><image href="${cv.toDataURL('image/png')}" x="${-G.passo / 2}" y="${-G.passo / 2}" width="${G.cols * G.passo}" height="${G.rows * G.passo}" preserveAspectRatio="none"/></g>`,
+          leg: `<div class="sl-rampa"><span>${fmt(mn, 1)}</span><i style="background:linear-gradient(90deg, ${faixas.map((c, k) => `${c} ${(k * 100 / nf).toFixed(2)}%, ${c} ${((k + 1) * 100 / nf).toFixed(2)}%`).join(', ')})"></i><span>${fmt(mx, 1)} MPa</span></div>`,
+          valor: (x, y) => { const c = Math.round(x / G.passo), r = Math.round(y / G.passo), v = G.g[r * G.cols + c]; return v === undefined ? null : `${fmt(v, 2)} MPa · ${slClasseDe(CL_RP, v).nome.split(' (')[0]}`; } };
+      } };
+  });
+  if (tipo === 'ic') {
+    const [k, nome, un, cls, dec] = IC_INDS.find(x => x[0] === a) || [];
+    const rs = cmpDaSafra(ex.ic, safra).filter(r => r[k] !== null && r[k] !== undefined && r.lat !== null && r.lon !== null); if (!rs.length) return null;
+    const vs = rs.map(r => +r[k]);
+    return { titulo: nome, sub: `Indicadores de campo · ${rs.length} ponto(s) · safra ${sfNome}`, var: 'ic|' + k, cont: !cls, un, dec, mn: Math.min(...vs), mx: Math.max(...vs),
+      montar(mn, mx){
+        const cor = v => cls ? slClasseDe(cls, v).cor : interpolarCor(RAMP_NEUTRO, mx > mn ? Math.max(0, Math.min(1, (v - mn) / (mx - mn))) : .5);
+        const xy = cmpCom(d, () => rs.map(r => penXY(r.lat, r.lon)));
+        return { svg: '', pontos: rs.map((r, i) => ({ lat: r.lat, lon: r.lon, cor: cor(vs[i]), rot: fmt(vs[i], dec) })),
+          leg: cls ? cmpCats(cls.map(c => [c.cor, c.nome])) : cmpRampa(RAMP_NEUTRO, fmt(mn, dec), fmt(mx, dec) + ' ' + un),
+          valor: (x, y) => { let best = -1, bd = Infinity; xy.forEach(([px, py], i) => { const dd = (px - x) ** 2 + (py - y) ** 2; if (dd < bd) { bd = dd; best = i; } });
+            const r = rs[best]; return best < 0 ? null : `${fmt(vs[best], dec)} ${un}${cls ? ' · ' + slClasseDe(cls, vs[best]).nome : ''} <small>ponto ${escHtml(r.ponto || '—')} (mais próximo)</small>`; } };
+      } };
+  }
+  return null;
+}
+/* ---------- tela ---------- */
+function panelComparar(){
+  return `<div class="card cmp-card">
+    <div class="cmp-barra">
+      <div class="cmp-lado" data-cmp-lado="0"><span class="cmp-letra">A</span><div class="field"><label>Safra</label><select data-cmp-safra="0"></select></div><div class="field cmp-mapa"><label>Mapa</label><select data-cmp-mapa="0"></select></div></div>
+      <div class="cmp-meio">
+        <div class="tabs-sub" id="cmpModos"><button data-cmp-modo="swipe" class="${CMP.modo === 'swipe' ? 'active' : ''}">Swipe</button><button data-cmp-modo="lado" class="${CMP.modo === 'lado' ? 'active' : ''}">Lado a lado</button></div>
+        <div class="cmp-meio-b"><button class="tr-chip" id="cmpTrocar" title="Troca o que está em A com o que está em B">⇄ Trocar</button><button class="tr-chip" id="cmpEscala" aria-pressed="${CMP.escalaComum}" title="Com o mesmo mapa nos dois lados, usa a mesma escala de cores para comparar os valores">Mesma escala</button></div>
+      </div>
+      <div class="cmp-lado" data-cmp-lado="1"><span class="cmp-letra b">B</span><div class="field"><label>Safra</label><select data-cmp-safra="1"></select></div><div class="field cmp-mapa"><label>Mapa</label><select data-cmp-mapa="1"></select></div></div>
+    </div>
+    <div class="cmp-host" id="cmpHost"><div class="lf-carr">Carregando mapas…</div></div>
+    <p class="hint cmp-dica" id="cmpDica"></p>
+  </div>`;
+}
+function cmpPadrao(){
+  const sf = SAFRAS_LIST.map(s => s.id);
+  if (CMP.talhao !== CURRENT_TALHAO_ID) { CMP.talhao = CURRENT_TALHAO_ID; CMP.apps = {}; CMP.extras = null; CMP.lados = [{ safra: null, mapa: null }, { safra: null, mapa: null }]; }
+  // padrão: A na safra aberta (ou na mais recente com amostras) e B na safra anterior com amostras, para comparar a evolução
+  const comAm = SAFRAS_LIST.filter(s => +s.n_amostras > 0).map(s => s.id);
+  const a0 = comAm.includes(CURRENT_SAFRA_ID) ? CURRENT_SAFRA_ID : comAm[0] || CURRENT_SAFRA_ID || sf[0] || null;
+  const b0 = comAm.find(x => x !== a0) || sf.find(x => x !== a0) || a0;
+  if (!sf.includes(CMP.lados[0].safra)) CMP.lados[0].safra = a0;
+  if (!sf.includes(CMP.lados[1].safra)) CMP.lados[1].safra = b0;
+}
+async function afterComparar(){
+  const host = document.getElementById('cmpHost'); if (!host) return;
+  cmpPadrao();
+  const card = host.closest('.cmp-card');
+  card.onchange = e => { const s = e.target;
+    if (s.dataset.cmpSafra !== undefined) { CMP.lados[+s.dataset.cmpSafra].safra = s.value || null; cmpAtualizar(); }
+    if (s.dataset.cmpMapa !== undefined) { CMP.lados[+s.dataset.cmpMapa].mapa = s.value || null; cmpAtualizar(); } };
+  card.onclick = e => {
+    const m = e.target.closest('[data-cmp-modo]'); if (m && m.dataset.cmpModo !== CMP.modo) { CMP.modo = m.dataset.cmpModo; card.querySelectorAll('[data-cmp-modo]').forEach(b => b.classList.toggle('active', b === m)); cmpDesenhar(true); }
+    if (e.target.closest('#cmpTrocar')) { CMP.lados.reverse(); cmpAtualizar(); }
+    const es = e.target.closest('#cmpEscala'); if (es) { CMP.escalaComum = !CMP.escalaComum; es.setAttribute('aria-pressed', CMP.escalaComum); cmpAtualizar(); } };
+  await cmpAtualizar(true);
+}
+async function cmpAtualizar(novoMapa){
+  const host = document.getElementById('cmpHost'); if (!host) return;
+  const minha = CMP.ver = (CMP.ver || 0) + 1;
+  let ex, ops;
+  try {
+    ex = await cmpExtras();
+    var apps = await Promise.all(CMP.lados.map(l => cmpApp(l.safra)));
+    ops = CMP.lados.map((l, i) => cmpOpcoes(apps[i], ex, l.safra));
+  } catch (e) { host.innerHTML = `<div class="note" style="margin:16px">${escHtml(e.message)}</div>`; return; }
+  if (minha !== CMP.ver) return;   // outra atualização começou depois
+  // mapa padrão: o primeiro atributo nos dois lados (mesmo mapa em safras diferentes), ou dois mapas diferentes se só há uma safra
+  CMP.lados.forEach((l, i) => { const todas = ops[i].flatMap(g => g[1].map(x => x[0]));
+    if (!todas.includes(l.mapa)) { const outro = CMP.lados[1 - i].mapa;
+      const pref = ['fert|' + cmpCom(apps[i], () => dgAtributo('P')), 'fert|' + cmpCom(apps[i], () => dgAtributo('K'))].find(k => todas.includes(k)) || todas[0] || null;
+      l.mapa = CMP.lados[0].safra === CMP.lados[1].safra && i === 1 ? (todas.find(k => k !== outro) || pref) : (todas.includes(outro) ? outro : pref); } });
+  const card = host.closest('.cmp-card');
+  CMP.lados.forEach((l, i) => {
+    card.querySelector(`[data-cmp-safra="${i}"]`).innerHTML = SAFRAS_LIST.length ? SAFRAS_LIST.map(s => `<option value="${s.id}" ${s.id === l.safra ? 'selected' : ''}>${escHtml(s.nome)}</option>`).join('') : '<option value="">Sem safra</option>';
+    card.querySelector(`[data-cmp-mapa="${i}"]`).innerHTML = ops[i].length ? ops[i].map(([g, it]) => `<optgroup label="${escHtml(g)}">${it.map(([k, n]) => `<option value="${escHtml(k)}" ${k === l.mapa ? 'selected' : ''}>${escHtml(n)}</option>`).join('')}</optgroup>`).join('') : '<option value="">Nenhum mapa nesta safra</option>';
+  });
+  let specs;
+  try { specs = await Promise.all([0, 1].map(cmpSpec)); } catch (e) { host.innerHTML = `<div class="note" style="margin:16px">${escHtml(e.message)}</div>`; return; }
+  if (!document.getElementById('cmpHost') || minha !== CMP.ver) return;
+  // mesma escala quando os dois lados mostram a mesma variável contínua
+  const igual = specs[0] && specs[1] && specs[0].cont && specs[1].cont && specs[0].var === specs[1].var;
+  const bE = card.querySelector('#cmpEscala'); bE.disabled = !igual; bE.title = igual ? 'Usa a mesma escala de cores nos dois lados' : 'Disponível quando A e B mostram a mesma variável';
+  const faixa = igual && CMP.escalaComum ? [Math.min(specs[0].mn, specs[1].mn), Math.max(specs[0].mx, specs[1].mx)] : null;
+  CMP.res = specs.map(s => { if (!s) return null; const r = s.montar(...(faixa || [s.mn, s.mx])); return { ...r, titulo: s.titulo, sub: s.sub }; });
+  CMP.geo = (await cmpApp(CMP.lados[0].safra)).geo;
+  cmpDesenhar(novoMapa);
+}
+function cmpLegendaHtml(i){
+  const r = CMP.res[i], l = CMP.lados[i];
+  return `<span class="cmp-letra ${i ? 'b' : ''}">${i ? 'B' : 'A'}</span><div><b>${r ? escHtml(r.titulo) : 'Sem mapa'}</b>${r ? `<small>${escHtml(r.sub || '')}</small>${r.leg}` : `<small>Nenhum mapa disponível na safra ${escHtml((SAFRAS_LIST.find(x => x.id === l.safra) || {}).nome || '')}.</small>`}</div>`;
+}
+async function cmpDesenhar(recriar){
+  const host = document.getElementById('cmpHost'); if (!host) return;
+  try { await carregarLeaflet(); } catch (e) { host.innerHTML = `<div class="note" style="margin:16px">${escHtml(e.message)}</div>`; return; }
+  const geo = CMP.geo; if (!geo || !geo.bbox) { host.innerHTML = '<div class="note" style="margin:16px">O talhão não tem geometria para o mapa.</div>'; return; }
+  const [minx, miny, maxx, maxy] = geo.bbox, W = geo.viewBox[2], H = geo.viewBox[3], LL = window.L;
+  const ll = p => [miny + (H - p[1]) / H * (maxy - miny), minx + p[0] / W * (maxx - minx)];
+  const toVB = latlng => [(latlng.lng - minx) / (maxx - minx) * W, H - (latlng.lat - miny) / (maxy - miny) * H];
+  const anel = geo.field.map(ll), limites = [[miny, minx], [maxy, maxx]];
+  const precisa = recriar || !CMP.mapas.length || CMP.mapas.some(m => !document.body.contains(m.getContainer())) || CMP.mapas.length !== (CMP.modo === 'swipe' ? 1 : 2);
+  let vista = null;
+  if (precisa) {
+    if (CMP.mapas[0] && document.body.contains(CMP.mapas[0].getContainer())) vista = { c: CMP.mapas[0].getCenter(), z: CMP.mapas[0].getZoom() };
+    CMP.mapas.forEach(m => m.remove()); CMP.mapas = [];
+    host.innerHTML = CMP.modo === 'swipe'
+      ? `<div class="cmp-m" id="cmpM0"></div><div class="cmp-cortina" id="cmpCortina" style="left:${CMP.pos * 100}%"><span class="cmp-rot a">A</span><span class="cmp-alca" title="Arraste">⟷</span><span class="cmp-rot b">B</span></div><div class="cmp-leg a" id="cmpLeg0"></div><div class="cmp-leg b" id="cmpLeg1"></div>`
+      : `<div class="cmp-par"><div class="cmp-cel"><div class="cmp-m" id="cmpM0"></div><div class="cmp-leg a" id="cmpLeg0"></div></div><div class="cmp-cel"><div class="cmp-m" id="cmpM1"></div><div class="cmp-leg a" id="cmpLeg1"></div></div></div>`;
+    host.classList.toggle('lado', CMP.modo !== 'swipe');
+    const dica = document.getElementById('cmpDica'); if (dica) dica.textContent = CMP.modo === 'swipe'
+      ? 'Arraste a cortina para revelar o mapa B sobre o A. Passe o cursor sobre o talhão para ler os dois valores no mesmo ponto.'
+      : 'Os dois mapas andam juntos: arraste ou aproxime em qualquer um. O círculo marca no outro mapa o ponto do cursor.';
+    const novo = el => { const m = LL.map(el, { zoomControl: false, maxZoom: 20, zoomSnap: 0.25 });
+      LL.control.zoom({ position: 'bottomright' }).addTo(m);
+      m.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+      m._cmpSat = LL.tileLayer(satUrl('{z}', '{x}', '{y}'), { maxNativeZoom: 18, maxZoom: 20, attribution: SAT_ATTR }); if (SAT_ON) m._cmpSat.addTo(m);
+      ['cmpA', 'cmpB', 'cmpTopo'].forEach((p, k) => { const pane = m.createPane(p); pane.style.zIndex = 401 + k * 10; pane.style.pointerEvents = 'none'; });
+      LL.polygon(anel, { pane: 'cmpTopo', color: '#ffffff', weight: 2.5, fill: false, interactive: false }).addTo(m);
+      m._cmpCursor = LL.circleMarker([0, 0], { pane: 'cmpTopo', radius: 7, color: '#111', weight: 2, fillColor: '#fff', fillOpacity: .9, interactive: false });
+      m._cmpCam = [];
+      return m; };
+    CMP.mapas = CMP.modo === 'swipe' ? [novo(document.getElementById('cmpM0'))] : [novo(document.getElementById('cmpM0')), novo(document.getElementById('cmpM1'))];
+    // controles: satélite, transparência e enquadrar
+    const Ctrl = LL.Control.extend({ onAdd(){
+      const d = LL.DomUtil.create('div', 'lf-ctrl');
+      d.innerHTML = `<div class="lf-satgrp"><button class="tr-chip" data-cmpc="sat" aria-pressed="${SAT_ON}" title="Passe o cursor para ajustar a transparência">Satélite</button>
+        <label class="lf-opac">Mapas <input type="range" min="20" max="100" step="5" value="${Math.round(LF_OPAC * 100)}" aria-label="Opacidade dos mapas"></label></div>
+        <button class="tr-chip" data-cmpc="ajustar">Enquadrar</button>`;
+      LL.DomEvent.disableClickPropagation(d); LL.DomEvent.disableScrollPropagation(d);
+      d.querySelector('input').addEventListener('input', e => { LF_OPAC = +e.target.value / 100; CMP.mapas.forEach(m => m._cmpCam.forEach(c => c.setOpacity ? c.setOpacity(LF_OPAC) : c.setStyle({ fillOpacity: LF_OPAC })));
+        try { localStorage.setItem('ap_agro_lf_opac', LF_OPAC); } catch (_) {} });
+      d.addEventListener('click', e => { const b = e.target.closest('[data-cmpc]'); if (!b) return;
+        if (b.dataset.cmpc === 'sat') { SAT_ON = !SAT_ON; try { localStorage.setItem(SAT_KEY, SAT_ON ? '1' : '0'); } catch (_) {}
+          document.querySelectorAll('[data-cmpc="sat"]').forEach(x => x.setAttribute('aria-pressed', SAT_ON)); CMP.mapas.forEach(m => SAT_ON ? m._cmpSat.addTo(m) : m.removeLayer(m._cmpSat)); }
+        if (b.dataset.cmpc === 'ajustar') enquadrar(); });
+      return d; } });
+    new Ctrl({ position: 'topleft' }).addTo(CMP.mapas[0]);
+    const enquadrar = () => CMP.mapas.forEach(m => m.fitBounds(LL.latLngBounds(anel), { padding: [30, 30], paddingBottomRight: [30, 110] }));
+    CMP.mapas.forEach(m => m.invalidateSize());
+    if (vista) CMP.mapas.forEach(m => m.setView(vista.c, vista.z, { animate: false })); else enquadrar();
+    // leitura dos dois valores no ponto do cursor
+    const tip = document.getElementById('zoneTooltip');
+    const ler = (e, origem) => {
+      const [x, y] = toVB(e.latlng);
+      CMP.mapas.forEach(m => { if (m !== origem) { m._cmpCursor.setLatLng(e.latlng); if (!m.hasLayer(m._cmpCursor)) m._cmpCursor.addTo(m); } });
+      if (!pontoNoPoligono(x, y, geo.field)) { tip.style.display = 'none'; return; }
+      const linhas = [0, 1].map(i => { const r = CMP.res[i]; const v = r && r.valor ? r.valor(x, y) : null; return `<div class="cmp-tip"><span class="cmp-letra ${i ? 'b' : ''}">${i ? 'B' : 'A'}</span><span><b>${r ? escHtml(r.titulo) : '—'}</b><br>${v ?? '—'}</span></div>`; });
+      tip.style.display = 'block'; tip.style.left = (e.originalEvent.pageX + 14) + 'px'; tip.style.top = (e.originalEvent.pageY + 10) + 'px'; tip.innerHTML = linhas.join('');
+    };
+    CMP.mapas.forEach(m => { m.on('mousemove', e => ler(e, m));
+      m.on('mouseout', () => { tip.style.display = 'none'; CMP.mapas.forEach(o => o.removeLayer(o._cmpCursor)); });
+      m.on('movestart zoomstart', () => { tip.style.display = 'none'; }); });
+    if (CMP.modo === 'swipe') {
+      const m = CMP.mapas[0];
+      const recortar = () => { const tam = m.getSize(), nw = m.containerPointToLayerPoint([0, 0]), se = m.containerPointToLayerPoint(tam), x = nw.x + tam.x * CMP.pos;
+        m.getPane('cmpA').style.clip = `rect(${nw.y}px, ${x}px, ${se.y}px, ${nw.x}px)`;
+        m.getPane('cmpB').style.clip = `rect(${nw.y}px, ${se.x}px, ${se.y}px, ${x}px)`; };
+      m.on('move zoom resize viewreset', recortar); CMP.recortar = recortar; recortar();
+      const cortina = document.getElementById('cmpCortina'), alca = cortina.querySelector('.cmp-alca');
+      const arrastar = ev => { const r = host.getBoundingClientRect(); CMP.pos = Math.max(0.02, Math.min(0.98, (ev.clientX - r.left) / r.width)); cortina.style.left = (CMP.pos * 100) + '%'; recortar(); };
+      alca.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); alca.setPointerCapture(ev.pointerId); m.dragging.disable();
+        const mv = e2 => arrastar(e2), up = () => { alca.removeEventListener('pointermove', mv); alca.removeEventListener('pointerup', up); m.dragging.enable(); };
+        alca.addEventListener('pointermove', mv); alca.addEventListener('pointerup', up); });
+      LL.DomEvent.disableClickPropagation(cortina);
+    } else {
+      let sinc = false;
+      CMP.mapas.forEach((m, i) => m.on('move', () => { if (sinc) return; sinc = true; const o = CMP.mapas[1 - i]; o.setView(m.getCenter(), m.getZoom(), { animate: false }); sinc = false; }));
+    }
+  }
+  // camadas
+  const LLp = window.L;
+  CMP.mapas.forEach(m => { m._cmpCam.forEach(c => m.removeLayer(c)); m._cmpCam = []; });
+  [0, 1].forEach(i => {
+    const r = CMP.res[i]; if (!r) return;
+    const m = CMP.modo === 'swipe' ? CMP.mapas[0] : CMP.mapas[i], pane = CMP.modo === 'swipe' ? (i ? 'cmpB' : 'cmpA') : 'cmpA';
+    if (r.svg) { const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); el.setAttribute('viewBox', geo.viewBox.join(' ')); el.setAttribute('preserveAspectRatio', 'none'); el.innerHTML = r.svg;
+      m._cmpCam.push(LLp.svgOverlay(el, limites, { pane, opacity: LF_OPAC, interactive: false }).addTo(m)); }
+    (r.pontos || []).forEach(p => m._cmpCam.push(LLp.circleMarker([p.lat, p.lon], { pane, radius: 8, color: '#fff', weight: 2, fillColor: p.cor, fillOpacity: LF_OPAC, interactive: false })
+      .bindTooltip(p.rot, { permanent: true, direction: 'top', offset: [0, -8], className: 'cmp-ptrot', pane: 'tooltipPane' }).addTo(m)));
+  });
+  [0, 1].forEach(i => { const el = document.getElementById('cmpLeg' + i); if (el) el.innerHTML = cmpLegendaHtml(i); });
+  if (CMP.modo === 'swipe' && CMP.recortar) CMP.recortar();
+}
 
 /* ================= HELPERS ================= */
 function fmt(n, d=1){ return (n===null||n===undefined||isNaN(n)) ? '—' : n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}); }
@@ -6054,6 +6432,7 @@ const PANEL_FN = {
   painel: {render:panelPainel, after:afterPainel},
   manejo: {render:panelManejo, after:afterManejo},
   relatorios: {render:panelRelatorios, after:afterRelatorios},
+  comparar: {render:panelComparar, after:afterComparar},
   ...SOLO_PANELS,
   dashboard: {render:panelDashboard, after:afterDashboard},
   mapa: {render:panelMapa, after:afterMapa},
