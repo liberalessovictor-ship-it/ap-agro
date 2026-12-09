@@ -4181,7 +4181,7 @@ function relCompactacao(lista){
     const todos = grades.flatMap(g => g.dentro), mnC = REL.penFixa ? 0 : Math.floor(relMin(todos) * 10) / 10, mxC = REL.penFixa ? 6 : Math.ceil(relMax(todos) * 10) / 10;
     const nf = 12, faixas = Array.from({ length: nf }, (_, k) => interpolarCor(RAMP_RP, (k + .5) / nf));
     const legenda = `<div class="rel-rampa"><span>${fmt(mnC, 1)}</span><i style="background:linear-gradient(90deg, ${faixas.map((c, k) => `${c} ${(k * 100 / nf).toFixed(2)}%, ${c} ${((k + 1) * 100 / nf).toFixed(2)}%`).join(', ')})"></i><span>${fmt(mxC, 1)} MPa</span></div>`;
-    h += `<h4 class="rel-gtit">Compactação — ${escHtml(L.nome)}${L.data ? ' · ' + dataBRm(L.data) : ''}<small>${L.pontos.length} pontos${L.umidade ? ' · umidade: ' + escHtml(L.umidade) : ''}${L.origem ? ' · ' + escHtml(L.origem) : ''}</small></h4>`;
+    h += `<h4 class="rel-gtit">Compactação — ${escHtml(L.nome)}${L.data ? ' · ' + dataBRm(L.data) : ''}<small>${L.safra_id ? '' : 'Levantamento sem safra · '}${L.pontos.length} pontos${L.umidade ? ' · umidade: ' + escHtml(L.umidade) : ''}${L.origem ? ' · ' + escHtml(L.origem) : ''}</small></h4>`;
     const linhas = [];
     for (const { cam, pts, G, dentro } of grades) {
       const cv = document.createElement('canvas'); cv.width = G.cols; cv.height = G.rows; const ctx = cv.getContext('2d'), img = ctx.createImageData(G.cols, G.rows);
@@ -4321,7 +4321,7 @@ async function relMontar(){
         if (REL.sec.fs_comp || REL.sec.bs_campo || SOLO_LAB.some(k => REL.sec[k])) {
           const app = await cadReq('GET', `/talhoes/${t.id}/app${sf ? '?safra_id=' + sf.id : ''}`);
           DATA = { talhao: app.talhao, samples: app.samples, elements_meta: app.elements_meta, limites: app.limites || {} }; GEO = app.geo;
-          const daSafra = l => sf ? l.filter(x => x.safra_id === sf.id) : [];
+          const daSafra = l => l.filter(x => !x.safra_id || (sf && x.safra_id === sf.id));
           if (REL.sec.fs_comp) cx.fisica += relCompactacao(daSafra(await cadReq('GET', `/talhoes/${t.id}/penetrometria`).catch(() => [])));
           ['fs_textura', 'fs_densidade', 'fs_agua'].filter(k => REL.sec[k]).forEach(k => cx.fisica += DATA.samples.length ? relSoloMapas(k) : `<p class="hint">${escHtml(SOLO_MENUS[k].titulo)}: sem amostras nesta safra.</p>`);
           ['bs_bioas', 'bs_biomassa', 'bs_carbono'].filter(k => REL.sec[k]).forEach(k => cx.biologia += DATA.samples.length ? relSoloMapas(k) : `<p class="hint">${escHtml(SOLO_MENUS[k].titulo)}: sem amostras nesta safra.</p>`);
@@ -4578,7 +4578,10 @@ function slSafraCampo(safraIdTalhao){
   const sel = slCadSafraDe(safraIdTalhao);
   return `<div class="field"><label>Safra</label><select name="cad_safra" required><option value="">Selecione…</option>${CAD.safras.map(c => `<option value="${c.id}" ${sel && sel.id === c.id ? 'selected' : ''}>${escHtml(c.nome)}</option>`).join('')}</select></div>`;
 }
-const slDaSafra = (lista, todas) => todas || !CURRENT_SAFRA_ID ? lista : lista.filter(x => x.safra_id === CURRENT_SAFRA_ID);
+// levantamentos sem safra (gravados antes da safra existir) aparecem em todas as safras
+const slDaSafra = (lista, todas) => todas || !CURRENT_SAFRA_ID ? lista : lista.filter(x => !x.safra_id || x.safra_id === CURRENT_SAFRA_ID);
+// abre em "Todas as safras" quando a safra aberta não tem nada e há registros em outras
+const slTodasAuto = (est, lista) => { if (est.todas === undefined || est._safraVista !== CURRENT_SAFRA_ID) { est._safraVista = CURRENT_SAFRA_ID; est.todas = !!(CURRENT_SAFRA_ID && lista.length && !lista.some(x => !x.safra_id || x.safra_id === CURRENT_SAFRA_ID)); } };
 function slSafraToggle(attr, todas){
   const sf = SAFRAS_LIST.find(x => x.id === CURRENT_SAFRA_ID);
   return `<div class="tabs-sub" style="margin:0 0 10px"><button ${attr}="0" class="${todas ? '' : 'active'}" ${sf ? '' : 'disabled'}>${sf ? 'Safra ' + escHtml(sf.nome) : 'Esta safra'}</button><button ${attr}="1" class="${todas ? 'active' : ''}">Todas as safras</button></div>`;
@@ -4655,9 +4658,9 @@ function panelCompactacao(){
 }
 async function afterCompactacao(){
   if (SL.pen.talhao !== CURRENT_TALHAO_ID) { await penCarregar(); if (state.tab === 'fs_compactacao') renderPanel(); return; }
-  const vis = slDaSafra(SL.pen.lista, SL.pen.todas); if (!vis.some(x => x.id === SL.pen.sel)) SL.pen.sel = vis[0] ? vis[0].id : null;
+  slTodasAuto(SL.pen, SL.pen.lista); const vis = slDaSafra(SL.pen.lista, SL.pen.todas); if (!vis.some(x => x.id === SL.pen.sel)) SL.pen.sel = vis[0] ? vis[0].id : null;
   const side = document.getElementById('penSide'), L = vis.find(x => x.id === SL.pen.sel), mapa = document.getElementById('penMap');
-  const lista = slSafraToggle('data-pen-todas', SL.pen.todas) + (vis.length ? `<div class="field"><label>Levantamento</label><select id="penSel">${vis.map(x => `<option value="${x.id}" ${x.id === SL.pen.sel ? 'selected' : ''}>${escHtml(x.nome)}${x.data ? ' — ' + dataBRm(x.data) : ''}${SL.pen.todas ? ' · ' + escHtml(x.safra_nome || 'sem safra') : ''} (${x.pontos.length} pontos)</option>`).join('')}</select></div>` : '');
+  const lista = slSafraToggle('data-pen-todas', SL.pen.todas) + (vis.length ? `<div class="field"><label>Levantamento</label><select id="penSel">${vis.map(x => `<option value="${x.id}" ${x.id === SL.pen.sel ? 'selected' : ''}>${escHtml(x.nome)}${x.data ? ' — ' + dataBRm(x.data) : ''}${SL.pen.todas || !x.safra_id ? ' · ' + escHtml(x.safra_nome || 'sem safra') : ''} (${x.pontos.length} pontos)</option>`).join('')}</select></div>` : '');
   const botoes = `<div class="tr-btns" style="margin:6px 0 12px"><button class="btn" id="penImp">Importar arquivo</button><button class="btn ghost" id="penDig">Digitar leituras</button>${L ? '<button class="btn ghost cad-mini tr-dan" id="penDel">Excluir</button>' : ''}</div>`;
   if (!L) {
     mapa.innerHTML = renderFieldMap(() => '#C9C4AF'); document.getElementById('penLeg').innerHTML = '';
@@ -4893,7 +4896,7 @@ function panelCampo(){
 }
 async function afterCampo(){
   if (SL.campo.talhao !== CURRENT_TALHAO_ID) { await icCarregar(); if (state.tab === 'bs_campo') renderPanel(); return; }
-  const ind = IC_INDS.find(x => x[0] === SL.campo.ind) || IC_INDS[0], [k, nome, un, cls, dec] = ind, L = slDaSafra(SL.campo.lista, SL.campo.todas);
+  const ind = IC_INDS.find(x => x[0] === SL.campo.ind) || IC_INDS[0], [k, nome, un, cls, dec] = ind, L = (slTodasAuto(SL.campo, SL.campo.lista), slDaSafra(SL.campo.lista, SL.campo.todas));
   document.getElementById('icTit').textContent = nome;
   document.getElementById('icAbas').innerHTML = IC_INDS.map(x => `<button data-ic="${x[0]}" class="${x[0] === k ? 'active' : ''}">${x[1]}</button>`).join('');
   document.getElementById('icAbas').onclick = e => { const b = e.target.closest('[data-ic]'); if (b) { SL.campo.ind = b.dataset.ic; renderPanel(); } };
@@ -4912,7 +4915,7 @@ async function afterCampo(){
     ${SL.campo.erro ? `<div class="note">${escHtml(SL.campo.erro)}</div>` : ''}
     <div class="tr-btns" style="margin-bottom:10px"><button class="btn" id="icNovo">+ Registrar ponto</button></div>
     ${L.length ? `<div class="tr-kpis pn-kpis" style="margin-bottom:10px">${IC_INDS.map(([f, n, u, c, d]) => { const m = media(f); return `<div><b>${m === null ? '—' : fmt(m, d)}${m !== null ? ' ' + u : ''}</b><span>${n} (média)${c && m !== null ? ' · ' + slClasseDe(c, m).nome.split(' (')[0] : ''}</span></div>`; }).join('')}</div>
-    <table><thead><tr><th>Data</th><th>Ponto</th><th class="num">VESS</th><th class="num">Minh.</th><th class="num">Cob.</th><th class="num">Palha</th><th></th></tr></thead><tbody>${L.map(r => `<tr><td>${dataBRm(r.data)}${SL.campo.todas ? `<br><small class="hint">${escHtml(r.safra_nome || 'sem safra')}</small>` : ''}</td><td>${escHtml(r.ponto || '—')}${r.lat === null ? ' <small class="hint">sem coord.</small>' : ''}</td>
+    <table><thead><tr><th>Data</th><th>Ponto</th><th class="num">VESS</th><th class="num">Minh.</th><th class="num">Cob.</th><th class="num">Palha</th><th></th></tr></thead><tbody>${L.map(r => `<tr><td>${dataBRm(r.data)}${SL.campo.todas || !r.safra_id ? `<br><small class="hint">${escHtml(r.safra_nome || 'sem safra')}</small>` : ''}</td><td>${escHtml(r.ponto || '—')}${r.lat === null ? ' <small class="hint">sem coord.</small>' : ''}</td>
       <td class="num">${r.vess ?? '—'}</td><td class="num">${r.minhocas ?? '—'}</td><td class="num">${r.cobertura ?? '—'}</td><td class="num">${r.palhada ?? '—'}</td>
       <td class="tr-btns"><button class="btn ghost cad-mini" data-ic-edit="${r.id}">Editar</button><button class="btn ghost cad-mini tr-dan" data-ic-del="${r.id}">Excluir</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">Nenhum registro ainda.</p>'}
     <p class="hint">VESS (avaliação visual da estrutura do solo): Sq 1–2 boa; 2–3 moderada, com melhorias a longo prazo; 3–5 ruim, pedindo mudanças de manejo a curto prazo (Ball et al., 2007; Guimarães et al., 2011).</p>`;
@@ -5022,7 +5025,7 @@ async function cmpExtras(){
   ]).then(([presc, pen, ic, relevo]) => ({ presc, pen, ic, relevo: relevo && relevo.disponivel ? relevo : null, rv: null }));
   return CMP.extras;
 }
-const cmpDaSafra = (lista, safra) => lista.filter(x => x.safra_id === safra || (!x.safra_id && !safra));
+const cmpDaSafra = (lista, safra) => lista.filter(x => !x.safra_id || x.safra_id === safra);
 
 /* ---------- catálogo de mapas de uma safra ---------- */
 function cmpOpcoes(d, ex, safra){
@@ -5040,7 +5043,7 @@ function cmpOpcoes(d, ex, safra){
     const solo = (pref, extra) => { const it = [];
       Object.entries(SOLO_MENUS).filter(([k]) => k.startsWith(pref)).forEach(([tab, M]) => M.inds.forEach(x => { if (tem(DATA.samples.map(s => { const v = x.v(s); return typeof v === 'number' && !Number.isFinite(v) ? null : v; }))) it.push([`solo|${tab}|${x.k}`, `${x.nome} · ${M.titulo}`]); }));
       return [...extra, ...it]; };
-    const pen = cmpDaSafra(ex.pen, safra).flatMap(L => penCamadas(L).map((c, i) => [`pen|${L.id}|${i}`, `Resistência à penetração ${c[0]}–${c[1]} cm · ${L.nome}`]));
+    const pen = cmpDaSafra(ex.pen, safra).flatMap(L => penCamadas(L).map((c, i) => [`pen|${L.id}|${i}`, `Resistência à penetração ${c[0]}–${c[1]} cm · ${L.nome}${L.safra_id ? '' : ' (sem safra)'}`]));
     const fis = solo('fs_', pen); if (fis.length) g.push(['Física do solo', fis]);
     const ic = cmpDaSafra(ex.ic, safra), icIt = IC_INDS.filter(([k]) => ic.some(r => r[k] !== null && r[k] !== undefined && r.lat !== null && r.lon !== null)).map(([k, nome]) => [`ic|${k}`, `${nome} · indicadores de campo`]);
     const bio = solo('bs_', icIt); if (bio.length) g.push(['Biologia do solo', bio]);
