@@ -2752,6 +2752,7 @@ def gravar_valores_amostras(talhao_id: str, body: ValoresAmostrasBody, usuario_i
 class PenetrometriaBody(BaseModel):
     nome: str
     safra_id: str | None = None
+    cad_safra_id: str | None = None     # safra dos cadastros básicos (vincula/cria a safra do talhão)
     data: _date | None = None
     origem: str = ""
     umidade: str = ""
@@ -2763,8 +2764,9 @@ def listar_penetrometria(talhao_id: str, usuario_id: str = Depends(get_usuario_a
     with _cursor_solo() as cur:
         if not _dono_talhao(cur, talhao_id, usuario_id):
             raise HTTPException(404, "Talhão não encontrado.")
-        cur.execute("""SELECT id, talhao_id, safra_id, nome, data, origem, umidade, pontos, criado_em
-                       FROM penetrometria WHERE talhao_id = %s ORDER BY coalesce(data, criado_em::date) DESC, criado_em DESC;""", (talhao_id,))
+        cur.execute("""SELECT p.id, p.talhao_id, p.safra_id, s.nome AS safra_nome, p.nome, p.data, p.origem, p.umidade, p.pontos, p.criado_em
+                       FROM penetrometria p LEFT JOIN safras s ON s.id = p.safra_id
+                       WHERE p.talhao_id = %s ORDER BY coalesce(p.data, p.criado_em::date) DESC, p.criado_em DESC;""", (talhao_id,))
         return cur.fetchall()
 
 
@@ -2792,13 +2794,33 @@ def salvar_penetrometria(talhao_id: str, body: PenetrometriaBody, usuario_id: st
     with _cursor_solo() as cur:
         if not _dono_talhao(cur, talhao_id, usuario_id):
             raise HTTPException(404, "Talhão não encontrado.")
-        if body.safra_id:
+        if body.cad_safra_id:
+            body.safra_id = _safra_do_talhao_por_cad(cur, talhao_id, usuario_id, body.cad_safra_id)[0]
+        elif body.safra_id:
             _uuid_valido(body.safra_id, "Safra inválida.")
             _checar_safra_talhao(cur, talhao_id, body.safra_id)
         cur.execute("""INSERT INTO penetrometria (talhao_id, safra_id, nome, data, origem, umidade, pontos)
                        VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id, talhao_id, safra_id, nome, data, origem, umidade, pontos, criado_em;""",
                     (talhao_id, body.safra_id, nome, body.data, body.origem.strip()[:200], body.umidade.strip()[:60], Json(pontos)))
         return cur.fetchone()
+
+
+class SafraCadBody(BaseModel):
+    cad_safra_id: str | None = None
+
+
+@app.patch("/penetrometria/{pid}")
+def mudar_safra_penetrometria(pid: str, body: SafraCadBody, usuario_id: str = Depends(get_usuario_atual)):
+    """Troca a safra de um levantamento já importado."""
+    _uuid_valido(pid)
+    with _cursor_solo() as cur:
+        cur.execute("SELECT talhao_id FROM penetrometria WHERE id = %s;", (pid,))
+        r = cur.fetchone()
+        if not r or not _dono_talhao(cur, r["talhao_id"], usuario_id):
+            raise HTTPException(404, "Levantamento não encontrado.")
+        sid = _safra_do_talhao_por_cad(cur, r["talhao_id"], usuario_id, body.cad_safra_id)[0] if body.cad_safra_id else None
+        cur.execute("UPDATE penetrometria SET safra_id = %s WHERE id = %s;", (sid, pid))
+    return {"safra_id": sid}
 
 
 @app.delete("/penetrometria/{pid}")
@@ -2816,6 +2838,7 @@ def excluir_penetrometria(pid: str, usuario_id: str = Depends(get_usuario_atual)
 class IndicadorCampoBody(BaseModel):
     data: _date
     safra_id: str | None = None
+    cad_safra_id: str | None = None
     ponto: str = ""
     lat: float | None = None
     lon: float | None = None
@@ -2846,7 +2869,9 @@ def listar_indicadores_campo(talhao_id: str, usuario_id: str = Depends(get_usuar
     with _cursor_solo() as cur:
         if not _dono_talhao(cur, talhao_id, usuario_id):
             raise HTTPException(404, "Talhão não encontrado.")
-        cur.execute(f"SELECT {IND_CAMPOS} FROM indicadores_campo WHERE talhao_id = %s ORDER BY data DESC, ponto;", (talhao_id,))
+        cur.execute(f"""SELECT {', '.join('i.' + c.strip() for c in IND_CAMPOS.split(','))}, s.nome AS safra_nome
+                        FROM indicadores_campo i LEFT JOIN safras s ON s.id = i.safra_id
+                        WHERE i.talhao_id = %s ORDER BY i.data DESC, i.ponto;""", (talhao_id,))
         return cur.fetchall()
 
 
@@ -2856,7 +2881,9 @@ def criar_indicador_campo(talhao_id: str, body: IndicadorCampoBody, usuario_id: 
     with _cursor_solo() as cur:
         if not _dono_talhao(cur, talhao_id, usuario_id):
             raise HTTPException(404, "Talhão não encontrado.")
-        if body.safra_id:
+        if body.cad_safra_id:
+            body.safra_id = _safra_do_talhao_por_cad(cur, talhao_id, usuario_id, body.cad_safra_id)[0]
+        elif body.safra_id:
             _uuid_valido(body.safra_id, "Safra inválida."); _checar_safra_talhao(cur, talhao_id, body.safra_id)
         cur.execute(f"""INSERT INTO indicadores_campo (talhao_id, safra_id, data, ponto, lat, lon, minhocas, vess, cobertura, palhada, observacoes)
                         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {IND_CAMPOS};""",
@@ -2879,7 +2906,9 @@ def editar_indicador_campo(iid: str, body: IndicadorCampoBody, usuario_id: str =
         talhao_id = _dono_indicador(cur, iid, usuario_id)
         if not talhao_id:
             raise HTTPException(404, "Registro não encontrado.")
-        if body.safra_id:
+        if body.cad_safra_id:
+            body.safra_id = _safra_do_talhao_por_cad(cur, talhao_id, usuario_id, body.cad_safra_id)[0]
+        elif body.safra_id:
             _uuid_valido(body.safra_id, "Safra inválida."); _checar_safra_talhao(cur, talhao_id, body.safra_id)
         cur.execute(f"""UPDATE indicadores_campo SET safra_id=%s, data=%s, ponto=%s, lat=%s, lon=%s, minhocas=%s, vess=%s, cobertura=%s,
                                palhada=%s, observacoes=%s WHERE id = %s RETURNING {IND_CAMPOS};""",
