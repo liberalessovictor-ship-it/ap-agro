@@ -607,12 +607,6 @@
     .cmp-host.lado{ height:auto; } .cmp-par{ position:static; grid-template-columns:1fr; grid-auto-rows:420px; } .cmp-par .cmp-leg{ max-width:calc(100% - 70px); } }
   .rel-grade > h4.rel-gtit{ grid-column:1 / -1; margin:6px 0 -4px; padding-bottom:4px; border-bottom:1px solid var(--line, #e4e0d2); font-size:14px; }
   .rel-grade > h4.rel-gtit small{ display:block; font-weight:400; color:var(--ink-soft); font-size:11.5px; margin-top:2px; }
-  /* abas dos indicadores numa linha só (rolam na horizontal) para não cobrir os botões do mapa */
-  .lf-over > .card:first-child > h3:has(.rl-abas){ display:flex; align-items:center; gap:4px; }
-  .lf-over > .card:first-child > h3:has(.rl-abas) > span:first-child, .lf-over > .card:first-child > h3:has(.rl-abas) > .tag{ white-space:nowrap; flex:none; }
-  .lf-over > .card:first-child > h3:has(.rl-abas){ flex-wrap:wrap; row-gap:4px; }
-  .lf-over > .card:first-child > h3 .rl-abas{ flex-wrap:wrap; min-width:0; margin:0 0 0 6px !important; }
-  .lf-over > .card:first-child > h3 .rl-abas button{ flex:none; }
   /* Mapa de fertilidade: classificação × variabilidade */
   .fv-modos button:disabled{ opacity:.45; cursor:not-allowed; }
   .fv-barras{ display:flex; flex-direction:column; gap:7px; margin:12px 0 6px; }
@@ -622,10 +616,11 @@
   .fv-barra small{ text-align:right; color:var(--ink-soft); font-family:'IBM Plex Mono', monospace; font-size:11px; }
   .fv-kpis{ margin:10px 0 4px; grid-template-columns:repeat(3, 1fr); }
   .rel-modo{ display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; width:100%; font-size:12.5px; color:var(--ink-soft); margin-bottom:4px; }
-  /* abas no título dos mapas: botões menores */
-  .lf-over > .card:first-child > h3 .rl-abas{ gap:3px; margin-left:6px; padding:2px; }
-  .lf-over > .card:first-child > h3 .rl-abas button{ padding:3px 9px; font-size:11.5px; line-height:1.3; border-radius:6px; min-height:0; }
-  .lf-over > .card:first-child > h3{ padding:6px 10px; }
+  /* abas dos mapas na parte de baixo, junto da legenda: botões pequenos */
+  .lf-over .lf-abas-baixo{ display:flex; flex-wrap:wrap; gap:3px; margin:0 0 6px !important; padding:0; }
+  .lf-over .lf-abas-baixo button{ padding:2px 9px; font-size:11px; line-height:1.35; border-radius:6px; min-height:0; }
+  .lf-over .lf-sob:has(.lf-abas-baixo){ display:block; }
+  .lf-over .lf-sob .lf-abas-baixo:only-child{ margin:0 !important; }
 </style>
 </head>
 <body>
@@ -2941,7 +2936,6 @@ async function iniciarMapaLeaflet(id){
   const ll = p => [miny + (H - p[1]) / H * (maxy - miny), minx + p[0] / W * (maxx - minx)];
   const mapa = L.map(host, { zoomControl: false, maxZoom: 20, zoomSnap: 0.25, attributionControl: true });
   reg.mapa = mapa;
-  L.control.zoom({ position: 'bottomright' }).addTo(mapa);
   mapa.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
   if (SAT_ON) L.tileLayer(satUrl('{z}', '{x}', '{y}'), { maxNativeZoom: 18, maxZoom: 20, attribution: SAT_ATTR }).addTo(mapa);
   else host.classList.add('lf-semsat');
@@ -2971,8 +2965,16 @@ async function iniciarMapaLeaflet(id){
     return d;
   } });
   const ctrl = new Ctrl({ position: 'topleft' }).addTo(mapa), ctrlEl = ctrl.getContainer();
-  // a caixa de controles fica sempre logo abaixo do título do mapa (que pode ter abas e mudar de altura)
+  L.control.zoom({ position: 'topleft' }).addTo(mapa);   // zoom logo abaixo dos controles; a parte de baixo fica para abas e legenda
+  // a caixa de controles fica sempre logo abaixo do título do mapa
   const titulo = cartao && cartao.querySelector(':scope > h3');
+  // abas do título (Classificação/Variabilidade, indicadores) vão para a parte de baixo, junto da legenda
+  if (grade && titulo) { const abas = titulo.querySelector('.rl-abas');
+    if (abas && abas.querySelector('button')) {
+      let sob = cartao.querySelector(':scope > .lf-sob');
+      if (!sob) { sob = document.createElement('div'); sob.className = 'lf-sob'; cartao.appendChild(sob); }
+      abas.classList.add('lf-abas-baixo'); sob.prepend(abas);
+    } }
   const posicionar = () => { if (!ctrlEl.isConnected) return;
     const flutua = titulo && getComputedStyle(titulo).position === 'absolute';
     ctrlEl.style.setProperty('margin-top', (flutua ? titulo.offsetTop + titulo.offsetHeight + 8 : 10) + 'px', 'important'); };
@@ -2981,7 +2983,8 @@ async function iniciarMapaLeaflet(id){
   const enquadrar = () => {
     const info = grade && LF_INFO && window.innerWidth > 900 ? (grade.querySelector(':scope > .card:nth-child(2)')?.offsetWidth || 0) + 24 : 0;
     const topo = ctrlEl.offsetTop + ctrlEl.offsetHeight + 16;
-    mapa.fitBounds(L.latLngBounds(anel), { paddingTopLeft: [24, Math.max(70, topo)], paddingBottomRight: [info + 24, 70] });
+    const base = grade && window.innerWidth > 900 ? [...(cartao ? cartao.querySelectorAll(':scope > .lf-sob') : [])].reduce((m, e) => Math.max(m, e.offsetHeight), 0) + 40 : 70;
+    mapa.fitBounds(L.latLngBounds(anel), { paddingTopLeft: [24, Math.max(70, topo)], paddingBottomRight: [info + 24, Math.max(70, base)] });
   };
   mapa.invalidateSize(); enquadrar();
   // dica ao passar o mouse: só as informações da zona
