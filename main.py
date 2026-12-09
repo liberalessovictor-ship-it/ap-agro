@@ -888,6 +888,13 @@ def listar_elementos(talhao_id: str, usuario_id: str = Depends(get_usuario_atual
         return cur.fetchall()
 
 
+# Classificação — as faixas são lidas como aparecem na tela (ex.: Muito Baixo < 0,2 · Baixo 0,2–0,5 · Médio 0,6–1,0 ·
+# Alto 1,1–2,0 · Muito Alto > 2,0):
+#   · primeira classe: v < limite superior;  última: v > limite superior da anterior;
+#   · classes do meio: de "inf" a "sup" com o sup incluído; o intervalo até a próxima faixa (0,5 → 0,6) fica com a de baixo.
+#   Ex.: 0,5 → Baixo · 0,55 → Baixo · 0,6 → Médio · 1,0 → Médio · 2,0 → Alto · 2,01 → Muito Alto.
+#   Faixas encostadas (P: Baixo 6–12 · Médio 12–20): 12 → Baixo, como "6,1 a 12,0" nos manuais.
+# Limites e valores são arredondados a 6 casas para o 0,6 gravado como real não ficar acima de 0,6.
 @app.get("/talhoes/{talhao_id}/amostras")
 def listar_amostras(talhao_id: str, atributo: str | None = None, usuario_id: str = Depends(get_usuario_atual)):
     """
@@ -907,10 +914,21 @@ def listar_amostras(talhao_id: str, atributo: str | None = None, usuario_id: str
                 LEFT JOIN analises_laboratoriais al
                     ON al.amostra_id = a.id AND al.atributo = %s
                 LEFT JOIN mapa_atributos ma ON ma.atributo_laudo = %s
-                LEFT JOIN regras_classificacao rc
+                LEFT JOIN (SELECT origem, atributo, classe, ub, ub_incl,
+                       LAG(ub) OVER w AS lb, NOT COALESCE(LAG(ub_incl) OVER w, FALSE) AS lb_incl
+                FROM (SELECT origem, atributo, classe, inf,
+                             CASE WHEN nx IS NULL THEN NULL WHEN pv IS NULL THEN sup ELSE GREATEST(COALESCE(sup, nx), nx) END AS ub,
+                             (pv IS NOT NULL AND nx IS NOT NULL AND sup >= nx) AS ub_incl
+                      FROM (SELECT origem, atributo, classe, round(limite_inf::numeric, 6) AS inf, round(limite_sup::numeric, 6) AS sup,
+                                   round((LEAD(limite_inf) OVER (PARTITION BY origem, atributo ORDER BY limite_inf NULLS FIRST))::numeric, 6) AS nx,
+                                   LAG(classe) OVER (PARTITION BY origem, atributo ORDER BY limite_inf NULLS FIRST) AS pv
+                            FROM regras_classificacao) f) g
+                WINDOW w AS (PARTITION BY origem, atributo ORDER BY inf NULLS FIRST)) rc
                     ON rc.origem = 'Datafarm' AND rc.atributo = ma.atributo_classificacao
-                    AND al.valor * COALESCE(ma.fator,1.0) >= COALESCE(rc.limite_inf, -1e9)
-                    AND al.valor * COALESCE(ma.fator,1.0) <  COALESCE(rc.limite_sup, 1e9)
+                    AND (rc.lb IS NULL OR round((al.valor * COALESCE(ma.fator,1.0))::numeric, 6) > rc.lb
+                         OR (rc.lb_incl AND round((al.valor * COALESCE(ma.fator,1.0))::numeric, 6) = rc.lb))
+                    AND (rc.ub IS NULL OR round((al.valor * COALESCE(ma.fator,1.0))::numeric, 6) < rc.ub
+                         OR (rc.ub_incl AND round((al.valor * COALESCE(ma.fator,1.0))::numeric, 6) = rc.ub))
                 WHERE a.talhao_id = %s
                 ORDER BY a.numero_ponto::int;
             """, (atributo, atributo, talhao_id))
@@ -987,10 +1005,21 @@ def dados_completos_app(talhao_id: str, safra_id: str | None = None, usuario_id:
             FROM amostras a
             JOIN analises_laboratoriais al ON al.amostra_id = a.id
             LEFT JOIN mapa_atributos ma ON ma.atributo_laudo = al.atributo
-            LEFT JOIN regras_classificacao rc
+            LEFT JOIN (SELECT origem, atributo, classe, ub, ub_incl,
+                       LAG(ub) OVER w AS lb, NOT COALESCE(LAG(ub_incl) OVER w, FALSE) AS lb_incl
+                FROM (SELECT origem, atributo, classe, inf,
+                             CASE WHEN nx IS NULL THEN NULL WHEN pv IS NULL THEN sup ELSE GREATEST(COALESCE(sup, nx), nx) END AS ub,
+                             (pv IS NOT NULL AND nx IS NOT NULL AND sup >= nx) AS ub_incl
+                      FROM (SELECT origem, atributo, classe, round(limite_inf::numeric, 6) AS inf, round(limite_sup::numeric, 6) AS sup,
+                                   round((LEAD(limite_inf) OVER (PARTITION BY origem, atributo ORDER BY limite_inf NULLS FIRST))::numeric, 6) AS nx,
+                                   LAG(classe) OVER (PARTITION BY origem, atributo ORDER BY limite_inf NULLS FIRST) AS pv
+                            FROM regras_classificacao) f) g
+                WINDOW w AS (PARTITION BY origem, atributo ORDER BY inf NULLS FIRST)) rc
                 ON rc.origem = 'Datafarm' AND rc.atributo = ma.atributo_classificacao
-                AND al.valor * COALESCE(ma.fator,1.0) >= COALESCE(rc.limite_inf, -1e9)
-                AND al.valor * COALESCE(ma.fator,1.0) <  COALESCE(rc.limite_sup, 1e9)
+                AND (rc.lb IS NULL OR round((al.valor * COALESCE(ma.fator,1.0))::numeric, 6) > rc.lb
+                         OR (rc.lb_incl AND round((al.valor * COALESCE(ma.fator,1.0))::numeric, 6) = rc.lb))
+                AND (rc.ub IS NULL OR round((al.valor * COALESCE(ma.fator,1.0))::numeric, 6) < rc.ub
+                         OR (rc.ub_incl AND round((al.valor * COALESCE(ma.fator,1.0))::numeric, 6) = rc.ub))
             WHERE a.talhao_id = %s {safra_filtro}
             ORDER BY a.numero_ponto::int, al.atributo;
         """, params_amostras)
