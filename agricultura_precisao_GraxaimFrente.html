@@ -610,7 +610,8 @@
   /* abas dos indicadores numa linha só (rolam na horizontal) para não cobrir os botões do mapa */
   .lf-over > .card:first-child > h3:has(.rl-abas){ display:flex; align-items:center; gap:4px; }
   .lf-over > .card:first-child > h3:has(.rl-abas) > span:first-child, .lf-over > .card:first-child > h3:has(.rl-abas) > .tag{ white-space:nowrap; flex:none; }
-  .lf-over > .card:first-child > h3 .rl-abas{ flex-wrap:nowrap; overflow-x:auto; min-width:0; scrollbar-width:thin; }
+  .lf-over > .card:first-child > h3:has(.rl-abas){ flex-wrap:wrap; row-gap:4px; }
+  .lf-over > .card:first-child > h3 .rl-abas{ flex-wrap:wrap; min-width:0; margin:0 0 0 6px !important; }
   .lf-over > .card:first-child > h3 .rl-abas button{ flex:none; }
   /* Mapa de fertilidade: classificação × variabilidade */
   .fv-modos button:disabled{ opacity:.45; cursor:not-allowed; }
@@ -621,6 +622,10 @@
   .fv-barra small{ text-align:right; color:var(--ink-soft); font-family:'IBM Plex Mono', monospace; font-size:11px; }
   .fv-kpis{ margin:10px 0 4px; grid-template-columns:repeat(3, 1fr); }
   .rel-modo{ display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; width:100%; font-size:12.5px; color:var(--ink-soft); margin-bottom:4px; }
+  /* abas no título dos mapas: botões menores */
+  .lf-over > .card:first-child > h3 .rl-abas{ gap:3px; margin-left:6px; padding:2px; }
+  .lf-over > .card:first-child > h3 .rl-abas button{ padding:3px 9px; font-size:11.5px; line-height:1.3; border-radius:6px; min-height:0; }
+  .lf-over > .card:first-child > h3{ padding:6px 10px; }
 </style>
 </head>
 <body>
@@ -2965,10 +2970,18 @@ async function iniciarMapaLeaflet(id){
     });
     return d;
   } });
-  new Ctrl({ position: 'topleft' }).addTo(mapa);
+  const ctrl = new Ctrl({ position: 'topleft' }).addTo(mapa), ctrlEl = ctrl.getContainer();
+  // a caixa de controles fica sempre logo abaixo do título do mapa (que pode ter abas e mudar de altura)
+  const titulo = cartao && cartao.querySelector(':scope > h3');
+  const posicionar = () => { if (!ctrlEl.isConnected) return;
+    const flutua = titulo && getComputedStyle(titulo).position === 'absolute';
+    ctrlEl.style.setProperty('margin-top', (flutua ? titulo.offsetTop + titulo.offsetHeight + 8 : 10) + 'px', 'important'); };
+  posicionar();
+  if (titulo && window.ResizeObserver) { const ro = new ResizeObserver(posicionar); ro.observe(titulo); mapa.on('unload', () => ro.disconnect()); }
   const enquadrar = () => {
     const info = grade && LF_INFO && window.innerWidth > 900 ? (grade.querySelector(':scope > .card:nth-child(2)')?.offsetWidth || 0) + 24 : 0;
-    mapa.fitBounds(L.latLngBounds(anel), { paddingTopLeft: [24, 70], paddingBottomRight: [info + 24, 70] });
+    const topo = ctrlEl.offsetTop + ctrlEl.offsetHeight + 16;
+    mapa.fitBounds(L.latLngBounds(anel), { paddingTopLeft: [24, Math.max(70, topo)], paddingBottomRight: [info + 24, 70] });
   };
   mapa.invalidateSize(); enquadrar();
   // dica ao passar o mouse: só as informações da zona
@@ -4416,7 +4429,26 @@ const slVal = (s, a) => a ? sampleValue(s, a) : null;
 
 /* ---------- conversões ---------- */
 // granulometria em %; aceita g/kg (ou valores acima de 100)
-function slPct(s, a){ const v = slVal(s, a); if (v === null) return null; const u = slUn(a); return /g\/?kg|g kg/.test(u) || (!/%/.test(u) && v > 100) ? v / 10 : v; }
+// granulometria em %: a escala (% ou g/kg) é decidida pelos valores do talhão, não só pela unidade do laudo
+// (há laudos com argila em % rotulada g/kg). Argila + silte + areia somam ~100 em % e ~1000 em g/kg;
+// sem as três frações, vale o maior valor do atributo (até 100 → %), e por último a unidade.
+let _slEscCache = { data: null, map: null };
+function slEscalaGranulo(){
+  if (_slEscCache.data === DATA) return _slEscCache.map;
+  const ar = slAttr(/argila/), sa = slAttr(/areia/, /fina|grossa/), si = slAttr(/silte/), m = new Map();
+  const somas = DATA.samples.map(s => [ar, si, sa].map(a => a ? slVal(s, a) : null)).filter(v => v.every(x => x !== null)).map(v => v[0] + v[1] + v[2]).sort((x, y) => x - y);
+  const med = somas.length ? somas[Math.floor(somas.length / 2)] : null;
+  const porSoma = med === null ? null : med >= 60 && med <= 140 ? 1 : med >= 600 && med <= 1400 ? 10 : null;
+  [ar, si, sa].filter(Boolean).forEach(a => {
+    if (porSoma) { m.set(a, porSoma); return; }
+    const vs = DATA.samples.map(s => slVal(s, a)).filter(v => v !== null), mx = vs.length ? Math.max(...vs) : 0, u = slUn(a);
+    m.set(a, a === ar && vs.length ? (mx <= 100 ? 1 : 10) : /g\/?kg|g kg/.test(u) ? 10 : /%|dag/.test(u) ? 1 : mx > 100 ? 10 : 1);
+  });
+  _slEscCache = { data: DATA, map: m }; return m;
+}
+function slPct(s, a){ const v = slVal(s, a); if (v === null) return null; const d = slEscalaGranulo().get(a);
+  if (d !== undefined) return v / d;
+  const u = slUn(a); return /g\/?kg|g kg/.test(u) || (!/%/.test(u) && v > 100) ? v / 10 : v; }
 // fração volumétrica (m³/m³) em %
 function slVol(s, a){ const v = slVal(s, a); if (v === null) return null; return v <= 1 && !/%/.test(slUn(a)) ? v * 100 : v; }
 // carbono orgânico em g/kg (aceita %, dag/kg)
