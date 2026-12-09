@@ -4513,28 +4513,39 @@ function penCoord(t){
   if (iV > iP) n = n.replace(/\./g, '').replace(',', '.'); else if (iP > iV && iV >= 0) n = n.replace(/,/g, ''); else if ((n.match(/\./g) || []).length > 1) n = n.replace(/\./g, '');
   const v = parseFloat(n); return Number.isFinite(v) ? v : null;
 }
+// divide uma linha de CSV respeitando aspas ("-29,832697" é um campo só, com vírgula decimal)
+function penSplit(l, sep){
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < l.length; i++) { const ch = l[i];
+    if (ch === '"' && !q && cur.trim() === '') q = true;                         // aspas só abrem no início do campo
+    else if (ch === '"' && q) { if (l[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+    else if (ch === '"') cur += ch;                                              // aspas no meio (ex.: 6,06"S) fazem parte do valor
+    else if (ch === sep && !q) { out.push(cur.trim()); cur = ''; }
+    else cur += ch; }
+  out.push(cur.trim()); return out;
+}
 // lê CSV/TXT de penetrômetro: acha o cabeçalho (pula linhas de identificação), as coordenadas em qualquer formato
 // e as leituras — uma coluna por profundidade, ou o formato longo (ponto, coordenadas, profundidade, RP)
 function penLerTexto(txt){
   const todas = txt.replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean); if (todas.length < 2) throw new Error('Arquivo vazio.');
   const ch = h => slCh(h).replace(/"/g, '').replace(/\(.*?\)|\[.*?\]/g, '').trim();
   const chave = /^(lat|lon|lng|x|y|e|n|este|leste|norte|east|north|easting|northing|ponto|prof|utm|coord)/;
-  let ih = todas.slice(0, 40).findIndex(l => { const sp = [';', '\t', ','].map(c => l.split(c)).sort((a, b) => b.length - a.length)[0]; return sp.length >= 3 && sp.some(c => chave.test(ch(c))); });
+  let ih = todas.slice(0, 40).findIndex(l => { const sp = [';', '\t', ','].map(c => penSplit(l, c)).sort((a, b) => b.length - a.length)[0]; return sp.length >= 3 && sp.some(c => chave.test(ch(c))); });
   if (ih < 0) ih = 0;
   const linhas = todas.slice(ih);
-  const sep = [';', '\t', ','].sort((a, b) => linhas[0].split(b).length - linhas[0].split(a).length)[0];
-  const cabBruto = linhas[0].split(sep).map(h => h.replace(/"/g, '').trim()), cab = cabBruto.map(ch);
-  const dados = linhas.slice(1).map(l => l.split(sep).map(c => c.replace(/"/g, '').trim())).filter(d => d.length >= 2);
-  const n = c => slNum(sep === ',' ? c : String(c ?? '').replace(',', '.'));
+  const sep = [';', '\t', ','].sort((a, b) => penSplit(linhas[0], b).length - penSplit(linhas[0], a).length)[0];
+  const cabBruto = penSplit(linhas[0], sep), cab = cabBruto.map(ch);
+  const dados = linhas.slice(1).map(l => penSplit(l, sep)).filter(d => d.length >= 2 && d.some(Boolean));
+  const n = c => penCoord(c);
   const idx = re => cab.findIndex(h => re.test(h));
   const iLat = idx(/^lat/), iLon = idx(/^(lon|lng|long)/);
   const iX = idx(/^(x|e|este|leste|east|easting|coord(enada)? ?x|coord(enada)? ?e|utm ?(e|x)|e utm|x utm)$/), iY = idx(/^(y|n|norte|north|northing|coord(enada)? ?y|coord(enada)? ?n|utm ?(n|y)|n utm|y utm)$/);
-  const iPt = idx(/^(ponto|pt|id|amostra|numero|n[oº°] ?ponto|point)/), iProf = idx(/^prof/), iRp = idx(/^(rp|resist|mpa|kpa|ic|indice de cone|cone index)/);
+  const iPt = idx(/^(ponto|pt|id|amostra|numero|nro|n[oº°.]? ?(do )?ponto|point)/), iData = idx(/^data$/), iProf = idx(/^prof/), iRp = idx(/^(rp|resist|mpa|kpa|ic|indice de cone|cone index)/);
   let cx = iLon >= 0 ? iLon : iX, cy = iLat >= 0 ? iLat : iY;
   if ((cx < 0) !== (cy < 0)) throw new Error('Achei só uma coluna de coordenada. O arquivo precisa das duas (latitude e longitude, ou X/Este e Y/Norte).');
   const coordTipo = cx < 0 ? 'amostras' : (iLat >= 0 ? 'graus' : 'xy');
   if (coordTipo === 'amostras' && iPt < 0) throw new Error('O arquivo não tem coordenadas nem o número do ponto. Inclua latitude/longitude, X/Y (UTM) ou o número do ponto amostral.');
-  const usadas = [cx, cy, iPt].filter(i => i >= 0), kpa = cab.some(h => /kpa/.test(h)) || cabBruto.some(h => /kpa/i.test(h));
+  const usadas = [cx, cy, iPt].filter(i => i >= 0), kpa = cab.some(h => /kpa/.test(h)) || cabBruto.some(h => /kpa/i.test(h)) || dados.slice(0, 5).some(d => d.some(c => /^kpa$/i.test(c)));
   let pts = [];
   if (iProf >= 0 && iRp >= 0) {
     const m = new Map();
@@ -4551,7 +4562,8 @@ function penLerTexto(txt){
   if (!pts.length) throw new Error('Nenhum ponto com leituras válidas.');
   const med = pts.flatMap(p => p.leituras.map(r => r[1])).sort((a, b) => a - b), mediana = med[Math.floor(med.length / 2)] || 0;
   if (kpa || mediana > 50) pts.forEach(p => p.leituras.forEach(r => r[1] = r[1] / 1000));
-  return { pts, coordTipo, colunas: cx >= 0 ? [cabBruto[cx], cabBruto[cy]] : [cabBruto[iPt]] };
+  const dt = iData >= 0 && dados[0] ? String(dados[0][iData] || '').match(/(\d{4})-(\d{2})-(\d{2})|(\d{2})\/(\d{2})\/(\d{4})/) : null;
+  return { pts, coordTipo, colunas: cx >= 0 ? [cabBruto[cx], cabBruto[cy]] : [cabBruto[iPt]], data: dt ? (dt[1] ? `${dt[1]}-${dt[2]}-${dt[3]}` : `${dt[6]}-${dt[5]}-${dt[4]}`) : null };
 }
 // transforma as coordenadas do arquivo em latitude/longitude (o servidor reconhece o sistema pelo talhão)
 async function penGeorref(lido, epsg){
@@ -4566,6 +4578,13 @@ async function penGeorref(lido, epsg){
   pts.forEach((p, i) => { p.lat = r.lat[i]; p.lon = r.lon[i]; });
   return { pts, info: r };
 }
+async function penTextoDoArquivo(a){
+  if (!/\.(xlsx|xlsm|xls)$/i.test(a.name)) return a.text();
+  const fd = new FormData(); fd.append('arquivo', a);
+  const r = await fetch(`${API_BASE}/utils/planilha_texto`, { method: 'POST', body: fd }), j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : (r.status === 404 ? 'Atualize o backend (main.py) para importar planilhas Excel.' : `Erro ${r.status} ao ler a planilha.`));
+  return j.texto;
+}
 function penSistemas(){
   const c = GEO.bbox ? (GEO.bbox[0] + GEO.bbox[2]) / 2 : -52, z = Math.floor((c + 180) / 6) + 1, zs = [z - 1, z, z + 1].filter(x => x >= 18 && x <= 25);
   return [['', 'Automático (reconhece pelo talhão)'], ['4326', 'Graus — WGS 84 / SIRGAS 2000'], ...zs.map(x => [String(31960 + x), `SIRGAS 2000 / UTM ${x}S`]),
@@ -4573,8 +4592,8 @@ function penSistemas(){
 }
 function penImportar(){
   abrirDialogo(`<h3>Importar levantamento de penetrometria</h3>
-    <p class="hint" style="margin-top:0">CSV ou TXT do penetrômetro. As coordenadas podem estar em graus (decimais ou °′″), em UTM (SIRGAS 2000, WGS 84, SAD69, Córrego Alegre) ou faltar — nesse caso uso o número do ponto amostral. Leituras em MPa ou kPa, uma coluna por profundidade ou no formato profundidade/RP.</p>
-    <div class="field"><label>Arquivo</label><input type="file" name="arq" accept=".csv,.txt" required></div>
+    <p class="hint" style="margin-top:0">Planilha Excel (.xlsx), CSV ou TXT do penetrômetro. As coordenadas podem estar em graus (decimais ou °′″), em UTM (SIRGAS 2000, WGS 84, SAD69, Córrego Alegre) ou faltar — nesse caso uso o número do ponto amostral. Leituras em MPa ou kPa, uma coluna por profundidade ou no formato profundidade/RP.</p>
+    <div class="field"><label>Arquivo</label><input type="file" name="arq" accept=".csv,.txt,.xlsx,.xlsm,.xls" required></div>
     <div class="field"><label>Sistema de coordenadas</label><select name="epsg">${penSistemas().map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>
     <div id="penPrev" class="pen-prev hint"></div>
     <div class="row"><div class="field"><label>Nome</label><input type="text" name="nome" required placeholder="Ex.: Penetrometria pós-colheita"></div><div class="field"><label>Data</label><input type="date" name="data"></div></div>
@@ -4593,7 +4612,8 @@ function penImportar(){
     if (!f.elements.nome.value) f.elements.nome.value = a.name.replace(/\.\w+$/, '');
     prev.className = 'pen-prev hint'; prev.textContent = 'Lendo o arquivo e reconhecendo as coordenadas…';
     try {
-      const lido = penLerTexto(await a.text()), g = await penGeorref(lido, f.elements.epsg.value), i = g.info;
+      const lido = penLerTexto(await penTextoDoArquivo(a)), g = await penGeorref(lido, f.elements.epsg.value), i = g.info;
+      if (lido.data && !f.elements.data.value) f.elements.data.value = lido.data;
       const pr = [...new Set(g.pts.flatMap(x => x.leituras.map(r => r[0])))].sort((x, y) => x - y);
       f._pen = g; prev.className = 'pen-prev ok';
       prev.innerHTML = `<b>${g.pts.length} pontos</b> · profundidades de ${pr[0]} a ${pr[pr.length - 1]} cm<br>Coordenadas (${escHtml(lido.colunas.join(' / '))}): <b>${escHtml(i.sistema)}</b>${i.epsg && i.epsg !== 4326 ? ` · EPSG:${i.epsg}` : ''} → convertidas para latitude/longitude.<br>
