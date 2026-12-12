@@ -3074,3 +3074,618 @@ async def planilha_texto(arquivo: UploadFile = File(...), usuario_id: str = Depe
         return str(v).replace(";", ",").replace("\n", " ").strip()
     linhas = [";".join(cel(v) for v in row) for row in df.itertuples(index=False)]
     return {"texto": "\n".join(linhas), "linhas": len(linhas)}
+
+
+# =====================================================================================================
+# MONITORAMENTO — NDVI (Sentinel-2) e MAPAS DE COLHEITA
+# =====================================================================================================
+# NDVI: imagens Sentinel-2 L2A do catálogo STAC Earth Search (AWS, público e gratuito, sem cadastro nem chave).
+#   Para cada cena escolhida, lê só a janela do talhão (vermelho, infravermelho próximo e a classificação de cena SCL)
+#   direto dos COGs, reprojeta para uma grade de ~10 m em graus, mascara nuvens/sombras pelo SCL e guarda a grade
+#   (1 byte por pixel) e as estatísticas dentro do talhão.
+# Colheita: arquivos exportados das colheitadeiras (shapefile em .zip, CSV/TXT, GeoJSON). Detecta o campo de
+#   produtividade, umidade e velocidade, limpa os dados (zero, fora do talhão, velocidade anômala, outliers por
+#   mediana/MAD), agrega em células de 10 m e preenche as falhas por IDW. Guarda a grade em kg/ha.
+import base64 as _b64, io as _io, zipfile as _zip, csv as _csv, re as _re, os as _os
+
+MONIT_DICA_SQL = "As tabelas de Monitoramento ainda não existem. Rode migracoes/008_monitoramento.sql no SQL Editor do Supabase."
+NDVI_STAC = _os.environ.get("NDVI_STAC_URL", "https://earth-search.aws.element84.com/v1").rstrip("/")
+NDVI_COLECAO = _os.environ.get("NDVI_COLECAO", "sentinel-2-l2a")
+NDVI_RES_M = 10.0
+MONIT_MAX_CEL = 1_500_000
+
+
+@contextmanager
+def _cursor_monit():
+    try:
+        with get_cursor() as cur:
+            yield cur
+    except psycopg2.errors.UndefinedTable:
+        raise HTTPException(409, MONIT_DICA_SQL)
+
+
+def _geom_talhao(cur, talhao_id):
+    from shapely.geometry import shape
+    cur.execute("SELECT ST_AsGeoJSON(geom)::json AS g FROM talhoes WHERE id = %s;", (talhao_id,))
+    r = cur.fetchone()
+    if not r or not r["g"]:
+        raise HTTPException(400, "O talhão não tem polígono.")
+    return shape(r["g"])
+
+
+def _grade_talhao(geom, res_m=NDVI_RES_M, folga_m=20.0):
+    """Grade regular em graus (~res_m) cobrindo o talhão. Devolve (transform, largura, altura, bounds)."""
+    from rasterio.transform import from_origin
+    minx, miny, maxx, maxy = geom.bounds
+    lat0 = (miny + maxy) / 2
+    rlat = res_m / 111320.0
+    rlon = res_m / (111320.0 * max(0.2, math.cos(math.radians(lat0))))
+    fx, fy = folga_m / (111320.0 * max(0.2, math.cos(math.radians(lat0)))), folga_m / 111320.0
+    minx, maxx, miny, maxy = minx - fx, maxx + fx, miny - fy, maxy + fy
+    w, h = int(math.ceil((maxx - minx) / rlon)), int(math.ceil((maxy - miny) / rlat))
+    if w * h > MONIT_MAX_CEL:
+        raise HTTPException(400, "Talhão grande demais para a grade de 10 m.")
+    return from_origin(minx, maxy, rlon, rlat), w, h, [minx, maxy - h * rlat, minx + w * rlon, maxy]
+
+
+def _mascara_talhao(geom, transform, w, h):
+    from rasterio.features import geometry_mask
+    from shapely.geometry import mapping
+    return geometry_mask([mapping(geom)], out_shape=(h, w), transform=transform, invert=True)
+
+
+def _http_json(url, corpo=None, timeout=40):
+    dados = _json_mod.dumps(corpo).encode() if corpo is not None else None
+    req = urllib.request.Request(url, data=dados, headers={"User-Agent": "terranexo/1.0", "Content-Type": "application/json", "Accept": "application/geo+json, application/json"})
+    try:
+        import ssl, certifi
+        ctx = ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        ctx = None
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            return _json_mod.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise HTTPException(502, f"O catálogo de imagens respondeu com erro {e.code}. Tente de novo em alguns minutos.")
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise HTTPException(502, "Não foi possível acessar o catálogo de imagens Sentinel-2 (Earth Search). Tente de novo em alguns minutos.")
+
+
+def _ndvi_ativos(item):
+    a = item.get("assets", {})
+    def pega(*nomes):
+        for n in nomes:
+            if n in a and a[n].get("href"):
+                return a[n]
+        return None
+    red, nir, scl = pega("red", "B04", "b04"), pega("nir", "B08", "b08"), pega("scl", "SCL")
+    if not red or not nir:
+        raise HTTPException(422, "A cena não tem as bandas vermelho e infravermelho próximo.")
+    def esc(at):
+        rb = (at.get("raster:bands") or [{}])[0]
+        return float(rb.get("scale", 0.0001)), float(rb.get("offset", 0.0))
+    return red, nir, scl, esc(red), esc(nir)
+
+
+def _ler_banda_grade(href, transform, w, h, nearest=False):
+    import rasterio
+    from rasterio.vrt import WarpedVRT
+    from rasterio.enums import Resampling
+    from rasterio.crs import CRS
+    with rasterio.open(href) as src, WarpedVRT(src, crs=CRS.from_epsg(4326), transform=transform, width=w, height=h,
+                                                 resampling=Resampling.nearest if nearest else Resampling.bilinear, nodata=0) as vrt:
+        return vrt.read(1)
+
+
+def _env_cog():
+    import rasterio
+    try:
+        import certifi
+        ca = {"CURL_CA_BUNDLE": certifi.where()}
+    except Exception:
+        ca = {}
+    return rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif,.TIF",
+                        GDAL_HTTP_TIMEOUT="40", GDAL_HTTP_MAX_RETRY="3", GDAL_HTTP_RETRY_DELAY="2",
+                        GDAL_HTTP_MULTIRANGE="YES", GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", AWS_NO_SIGN_REQUEST="YES", **ca)
+
+
+def _b64_grade(arr):
+    return _b64.b64encode(np.ascontiguousarray(arr).tobytes()).decode("ascii")
+
+
+@app.get("/talhoes/{talhao_id}/ndvi/cenas")
+def ndvi_cenas(talhao_id: str, inicio: _date, fim: _date, nuvem: float = 60, usuario_id: str = Depends(get_usuario_atual)):
+    """Cenas Sentinel-2 que cobrem o talhão no período (uma por data: a de menos nuvem que cobre o talhão inteiro)."""
+    from shapely.geometry import shape, mapping
+    _uuid_valido(talhao_id)
+    if fim < inicio:
+        raise HTTPException(400, "A data final é anterior à inicial.")
+    with _cursor_monit() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        geom = _geom_talhao(cur, talhao_id)
+        cur.execute("SELECT cena_id FROM ndvi_imagens WHERE talhao_id = %s;", (talhao_id,))
+        feitas = {r["cena_id"] for r in cur.fetchall()}
+    corpo = {"collections": [NDVI_COLECAO], "intersects": mapping(geom.simplify(0.0002)),
+             "datetime": f"{inicio.isoformat()}T00:00:00Z/{fim.isoformat()}T23:59:59Z", "limit": 200,
+             "query": {"eo:cloud_cover": {"lte": max(0.0, min(100.0, nuvem))}}}
+    itens, url, pag = [], f"{NDVI_STAC}/search", 0
+    while url and pag < 5:
+        r = _http_json(url, corpo)
+        itens += r.get("features", [])
+        prox = next((l for l in r.get("links", []) if l.get("rel") == "next"), None)
+        if not prox:
+            break
+        url, corpo, pag = prox.get("href"), prox.get("body") or corpo, pag + 1
+        if prox.get("method", "POST").upper() == "GET":
+            corpo = None
+    por_data = {}
+    for it in itens:
+        p = it.get("properties", {})
+        dt = str(p.get("datetime", ""))[:10]
+        if not dt:
+            continue
+        try:
+            cobre = shape(it["geometry"]).contains(geom)
+        except Exception:
+            cobre = False
+        cand = {"id": it["id"], "data": dt, "nuvem": round(float(p.get("eo:cloud_cover", 0) or 0), 1), "satelite": p.get("platform", ""),
+                "cobre": cobre, "processada": it["id"] in feitas}
+        atual = por_data.get(dt)
+        if not atual or (cand["cobre"], -cand["nuvem"]) > (atual["cobre"], -atual["nuvem"]):
+            por_data[dt] = cand
+    return sorted(por_data.values(), key=lambda c: c["data"], reverse=True)
+
+
+class NdviProcessarBody(BaseModel):
+    cena_id: str
+
+
+@app.post("/talhoes/{talhao_id}/ndvi")
+def ndvi_processar(talhao_id: str, body: NdviProcessarBody, usuario_id: str = Depends(get_usuario_atual)):
+    """Baixa a janela do talhão de uma cena, calcula o NDVI com máscara de nuvens e guarda a grade e as estatísticas."""
+    _uuid_valido(talhao_id)
+    if not _re.fullmatch(r"[A-Za-z0-9_.\-]{5,120}", body.cena_id or ""):
+        raise HTTPException(400, "Cena inválida.")
+    with _cursor_monit() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        geom = _geom_talhao(cur, talhao_id)
+    item = _http_json(f"{NDVI_STAC}/collections/{NDVI_COLECAO}/items/{urllib.parse.quote(body.cena_id)}")
+    red, nir, scl, (sr, orr), (sn, on) = _ndvi_ativos(item)
+    tr, w, h, bounds = _grade_talhao(geom)
+    try:
+        with _env_cog():
+            r_dn = _ler_banda_grade(red["href"], tr, w, h).astype("float32")
+            n_dn = _ler_banda_grade(nir["href"], tr, w, h).astype("float32")
+            s = _ler_banda_grade(scl["href"], tr, w, h, nearest=True) if scl else None
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(502, f"Não foi possível ler a imagem desta cena ({type(e).__name__}). Tente outra data ou de novo em alguns minutos.")
+    dentro = _mascara_talhao(geom, tr, w, h)
+    rr, nn = r_dn * sr + orr, n_dn * sn + on
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ndvi = (nn - rr) / (nn + rr)
+    valido = (r_dn > 0) & (n_dn > 0) & np.isfinite(ndvi) & ((nn + rr) > 0)
+    nuvem_t = 0.0
+    if s is not None:
+        nuvem = np.isin(s, [3, 8, 9, 10])
+        valido &= ~np.isin(s, [0, 1, 3, 8, 9, 10, 11])
+        nuvem_t = float(100 * (nuvem & dentro).sum() / max(1, dentro.sum()))
+    ndvi = np.clip(ndvi, -1, 1)
+    v = ndvi[valido & dentro]
+    cobertura = float(100 * v.size / max(1, dentro.sum()))
+    est = {k: None for k in ("media", "mediana", "minimo", "maximo", "p10", "p90", "desvio")}
+    if v.size:
+        est = {"media": float(v.mean()), "mediana": float(np.median(v)), "minimo": float(v.min()), "maximo": float(v.max()),
+               "p10": float(np.percentile(v, 10)), "p90": float(np.percentile(v, 90)), "desvio": float(v.std())}
+    g = np.full((h, w), 255, dtype=np.uint8)
+    q = np.clip(np.round((ndvi + 1) * 127), 0, 254).astype(np.uint8)
+    g[valido] = q[valido]
+    p = item.get("properties", {})
+    with _cursor_monit() as cur:
+        cur.execute("""INSERT INTO ndvi_imagens (talhao_id, data, cena_id, satelite, nuvem_cena, nuvem_talhao, cobertura,
+                         media, mediana, minimo, maximo, p10, p90, desvio, largura, altura, bbox, grade)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                       ON CONFLICT (talhao_id, cena_id) DO UPDATE SET nuvem_talhao = EXCLUDED.nuvem_talhao, cobertura = EXCLUDED.cobertura,
+                         media = EXCLUDED.media, mediana = EXCLUDED.mediana, minimo = EXCLUDED.minimo, maximo = EXCLUDED.maximo,
+                         p10 = EXCLUDED.p10, p90 = EXCLUDED.p90, desvio = EXCLUDED.desvio, largura = EXCLUDED.largura,
+                         altura = EXCLUDED.altura, bbox = EXCLUDED.bbox, grade = EXCLUDED.grade
+                       RETURNING id;""",
+                    (talhao_id, str(p.get("datetime", ""))[:10], body.cena_id, p.get("platform", ""), p.get("eo:cloud_cover"), nuvem_t, cobertura,
+                     est["media"], est["mediana"], est["minimo"], est["maximo"], est["p10"], est["p90"], est["desvio"], w, h, Json(bounds), _b64_grade(g)))
+        nid = cur.fetchone()["id"]
+    return {"id": str(nid), "data": str(p.get("datetime", ""))[:10], "cobertura": round(cobertura, 1), "nuvem_talhao": round(nuvem_t, 1), **est}
+
+
+NDVI_LISTA = "id, talhao_id, data, cena_id, satelite, nuvem_cena, nuvem_talhao, cobertura, media, mediana, minimo, maximo, p10, p90, desvio, largura, altura, bbox"
+
+
+@app.get("/talhoes/{talhao_id}/ndvi")
+def ndvi_listar(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    _uuid_valido(talhao_id)
+    with _cursor_monit() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        cur.execute(f"SELECT {NDVI_LISTA} FROM ndvi_imagens WHERE talhao_id = %s ORDER BY data;", (talhao_id,))
+        return cur.fetchall()
+
+
+@app.get("/ndvi/{nid}")
+def ndvi_obter(nid: str, usuario_id: str = Depends(get_usuario_atual)):
+    _uuid_valido(nid)
+    with _cursor_monit() as cur:
+        cur.execute(f"SELECT {NDVI_LISTA}, grade FROM ndvi_imagens WHERE id = %s;", (nid,))
+        r = cur.fetchone()
+        if not r or not _dono_talhao(cur, r["talhao_id"], usuario_id):
+            raise HTTPException(404, "Imagem não encontrada.")
+        return r
+
+
+@app.delete("/ndvi/{nid}")
+def ndvi_excluir(nid: str, usuario_id: str = Depends(get_usuario_atual)):
+    _uuid_valido(nid)
+    with _cursor_monit() as cur:
+        cur.execute("SELECT talhao_id FROM ndvi_imagens WHERE id = %s;", (nid,))
+        r = cur.fetchone()
+        if not r or not _dono_talhao(cur, r["talhao_id"], usuario_id):
+            raise HTTPException(404, "Imagem não encontrada.")
+        cur.execute("DELETE FROM ndvi_imagens WHERE id = %s;", (nid,))
+    return {"ok": True}
+
+
+# ---------- Mapas de colheita ----------
+COL_RE_SECO = _re.compile(r"(dry|seco|seca|drymass|vryieldmas|yld_?mass_?d|massa_?seca)", _re.I)
+COL_RE_PROD = _re.compile(r"(yld|yield|rendim|produt|prod_|^prod$|kg_?ha|t_?ha|bu_?ac|sc_?ha|massa)", _re.I)
+COL_RE_NAO = _re.compile(r"(vol|flow|fluxo|umid|moist|hum|area|dist|width|larg|speed|vel|elev|alt|time|tempo|head|pass|swath|cycle|^id$|^fid$|lat|lon|^x$|^y$|ponto|point|sect|track|duration|date|data)", _re.I)
+COL_RE_UMID = _re.compile(r"(moist|umid|humid|^hum|h2o)", _re.I)
+COL_RE_VEL = _re.compile(r"(speed|veloc|^vel)", _re.I)
+COL_UNIDADES = {"kg/ha": 1.0, "t/ha": 1000.0, "sc/ha": 60.0, "bu/ac": None, "lb/ac": 1.12085}
+COL_BU_KG = {"soja": 27.2155, "milho": 25.4012, "trigo": 27.2155, "sorgo": 25.4012, "cevada": 21.7724, "aveia": 14.515, "arroz": 20.4117, "canola": 22.6796, "feijao": 27.2155}
+
+
+def _num(v):
+    if v is None:
+        return np.nan
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = str(v).strip().replace(" ", "")
+    if not s:
+        return np.nan
+    if "," in s and "." in s:
+        s = s.replace(".", "").replace(",", ".") if s.rfind(",") > s.rfind(".") else s.replace(",", "")
+    else:
+        s = s.replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        return np.nan
+
+
+def _col_tabela(cab, linhas):
+    """Colunas numéricas (>60% numérico) de uma tabela, como arrays float."""
+    out = {}
+    for j, nome in enumerate(cab):
+        vals = np.array([_num(l[j]) if j < len(l) else np.nan for l in linhas], dtype=float)
+        if vals.size and np.isfinite(vals).mean() > 0.6:
+            out[str(nome).strip() or f"col{j + 1}"] = vals
+    return out
+
+
+def _col_ler_shp(arquivos):
+    import shapefile
+    shps = [n for n in arquivos if n.lower().endswith(".shp")]
+    melhor = None
+    for n in shps:
+        base = n[:-4]
+        pega = lambda ext: next((arquivos[k] for k in arquivos if k.lower() == (base + ext).lower()), None)
+        dbf, shx, prj = pega(".dbf"), pega(".shx"), pega(".prj")
+        if not dbf:
+            continue
+        try:
+            rd = shapefile.Reader(shp=_io.BytesIO(arquivos[n]), dbf=_io.BytesIO(dbf), shx=_io.BytesIO(shx) if shx else None, encoding="latin-1")
+        except Exception:
+            continue
+        nomes = [f[0] for f in rd.fields[1:]]
+        xs, ys, linhas = [], [], []
+        for sr in rd.iterShapeRecords():
+            pts = sr.shape.points
+            if not pts:
+                continue
+            if len(pts) == 1:
+                x, y = pts[0][0], pts[0][1]
+            else:
+                x, y = float(np.mean([p[0] for p in pts])), float(np.mean([p[1] for p in pts]))
+            xs.append(x); ys.append(y); linhas.append(list(sr.record))
+        if not xs:
+            continue
+        cand = (len(xs), nomes, np.array(xs, float), np.array(ys, float), linhas, prj.decode("latin-1", "ignore") if prj else None, n)
+        if not melhor or cand[0] > melhor[0]:
+            melhor = cand
+    if not melhor:
+        raise HTTPException(422, "Nenhum shapefile de pontos com tabela de atributos (.shp + .dbf) foi encontrado no arquivo.")
+    _, nomes, xs, ys, linhas, prj, nome = melhor
+    return xs, ys, _col_tabela(nomes, linhas), prj, nome
+
+
+def _col_ler_texto(txt):
+    linhas = [l for l in txt.splitlines() if l.strip()]
+    if len(linhas) < 2:
+        raise HTTPException(422, "O arquivo de texto não tem linhas de dados.")
+    # separador: o que divide o cabeçalho e as primeiras linhas no mesmo número de colunas (vírgula por último,
+    # porque também é o separador decimal brasileiro)
+    def consistente(d):
+        ns = [len(next(_csv.reader([l], delimiter=d))) for l in linhas[:20]]
+        return ns[0] if ns[0] > 1 and all(n == ns[0] for n in ns) else 0
+    delim = next((d for d in [";", "\t", "|", ","] if consistente(d)), max([";", "\t", ","], key=lambda d: linhas[0].count(d)))
+    rows = list(_csv.reader(linhas, delimiter=delim))
+    cab = [c.strip() for c in rows[0]]
+    tab = _col_tabela(cab, rows[1:])
+    def acha(rx):
+        return next((c for c in cab if c in tab and _re.search(rx, c, _re.I)), None)
+    cx = acha(r"^(lon|long|longitude|lng)\b") or acha(r"^(x|easting|leste|coord_?x)$") or acha(r"lon")
+    cy = acha(r"^(lat|latitude)\b") or acha(r"^(y|northing|norte|coord_?y)$") or acha(r"lat")
+    if not cx or not cy:
+        raise HTTPException(422, "Não encontrei as colunas de coordenadas (latitude/longitude ou X/Y) no arquivo.")
+    xs, ys = tab.pop(cx), tab.pop(cy)
+    return xs, ys, tab, None, "texto"
+
+
+def _col_ler_geojson(txt):
+    gj = _json_mod.loads(txt)
+    feats = gj.get("features", []) if isinstance(gj, dict) else []
+    xs, ys, props = [], [], []
+    for f in feats:
+        g = f.get("geometry") or {}
+        c = g.get("coordinates")
+        if g.get("type") == "Point" and c:
+            xs.append(c[0]); ys.append(c[1]); props.append(f.get("properties") or {})
+    if not xs:
+        raise HTTPException(422, "O GeoJSON não tem pontos.")
+    nomes = sorted({k for p in props for k in p})
+    return np.array(xs, float), np.array(ys, float), _col_tabela(nomes, [[p.get(k) for k in nomes] for p in props]), "EPSG:4326", "geojson"
+
+
+def _col_ler(nome, bruto):
+    nome_l = (nome or "").lower()
+    if nome_l.endswith(".zip"):
+        try:
+            z = _zip.ZipFile(_io.BytesIO(bruto))
+        except _zip.BadZipFile:
+            raise HTTPException(422, "Arquivo .zip inválido.")
+        arq = {i.filename: z.read(i) for i in z.infolist() if not i.is_dir() and i.file_size < 300_000_000}
+        if any(k.lower().endswith(".shp") for k in arq):
+            return _col_ler_shp(arq)
+        for k, v in arq.items():
+            if k.lower().endswith((".csv", ".txt")):
+                return _col_ler_texto(v.decode("utf-8-sig", "ignore") if b"\xef\xbb\xbf" in v[:3] else v.decode("latin-1"))
+            if k.lower().endswith((".geojson", ".json")):
+                return _col_ler_geojson(v.decode("utf-8", "ignore"))
+        raise HTTPException(422, "O .zip não tem shapefile, CSV/TXT nem GeoJSON.")
+    if nome_l.endswith((".geojson", ".json")):
+        return _col_ler_geojson(bruto.decode("utf-8", "ignore"))
+    if nome_l.endswith((".csv", ".txt")):
+        try:
+            txt = bruto.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            txt = bruto.decode("latin-1")
+        return _col_ler_texto(txt)
+    raise HTTPException(415, "Formato não reconhecido. Envie o shapefile da colheitadeira compactado em .zip (com .shp, .dbf, .shx e .prj), CSV/TXT ou GeoJSON.")
+
+
+def _col_coords(xs, ys, prj, geom):
+    """Converte para lon/lat. Usa o .prj quando existe; senão identifica o sistema pelos pontos que caem no talhão."""
+    from pyproj import CRS, Transformer
+    if prj:
+        try:
+            crs = CRS.from_user_input(prj) if prj.startswith("EPSG") else CRS.from_wkt(prj)
+            if crs.to_epsg() == 4326 or crs.is_geographic:
+                return xs, ys, crs.name
+            lon, lat = Transformer.from_crs(crs, 4326, always_xy=True).transform(xs, ys)
+            return np.asarray(lon), np.asarray(lat), crs.name
+        except Exception:
+            pass
+    ok = np.isfinite(xs) & np.isfinite(ys)
+    idx = np.flatnonzero(ok)
+    if not idx.size:
+        raise HTTPException(422, "O arquivo não tem coordenadas válidas.")
+    amostra = idx[np.linspace(0, idx.size - 1, min(400, idx.size)).astype(int)]
+    lon_a, lat_a, info = _converter_para_talhao(xs[amostra], ys[amostra], geom)
+    if info.get("epsg") == 4326:
+        troca = "latitude, longitude" in info.get("detalhe", "")
+        return (ys, xs, info["sistema"]) if troca else (xs, ys, info["sistema"])
+    troca = "trocados" in info.get("sistema", "")
+    lon, lat = Transformer.from_crs(info["epsg"], 4326, always_xy=True).transform(ys if troca else xs, xs if troca else ys)
+    return np.asarray(lon), np.asarray(lat), info["sistema"]
+
+
+def _col_sugestoes(campos):
+    nomes = list(campos)
+    secos = [c for c in nomes if COL_RE_SECO.search(c) and COL_RE_PROD.search(c + " yld")]
+    prods = [c for c in nomes if COL_RE_PROD.search(c) and not COL_RE_NAO.search(c)]
+    prod = (secos or prods or [None])[0]
+    if prod is None:   # maior mediana positiva entre colunas que não são claramente outra coisa
+        resto = [c for c in nomes if not COL_RE_NAO.search(c)]
+        prod = max(resto, key=lambda c: np.nanmedian(campos[c]) if np.isfinite(campos[c]).any() else -1, default=None)
+    umid = next((c for c in nomes if COL_RE_UMID.search(c)), None)
+    vel = next((c for c in nomes if COL_RE_VEL.search(c)), None)
+    return prod, umid, vel
+
+
+def _col_unidade(nome, valores):
+    n = (nome or "").lower()
+    if _re.search(r"bu", n): return "bu/ac"
+    if _re.search(r"lb", n): return "lb/ac"
+    if _re.search(r"sc|saca", n): return "sc/ha"
+    if _re.search(r"kg", n): return "kg/ha"
+    if _re.search(r"(^|_)t(_|/|$)|ton|mg_?ha|t_?ha", n): return "t/ha"
+    v = valores[np.isfinite(valores) & (valores > 0)]
+    med = float(np.median(v)) if v.size else 0
+    return "kg/ha" if med > 400 else "t/ha" if med <= 25 else "sc/ha"
+
+
+def _col_para_kg(v, unidade, cultura):
+    if unidade == "bu/ac":
+        return v * COL_BU_KG.get(_sem_acento(cultura or "").lower().strip(), 27.2155) * 2.47105
+    return v * (COL_UNIDADES.get(unidade) or 1.0)
+
+
+def _sem_acento(s):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", str(s)) if unicodedata.category(c) != "Mn")
+
+
+@app.post("/talhoes/{talhao_id}/colheita/previa")
+async def colheita_previa(talhao_id: str, arquivo: UploadFile = File(...), usuario_id: str = Depends(get_usuario_atual)):
+    """Lê o arquivo da colheitadeira e devolve os campos encontrados e as sugestões (produtividade, unidade, umidade, velocidade)."""
+    _uuid_valido(talhao_id)
+    bruto = await arquivo.read()
+    if len(bruto) > 150_000_000:
+        raise HTTPException(413, "Arquivo maior que 150 MB.")
+    with _cursor_monit() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        geom = _geom_talhao(cur, talhao_id)
+    xs, ys, campos, prj, origem = _col_ler(arquivo.filename, bruto)
+    lon, lat, sistema = _col_coords(xs, ys, prj, geom)
+    import shapely
+    dentro = shapely.contains_xy(geom.buffer(0.0001), lon, lat)
+    prod, umid, vel = _col_sugestoes(campos)
+    resumo = []
+    for c, v in campos.items():
+        ok = v[np.isfinite(v)]
+        resumo.append({"campo": c, "mediana": float(np.median(ok)) if ok.size else None, "minimo": float(ok.min()) if ok.size else None, "maximo": float(ok.max()) if ok.size else None})
+    return {"pontos": int(len(xs)), "dentro": int(dentro.sum()), "sistema": sistema, "origem": origem, "campos": resumo,
+            "campo_prod": prod, "unidade": _col_unidade(prod, campos[prod]) if prod else "kg/ha", "campo_umid": umid, "campo_vel": vel}
+
+
+@app.post("/talhoes/{talhao_id}/colheita")
+async def colheita_criar(talhao_id: str, arquivo: UploadFile = File(...), nome: str = Form(""), cad_safra_id: str = Form(""),
+                         cultura: str = Form(""), campo_prod: str = Form(...), unidade: str = Form("kg/ha"), campo_umid: str = Form(""),
+                         campo_vel: str = Form(""), data: str = Form(""), usuario_id: str = Depends(get_usuario_atual)):
+    """Gera o mapa de colheita: limpeza dos dados, grade de 10 m e preenchimento das falhas por IDW."""
+    import shapely
+    from scipy.spatial import cKDTree
+    from scipy.ndimage import median_filter
+    _uuid_valido(talhao_id)
+    if unidade not in COL_UNIDADES:
+        raise HTTPException(400, "Unidade inválida.")
+    bruto = await arquivo.read()
+    if len(bruto) > 150_000_000:
+        raise HTTPException(413, "Arquivo maior que 150 MB.")
+    with _cursor_monit() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        geom = _geom_talhao(cur, talhao_id)
+        cur.execute("SELECT area_ha FROM talhoes WHERE id = %s;", (talhao_id,))
+        area_tal = float((cur.fetchone() or {}).get("area_ha") or 0)
+        safra_id = _safra_do_talhao_por_cad(cur, talhao_id, usuario_id, cad_safra_id)[0] if cad_safra_id else None
+    xs, ys, campos, prj, origem = _col_ler(arquivo.filename, bruto)
+    if campo_prod not in campos:
+        raise HTTPException(400, f"O campo de produtividade “{campo_prod}” não está no arquivo.")
+    lon, lat, sistema = _col_coords(xs, ys, prj, geom)
+    v = _col_para_kg(campos[campo_prod].astype(float), unidade, cultura)
+    n0 = int(v.size)
+    etapas = []
+    ok = np.isfinite(v) & (v > 0) & np.isfinite(lon) & np.isfinite(lat)
+    etapas.append(["Produtividade zero ou vazia", int(n0 - ok.sum())])
+    dentro = shapely.contains_xy(geom.buffer(0.00008), lon, lat)
+    etapas.append(["Fora do talhão", int((ok & ~dentro).sum())]); ok &= dentro
+    vel = campos.get(campo_vel) if campo_vel else None
+    if vel is not None:
+        vv = vel[ok & np.isfinite(vel)]
+        if vv.size > 20:
+            med, mad = np.median(vv), np.median(np.abs(vv - np.median(vv))) * 1.4826
+            ruim = ~np.isfinite(vel) | (vel <= 0) | ((np.abs(vel - med) > 3 * mad) if mad > 0 else False)
+            etapas.append(["Velocidade anômala (parada, manobra)", int((ok & ruim).sum())]); ok &= ~ruim
+    vv = v[ok]
+    if vv.size < 10:
+        raise HTTPException(422, "Sobraram menos de 10 pontos válidos dentro do talhão. Confira o campo de produtividade, a unidade e se o arquivo é deste talhão.")
+    med, mad = float(np.median(vv)), float(np.median(np.abs(vv - np.median(vv))) * 1.4826)
+    fora = (np.abs(v - med) > 3.5 * mad) | (v > 3 * med) if mad > 0 else (v > 3 * med)
+    etapas.append(["Valores extremos (mediana ± 3,5 MAD)", int((ok & fora).sum())]); ok &= ~fora
+    lon_v, lat_v, kg = lon[ok], lat[ok], v[ok]
+    # grade de 10 m: mediana por célula, falhas preenchidas por IDW (12 vizinhos) e suavização leve 3×3
+    tr, w, h, bounds = _grade_talhao(geom)
+    rlon, rlat = tr.a, -tr.e
+    col = np.floor((lon_v - bounds[0]) / rlon).astype(int); lin = np.floor((bounds[3] - lat_v) / rlat).astype(int)
+    sel = (col >= 0) & (col < w) & (lin >= 0) & (lin < h)
+    import pandas as _pd
+    df = _pd.DataFrame({"k": lin[sel] * w + col[sel], "v": kg[sel]}).groupby("k")["v"].median()
+    dentro_g = _mascara_talhao(geom, tr, w, h)
+    grade = np.full(h * w, np.nan)
+    grade[df.index.values] = df.values
+    com = np.flatnonzero(np.isfinite(grade))
+    alvo = np.flatnonzero(dentro_g.ravel() & ~np.isfinite(grade))
+    if com.size and alvo.size:
+        pts = np.c_[com % w, com // w]
+        arv = cKDTree(pts)
+        dist, ix = arv.query(np.c_[alvo % w, alvo // w], k=min(12, com.size))
+        dist, ix = np.atleast_2d(dist), np.atleast_2d(ix)
+        pw = 1.0 / np.maximum(dist, 0.5) ** 2
+        grade[alvo] = (pw * grade[com][ix]).sum(1) / pw.sum(1)
+    g2 = grade.reshape(h, w)
+    cheio = np.where(np.isfinite(g2), g2, np.nanmedian(kg))
+    suave = median_filter(cheio, size=3)
+    g2 = np.where(dentro_g & np.isfinite(g2), suave, np.nan)
+    gq = np.where(np.isfinite(g2), np.clip(np.round(g2), 0, 65534), 65535).astype("<u2")
+    com_dado = np.zeros(h * w, bool); com_dado[df.index.values] = True
+    area_col = float((com_dado & dentro_g.ravel()).sum() * (NDVI_RES_M ** 2) / 10000)
+    st = {"media": float(kg.mean()), "mediana": float(np.median(kg)), "minimo": float(kg.min()), "maximo": float(kg.max()),
+          "desvio": float(kg.std()), "p05": float(np.percentile(kg, 5)), "p95": float(np.percentile(kg, 95))}
+    st["cv"] = st["desvio"] / st["media"] * 100 if st["media"] else None
+    umid = campos.get(campo_umid) if campo_umid else None
+    umid_m = float(np.nanmean(umid[ok])) if umid is not None and np.isfinite(umid[ok]).any() else None
+    amostra = np.flatnonzero(np.ones(kg.size, bool))
+    if amostra.size > 4000:
+        amostra = np.sort(np.random.default_rng(1).choice(amostra, 4000, replace=False))
+    pontos = [[round(float(lon_v[i]), 6), round(float(lat_v[i]), 6), int(round(kg[i]))] for i in amostra]
+    info = {"origem": origem, "sistema": sistema, "campo_prod": campo_prod, "unidade_arquivo": unidade, "campo_umid": campo_umid or None,
+            "campo_vel": campo_vel or None, "pontos_lidos": n0, "pontos_validos": int(kg.size), "filtros": etapas, "area_talhao": area_tal}
+    with _cursor_monit() as cur:
+        cur.execute("""INSERT INTO colheita_mapas (talhao_id, safra_id, nome, cultura, data, arquivo, info, media, mediana, minimo, maximo,
+                         desvio, cv, p05, p95, umidade, area_colhida, largura, altura, bbox, grade, pontos)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id;""",
+                    (talhao_id, safra_id, (nome or arquivo.filename or "Colheita")[:120], cultura[:60] or None, data or None, (arquivo.filename or "")[:200],
+                     Json(info), st["media"], st["mediana"], st["minimo"], st["maximo"], st["desvio"], st["cv"], st["p05"], st["p95"], umid_m, area_col,
+                     w, h, Json(bounds), _b64_grade(gq), Json(pontos)))
+        cid = cur.fetchone()["id"]
+    return {"id": str(cid), **st, "pontos_validos": int(kg.size), "pontos_lidos": n0, "filtros": etapas, "area_colhida": area_col, "sistema": sistema}
+
+
+COL_LISTA = """c.id, c.talhao_id, c.safra_id, s.nome AS safra_nome, c.nome, c.cultura, c.data, c.arquivo, c.info, c.media, c.mediana, c.minimo,
+               c.maximo, c.desvio, c.cv, c.p05, c.p95, c.umidade, c.area_colhida, c.largura, c.altura, c.bbox, c.criado_em"""
+
+
+@app.get("/talhoes/{talhao_id}/colheita")
+def colheita_listar(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    _uuid_valido(talhao_id)
+    with _cursor_monit() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        cur.execute(f"SELECT {COL_LISTA} FROM colheita_mapas c LEFT JOIN safras s ON s.id = c.safra_id WHERE c.talhao_id = %s ORDER BY coalesce(c.data, c.criado_em::date) DESC;", (talhao_id,))
+        return cur.fetchall()
+
+
+@app.get("/colheita/{cid}")
+def colheita_obter(cid: str, usuario_id: str = Depends(get_usuario_atual)):
+    _uuid_valido(cid)
+    with _cursor_monit() as cur:
+        cur.execute(f"SELECT {COL_LISTA}, c.grade, c.pontos FROM colheita_mapas c LEFT JOIN safras s ON s.id = c.safra_id WHERE c.id = %s;", (cid,))
+        r = cur.fetchone()
+        if not r or not _dono_talhao(cur, r["talhao_id"], usuario_id):
+            raise HTTPException(404, "Mapa de colheita não encontrado.")
+        return r
+
+
+@app.delete("/colheita/{cid}")
+def colheita_excluir(cid: str, usuario_id: str = Depends(get_usuario_atual)):
+    _uuid_valido(cid)
+    with _cursor_monit() as cur:
+        cur.execute("SELECT talhao_id FROM colheita_mapas WHERE id = %s;", (cid,))
+        r = cur.fetchone()
+        if not r or not _dono_talhao(cur, r["talhao_id"], usuario_id):
+            raise HTTPException(404, "Mapa de colheita não encontrado.")
+        cur.execute("DELETE FROM colheita_mapas WHERE id = %s;", (cid,))
+    return {"ok": True}
