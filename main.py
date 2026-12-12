@@ -3760,6 +3760,498 @@ def _ndvi_processar_cena(talhao_id, cena_id, geom):
     return {"id": str(nid), "data": str(p.get("datetime", ""))[:10], "cobertura": round(cobertura, 1), "nuvem_talhao": round(nuvem_t, 1), **est}
 
 
+# ============================================================
+# Monitoramento › Análise foliar (tecido vegetal)
+# Laudo em PDF (leitor do modelo Laborsolo + leitura genérica por rótulos), planilha (CSV/XLSX) ou digitação.
+# Tabela: migracoes/010_analise_foliar.sql
+# ============================================================
+FOL_ELEMENTOS = [  # chave, nome, unidade, grupo
+    ("N", "Nitrogênio", "g/kg", "macro"), ("P", "Fósforo", "g/kg", "macro"), ("K", "Potássio", "g/kg", "macro"),
+    ("Ca", "Cálcio", "g/kg", "macro"), ("Mg", "Magnésio", "g/kg", "macro"), ("S", "Enxofre", "g/kg", "macro"),
+    ("B", "Boro", "mg/kg", "micro"), ("Cu", "Cobre", "mg/kg", "micro"), ("Fe", "Ferro", "mg/kg", "micro"),
+    ("Mn", "Manganês", "mg/kg", "micro"), ("Zn", "Zinco", "mg/kg", "micro"), ("Mo", "Molibdênio", "mg/kg", "micro"),
+    ("Ni", "Níquel", "mg/kg", "especial"), ("NO3", "Nitrato", "mg/kg", "especial"), ("Cl", "Cloro", "mg/kg", "especial"),
+    ("Al", "Alumínio", "mg/kg", "benefico"), ("Co", "Cobalto", "mg/kg", "benefico"), ("Se", "Selênio", "mg/kg", "benefico"),
+    ("Si", "Silício", "mg/kg", "benefico"), ("Na", "Sódio", "mg/kg", "benefico"), ("V", "Vanádio", "mg/kg", "benefico"),
+    ("Cd", "Cádmio", "mg/kg", "contaminante"), ("Pb", "Chumbo", "mg/kg", "contaminante"), ("Cr", "Cromo", "mg/kg", "contaminante"),
+]
+FOL_CHAVES = [e[0] for e in FOL_ELEMENTOS]
+FOL_DRIS = ["N", "P", "K", "Ca", "Mg", "S", "B", "Cu", "Fe", "Mn", "Zn"]
+FOL_CAB = ["solicitante", "proprietario", "propriedade", "talhao", "municipio", "data_plantio", "data_coleta", "cultura",
+           "variedade", "id_amostra", "data_entrada", "data_saida", "idade", "estadio", "cod_lab", "laboratorio"]
+
+
+def _fol_num(t):
+    """'1.490,89' -> 1490.89 ; '0,5' -> 0.5 ; 'N.D.' -> 'nd' ; '***' -> None"""
+    if t is None:
+        return None
+    if isinstance(t, (int, float)):
+        return float(t) if math.isfinite(t) else None
+    s = str(t).strip()
+    if not s or s.lower() in ("nan", "none", "inf", "-inf") or set(s) <= set("*- "):
+        return None
+    if s.upper().replace(" ", "") in ("N.D.", "ND", "N.D", "<LQ", "NÃODETECTADO"):
+        return "nd"
+    s = s.replace(" ", "")
+    if s.startswith("<"):
+        return "nd"
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    try:
+        v = float(s)
+        return v if math.isfinite(v) else None
+    except ValueError:
+        return None
+
+
+def _fol_palavras_pdf(dados):
+    """Palavras de cada página com posição normalizada (x0, y, x1, texto). Lê também texto dentro de figuras."""
+    from pdfminer.high_level import extract_pages
+    from pdfminer.layout import LTChar
+    paginas = []
+    for pg in extract_pages(io.BytesIO(dados)):
+        W, H, chars = pg.width, pg.height, []
+        def walk(o):
+            if isinstance(o, LTChar):
+                chars.append((o.x0 / W, 1 - o.y1 / H, o.x1 / W, o.get_text())); return
+            try:
+                for c in o:
+                    walk(c)
+            except TypeError:
+                pass
+        walk(pg)
+        chars.sort(key=lambda c: (c[1], c[0]))
+        linhas = []
+        for c in chars:
+            if linhas and abs(linhas[-1][0] - c[1]) < 0.004:
+                linhas[-1][1].append(c)
+            else:
+                linhas.append([c[1], [c]])
+        pal = []
+        for y, cs in linhas:
+            cs.sort(key=lambda c: c[0]); w = None
+            for c in cs:
+                if not c[3].strip():
+                    if w: pal.append(w); w = None
+                    continue
+                if w and c[0] - w[2] < 0.006:
+                    w = [w[0], w[1], c[2], w[3] + c[3]]
+                else:
+                    if w: pal.append(w)
+                    w = [c[0], y, c[2], c[3]]
+            if w: pal.append(w)
+        paginas.append(pal)
+    return paginas
+
+
+def _fol_frases(pal, gap=0.02):
+    """Junta palavras vizinhas na mesma linha em frases (x0, y, x1, texto)."""
+    pal = sorted(pal, key=lambda w: (round(w[1], 3), w[0])); out = []
+    for w in pal:
+        if out and abs(out[-1][1] - w[1]) < 0.004 and w[0] - out[-1][2] < gap:
+            out[-1] = [out[-1][0], out[-1][1], w[2], out[-1][3] + " " + w[3]]
+        else:
+            out.append(list(w))
+    return out
+
+
+def _fol_laborsolo(pal):
+    """Modelo 'Relatório de ensaio agronômico: tecido vegetal' da Laborsolo (rótulos são desenho; lê pela posição)."""
+    fr = _fol_frases(pal)
+    def em(x0, x1, y0, y1, frases=fr):
+        return sorted([f for f in frases if x0 <= f[0] < x1 and y0 <= f[1] < y1], key=lambda f: (f[1], f[0]))
+    # cabeçalho: 5 linhas, 3 colunas
+    ys = sorted({round(f[1], 3) for f in fr if f[1] < 0.22 and f[1] > 0.06})
+    linhas_cab = []
+    for y in ys:
+        if not linhas_cab or y - linhas_cab[-1] > 0.012: linhas_cab.append(y)
+    cab = {}
+    nomes = [("solicitante", "data_plantio", "data_entrada"), ("proprietario", "data_coleta", "data_saida"),
+             ("propriedade", "cultura", "idade"), ("talhao", "variedade", "estadio"), ("municipio", "id_amostra", "cod_lab")]
+    for i, y in enumerate(linhas_cab[:5]):
+        cols = [(0.0, 0.45), (0.45, 0.80), (0.80, 1.0)] if i != 4 else [(0.0, 0.45), (0.45, 0.80), (0.80, 1.0)]
+        for (a, b), nome in zip(cols, nomes[i]):
+            t = " ".join(f[3] for f in em(a, b, y - 0.006, y + 0.006)).strip()
+            if t and not set(t) <= set("*- "):
+                cab[nome] = t
+    for k in ("data_plantio", "data_coleta", "data_entrada", "data_saida"):
+        if k in cab:
+            import re as _r
+            m = _r.search(r"(\d{2})/(\d{2})/(\d{4})", cab[k]); cab[k] = f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else None
+    cab = {k: v for k, v in cab.items() if v}
+    cab["laboratorio"] = "Laborsolo"
+    # resultados: valores numéricos nas colunas, de cima para baixo
+    numeros = [f for f in fr if _fol_num(f[3]) is not None or f[3].replace(" ", "") in ("***", "*-*")]
+    def coluna(x0, x1, y0, y1):
+        return [_fol_num(f[3]) for f in em(x0, x1, y0, y1, numeros)]
+    def refs(x0, x1, y0, y1):
+        out = []
+        for f in em(x0, x1, y0, y1):
+            t = f[3].replace(" ", "")
+            if "-" in t:
+                a, b = t.split("-", 1); a, b = _fol_num(a), _fol_num(b)
+                if isinstance(a, float) and isinstance(b, float): out.append([a, b])
+        return out
+    res = {}
+    mac, mic = coluna(0.0, 0.16, 0.23, 0.42), coluna(0.34, 0.47, 0.23, 0.42)
+    rmac, rmic = refs(0.25, 0.35, 0.23, 0.42), refs(0.56, 0.67, 0.23, 0.42)
+    if len(mac) != 6 or len(mic) != 6:
+        return None
+    for ks, vs, rs in ((FOL_CHAVES[:6], mac, rmac), (FOL_CHAVES[6:12], mic, rmic)):
+        for i, k in enumerate(ks):
+            res[k] = {"v": vs[i] if isinstance(vs[i], float) else None, "nd": vs[i] == "nd"}
+            if len(rs) == 6: res[k]["ref"] = rs[i]
+    # especiais / benéficos / contaminantes: 3 colunas, linhas por faixa de altura
+    grade = [(0.23, 0.29, ["Ni", "NO3", "Cl"]), (0.295, 0.325, ["Al", "Co", "Se"]), (0.325, 0.355, ["Si", "Na", "V"]), (0.375, 0.42, ["Cd", "Pb", "Cr"])]
+    for y0, y1, ks in grade:
+        for (x0, x1), k in zip([(0.66, 0.77), (0.77, 0.87), (0.87, 1.0)], ks):
+            v = coluna(x0, x1, y0, y1)
+            if v and v[0] is not None:
+                res[k] = {"v": v[0] if isinstance(v[0], float) else None, "nd": v[0] == "nd"}
+    # DRIS: coluna de índices (11 nutrientes) e IMS
+    dv = [v for v in coluna(0.38, 0.47, 0.47, 0.80) if isinstance(v, float)]
+    dris = dict(zip(FOL_DRIS, dv)) if len(dv) == 11 else {}
+    ims = coluna(0.38, 0.47, 0.82, 0.87)
+    ibn = coluna(0.62, 0.75, 0.49, 0.53)
+    ibnm = coluna(0.55, 0.64, 0.55, 0.58)
+    out = {"cabecalho": cab, "resultados": res, "dris": dris,
+           "ims": ims[0] if ims and isinstance(ims[0], float) else None,
+           "ibn": ibn[0] if ibn and isinstance(ibn[0], float) else None,
+           "ibn_medio": ibnm[0] if ibnm and isinstance(ibnm[0], float) else None}
+    return out
+
+
+_FOL_ALIAS = {
+    "N": ["nitrogenio", "n total", "n", "nitrogenio total"], "P": ["fosforo", "p"], "K": ["potassio", "k"], "Ca": ["calcio", "ca"],
+    "Mg": ["magnesio", "mg"], "S": ["enxofre", "s"], "B": ["boro", "b"], "Cu": ["cobre", "cu"], "Fe": ["ferro", "fe"],
+    "Mn": ["manganes", "mn"], "Zn": ["zinco", "zn"], "Mo": ["molibdenio", "mo"], "Ni": ["niquel", "ni"], "NO3": ["nitrato", "no3"],
+    "Cl": ["cloro", "cl"], "Al": ["aluminio", "al"], "Co": ["cobalto", "co"], "Se": ["selenio", "se"], "Si": ["silicio", "si"],
+    "Na": ["sodio", "na"], "V": ["vanadio", "v"], "Cd": ["cadmio", "cd"], "Pb": ["chumbo", "pb"], "Cr": ["cromo", "cr"],
+}
+
+
+def _fol_norm(t):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(t)).encode("ascii", "ignore").decode().lower()
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", t).split())
+
+
+def _fol_chave(nome):
+    """Elemento a partir do nome da coluna/rótulo ('Fósforo (g/kg)', 'P', 'Zn mg/kg' ...)."""
+    n = _fol_norm(nome)
+    for k, al in _FOL_ALIAS.items():          # nome exato antes de tirar unidades ('Mg' é magnésio, não miligrama)
+        if n in al:
+            return k
+    tk = n.split(" ")
+    unid = {"g", "kg", "mg", "dag", "ppm", "ms", "m", "s", "total", "teor", "foliar", "resultado"}
+    if len(tk) > 1 and all(x in unid for x in tk[1:]):          # 'Mg (g/kg)', 'Zn mg/kg', 'P %'
+        for k, al in _FOL_ALIAS.items():
+            if tk[0] in al:
+                return k
+    n = re.sub(r"\s*\b(g kg|mg kg|g|mg|dag|dag kg|ppm|kg|ms|m s|total|teor|foliar|resultado)\b", " ", " " + n)
+    n = " ".join(n.split())
+    if n.split(" ")[0] in ("mg",) and len(n.split(" ")) == 1:
+        return "Mg"
+    n = " ".join(n.split())
+    for k, al in _FOL_ALIAS.items():
+        if n in al:
+            return k
+    for k, al in _FOL_ALIAS.items():
+        for a in al:
+            if len(a) > 3 and n.startswith(a):
+                return k
+    return None
+
+
+def _fol_generico(pal):
+    """PDF com rótulos em texto: 'Nitrogênio ... 35,77 ... 27 - 35'. Pega o 1º número depois do rótulo na mesma linha."""
+    fr = _fol_frases(pal, gap=0.012); res = {}
+    linhas = {}
+    for f in fr:
+        linhas.setdefault(round(f[1] / 0.006), []).append(f)
+    for _, fs in sorted(linhas.items()):
+        fs.sort(key=lambda f: f[0])
+        for i, f in enumerate(fs):
+            k = _fol_chave(f[3])
+            if not k or k in res or len(f[3]) > 30:
+                continue
+            for g in fs[i + 1:i + 4]:
+                v = _fol_num(g[3])
+                if v is not None:
+                    res[k] = {"v": v if isinstance(v, float) else None, "nd": v == "nd"}
+                    break
+    if sum(1 for k in FOL_CHAVES[:12] if k in res) < 4:
+        return None
+    return {"cabecalho": {}, "resultados": res, "dris": {}, "ims": None, "ibn": None, "ibn_medio": None}
+
+
+def fol_ler_pdf(dados):
+    try:
+        paginas = _fol_palavras_pdf(dados)
+    except Exception as e:
+        raise HTTPException(422, f"Não consegui ler o PDF ({type(e).__name__}).")
+    if not any(paginas):
+        raise HTTPException(422, "O PDF não tem texto (parece digitalizado/escaneado). Peça ao laboratório o PDF original ou use a planilha.")
+    texto = " ".join(w[3] for p in paginas for w in p).lower()
+    amostras, modelo = [], None
+    for pal in paginas:
+        if not pal:
+            continue
+        a = _fol_laborsolo(pal) if ("laborsolo" in texto or "tecido" in texto) else None
+        if a:
+            modelo = "Laborsolo — tecido vegetal"
+        else:
+            a = _fol_generico(pal)
+            if a: modelo = modelo or "leitura genérica por rótulos"
+        if a:
+            amostras.append(a)
+    if not amostras:
+        raise HTTPException(422, "Não reconheci o formato deste laudo em PDF. Use a planilha (modelo disponível na tela) ou digite os resultados.")
+    return {"modelo": modelo, "amostras": amostras}
+
+
+def fol_ler_planilha(dados, nome):
+    """Uma linha por amostra. Colunas reconhecidas pelo nome do elemento (N, Fósforo, Zn mg/kg...), DRIS ('DRIS N',
+    'Índice N'), IBN, IMS e cabeçalho (amostra, data de coleta, cultura, variedade, estádio, laboratório)."""
+    ext = nome.lower().rsplit(".", 1)[-1]
+    try:
+        if ext in ("xlsx", "xls", "xlsm"):
+            bruto = pd.read_excel(io.BytesIO(dados), header=None, dtype=str)
+        else:
+            txt = dados.decode("utf-8-sig", errors="replace")
+            sep = ";" if txt.count(";") >= txt.count(",") else ","
+            bruto = pd.read_csv(io.StringIO(txt), header=None, dtype=str, sep=sep)
+    except Exception as e:
+        raise HTTPException(422, f"Não consegui ler a planilha ({type(e).__name__}).")
+    lin_cab = None
+    for i in range(min(25, len(bruto))):
+        if sum(1 for v in bruto.iloc[i].tolist() if isinstance(v, str) and _fol_chave(v)) >= 3:
+            lin_cab = i; break
+    if lin_cab is None:
+        raise HTTPException(422, "Não encontrei as colunas dos nutrientes (N, P, K, Ca, Mg...). Use o modelo de planilha.")
+    cols = [str(c) if isinstance(c, str) else "" for c in bruto.iloc[lin_cab].tolist()]
+    mapa, dris_c, extra, gkg = {}, {}, {}, set()
+    cab_alias = {"id_amostra": ["amostra", "id amostra", "identificacao", "ponto", "talhao", "codigo"], "data_coleta": ["data coleta", "data de coleta", "coleta", "data"],
+                 "cultura": ["cultura"], "variedade": ["variedade", "cultivar", "hibrido"], "estadio": ["estadio", "estadio fenologico", "fase"],
+                 "laboratorio": ["laboratorio", "lab"], "cod_lab": ["cod lab", "codigo lab", "n lab", "numero lab"]}
+    pct = set()
+    for j, c in enumerate(cols):
+        n = _fol_norm(c)
+        if not n:
+            continue
+        if n.startswith("dris") or n.startswith("indice ") or n.startswith("i dris"):
+            k = _fol_chave(re.sub(r"^(dris|indice|i dris)\s*", "", n))
+            if k: dris_c[k] = j
+            continue
+        if n in ("ibn", "indice de balanco nutricional"): extra["ibn"] = j; continue
+        if n in ("ibn medio", "ibnm"): extra["ibn_medio"] = j; continue
+        if n in ("ims", "indice de materia seca"): extra["ims"] = j; continue
+        hit = next((k for k, al in cab_alias.items() if n in al), None)
+        if hit:
+            extra.setdefault(hit, j); continue
+        k = _fol_chave(c)
+        if k and k not in mapa:
+            mapa[k] = j
+            if re.search(r"%|dag", c.lower()): pct.add(k)
+            elif re.search(r"g\s*/\s*kg|g kg", c.lower()): gkg.add(k)
+    avisos = []
+    if pct:   # macronutrientes sem unidade numa planilha que traz outros em %: também em %
+        sem = [k for k in mapa if k in FOL_CHAVES[:6] and k not in pct and k not in gkg]
+        if sem:
+            pct.update(sem); avisos.append(f"{', '.join(sem)} sem unidade: considerados em % como os demais macronutrientes (convertidos para g/kg).")
+    amostras = []
+    for i in range(lin_cab + 1, len(bruto)):
+        row = bruto.iloc[i].tolist()
+        res = {}
+        for k, j in mapa.items():
+            v = _fol_num(row[j]) if j < len(row) else None
+            if v is None:
+                continue
+            if isinstance(v, float) and k in pct: v *= 10.0       # % (dag/kg) -> g/kg
+            res[k] = {"v": v if isinstance(v, float) else None, "nd": v == "nd"}
+        if sum(1 for k in res if res[k]["v"] is not None) < 2:
+            continue
+        cab = {}
+        for k in ("id_amostra", "cultura", "variedade", "estadio", "laboratorio", "cod_lab", "data_coleta"):
+            if k in extra and extra[k] < len(row) and isinstance(row[extra[k]], str) and row[extra[k]].strip():
+                cab[k] = row[extra[k]].strip()
+        if "data_coleta" in cab:
+            d = pd.to_datetime(cab["data_coleta"], dayfirst=True, errors="coerce")
+            cab["data_coleta"] = d.date().isoformat() if not pd.isna(d) else None
+        dris = {k: _fol_num(row[j]) for k, j in dris_c.items() if j < len(row) and isinstance(_fol_num(row[j]), float)}
+        g = lambda k: (_fol_num(row[extra[k]]) if k in extra and extra[k] < len(row) else None)
+        amostras.append({"cabecalho": {k: v for k, v in cab.items() if v}, "resultados": res, "dris": dris,
+                         "ims": g("ims") if isinstance(g("ims"), float) else None, "ibn": g("ibn") if isinstance(g("ibn"), float) else None,
+                         "ibn_medio": g("ibn_medio") if isinstance(g("ibn_medio"), float) else None})
+    if not amostras:
+        raise HTTPException(422, "A planilha não tem linhas com resultados.")
+    # macronutrientes em % sem indicação: N foliar em g/kg fica tipicamente entre 10 e 60
+    ns = [a["resultados"]["N"]["v"] for a in amostras if a["resultados"].get("N", {}).get("v")]
+    if ns and "N" not in pct and sorted(ns)[len(ns) // 2] < 8:
+        for a in amostras:
+            for k in FOL_CHAVES[:6]:
+                if a["resultados"].get(k, {}).get("v") is not None: a["resultados"][k]["v"] *= 10.0
+        avisos.append("Os macronutrientes pareciam estar em % (dag/kg) e foram convertidos para g/kg (× 10). Confira.")
+    return {"modelo": "planilha", "amostras": amostras, "avisos": avisos}
+
+
+FOL_DICA_SQL = "A tabela de análise foliar ainda não existe no banco. Rode no SQL Editor do Supabase o conteúdo de migracoes/010_analise_foliar.sql."
+
+
+@contextmanager
+def _cursor_foliar():
+    try:
+        with get_cursor() as cur:
+            yield cur
+    except psycopg2.errors.UndefinedTable:
+        raise HTTPException(409, FOL_DICA_SQL)
+
+
+def _fol_limpar(a):
+    """Só elementos conhecidos e números válidos."""
+    def f(x):
+        try:
+            x = float(x); return x if math.isfinite(x) else None
+        except (TypeError, ValueError):
+            return None
+    res = {}
+    for k, v in ((a or {}).get("resultados") or {}).items():
+        if k not in FOL_CHAVES or not isinstance(v, dict):
+            continue
+        item = {"v": f(v.get("v")), "nd": bool(v.get("nd"))}
+        r = v.get("ref")
+        if isinstance(r, (list, tuple)) and len(r) == 2 and f(r[0]) is not None and f(r[1]) is not None and f(r[1]) >= f(r[0]):
+            item["ref"] = [f(r[0]), f(r[1])]
+        if item["v"] is not None or item["nd"]:
+            res[k] = item
+    dris = {k: f(v) for k, v in ((a or {}).get("dris") or {}).items() if k in FOL_DRIS and f(v) is not None}
+    cab = {k: str(v)[:200] for k, v in ((a or {}).get("cabecalho") or {}).items() if k in FOL_CAB and v not in (None, "")}
+    return res, dris, cab, f((a or {}).get("ims")), f((a or {}).get("ibn")), f((a or {}).get("ibn_medio"))
+
+
+def _fol_data(t):
+    try:
+        return _date.fromisoformat(str(t)[:10]) if t else None
+    except ValueError:
+        return None
+
+
+@app.post("/talhoes/{talhao_id}/foliar/ler")
+async def foliar_ler(talhao_id: str, arquivo: UploadFile = File(...), usuario_id: str = Depends(get_usuario_atual)):
+    """Lê o laudo (PDF ou planilha) e devolve as amostras para conferir na tela — não grava nada."""
+    _uuid_valido(talhao_id)
+    with get_cursor() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+    dados = await arquivo.read()
+    if len(dados) > 25 * 1024 * 1024:
+        raise HTTPException(413, "Arquivo maior que 25 MB.")
+    nome = arquivo.filename or "laudo"
+    if nome.lower().endswith(".pdf") or dados[:4] == b"%PDF":
+        r = fol_ler_pdf(dados)
+    elif nome.lower().rsplit(".", 1)[-1] in ("xlsx", "xls", "xlsm", "csv", "txt"):
+        r = fol_ler_planilha(dados, nome)
+    else:
+        raise HTTPException(400, "Envie o laudo em PDF ou a planilha (XLSX ou CSV).")
+    r["arquivo"] = nome
+    return r
+
+
+class FoliarBody(BaseModel):
+    cad_safra_id: str | None = None
+    safra_id: str | None = None
+    origem: str | None = None
+    arquivo: str | None = None
+    observacoes: str | None = None
+    data_coleta: str | None = None
+    cultura: str | None = None
+    estadio: str | None = None
+    amostra: dict | None = None
+    amostras: list[dict] | None = None
+
+
+def _fol_safra(cur, talhao_id, usuario_id, body):
+    from types import SimpleNamespace
+    return _resolver_safra_operacao(cur, talhao_id, usuario_id, SimpleNamespace(cad_safra_id=body.cad_safra_id, safra_id=body.safra_id, tipo="foliar", dados={}))
+
+
+FOL_CAMPOS = "id, talhao_id, safra_id, (SELECT nome FROM safras s WHERE s.id = a.safra_id) AS safra_nome, data_coleta, cultura, estadio, laboratorio, cod_lab, cabecalho, resultados, dris, ims, ibn, ibn_medio, origem, arquivo, observacoes, criado_em, atualizado_em"
+
+
+@app.get("/talhoes/{talhao_id}/foliar")
+def foliar_listar(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    _uuid_valido(talhao_id)
+    with _cursor_foliar() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        cur.execute(f"SELECT {FOL_CAMPOS} FROM analises_foliares a WHERE talhao_id = %s ORDER BY coalesce(data_coleta, criado_em::date) DESC, criado_em DESC;", (talhao_id,))
+        return cur.fetchall()
+
+
+@app.post("/talhoes/{talhao_id}/foliar")
+def foliar_salvar(talhao_id: str, body: FoliarBody, usuario_id: str = Depends(get_usuario_atual)):
+    """Grava uma ou mais amostras (cada uma vira uma análise)."""
+    _uuid_valido(talhao_id)
+    lista = body.amostras or ([body.amostra] if body.amostra else [])
+    if not lista:
+        raise HTTPException(400, "Nenhuma amostra para gravar.")
+    ids = []
+    with _cursor_foliar() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        sid = _fol_safra(cur, talhao_id, usuario_id, body)
+        for a in lista[:200]:
+            res, dris, cab, ims, ibn, ibnm = _fol_limpar(a)
+            if not res:
+                continue
+            cur.execute("""INSERT INTO analises_foliares (talhao_id, safra_id, data_coleta, cultura, estadio, laboratorio, cod_lab, cabecalho, resultados,
+                             dris, ims, ibn, ibn_medio, origem, arquivo, observacoes) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id;""",
+                        (talhao_id, sid, _fol_data(a.get("data_coleta") or cab.get("data_coleta") or body.data_coleta),
+                         str(a.get("cultura") or body.cultura or cab.get("cultura") or "")[:120], str(a.get("estadio") or body.estadio or cab.get("estadio") or "")[:120],
+                         cab.get("laboratorio", "")[:120], cab.get("cod_lab", "")[:120], Json(cab), Json(res), Json(dris), ims, ibn, ibnm,
+                         (body.origem or "manual")[:20], (body.arquivo or "")[:200], str(a.get("observacoes") or body.observacoes or "")[:2000]))
+            ids.append(str(cur.fetchone()["id"]))
+    if not ids:
+        raise HTTPException(400, "As amostras não têm resultados.")
+    return {"ids": ids}
+
+
+def _dono_foliar(cur, fid, usuario_id):
+    cur.execute("SELECT talhao_id FROM analises_foliares WHERE id = %s;", (fid,))
+    r = cur.fetchone()
+    return r["talhao_id"] if r and _dono_talhao(cur, r["talhao_id"], usuario_id) else None
+
+
+@app.put("/foliar/{fid}")
+def foliar_editar(fid: str, body: FoliarBody, usuario_id: str = Depends(get_usuario_atual)):
+    _uuid_valido(fid)
+    with _cursor_foliar() as cur:
+        tid = _dono_foliar(cur, fid, usuario_id)
+        if not tid:
+            raise HTTPException(404, "Análise não encontrada.")
+        a = body.amostra or {}
+        res, dris, cab, ims, ibn, ibnm = _fol_limpar(a)
+        if not res:
+            raise HTTPException(400, "Informe ao menos um resultado.")
+        sid = _fol_safra(cur, tid, usuario_id, body)
+        cur.execute("""UPDATE analises_foliares SET safra_id = %s, data_coleta = %s, cultura = %s, estadio = %s, laboratorio = %s, cod_lab = %s, cabecalho = %s,
+                         resultados = %s, dris = %s, ims = %s, ibn = %s, ibn_medio = %s, observacoes = %s, atualizado_em = now() WHERE id = %s;""",
+                    (sid, _fol_data(a.get("data_coleta") or body.data_coleta), str(a.get("cultura") or body.cultura or "")[:120], str(a.get("estadio") or body.estadio or "")[:120],
+                     cab.get("laboratorio", "")[:120], cab.get("cod_lab", "")[:120], Json(cab), Json(res), Json(dris), ims, ibn, ibnm,
+                     str(a.get("observacoes") or body.observacoes or "")[:2000], fid))
+    return {"salvo": True}
+
+
+@app.delete("/foliar/{fid}")
+def foliar_excluir(fid: str, usuario_id: str = Depends(get_usuario_atual)):
+    _uuid_valido(fid)
+    with _cursor_foliar() as cur:
+        if not _dono_foliar(cur, fid, usuario_id):
+            raise HTTPException(404, "Análise não encontrada.")
+        cur.execute("DELETE FROM analises_foliares WHERE id = %s;", (fid,))
+    return {"excluido": True}
+
+
 # ---- Processamento em lote, em segundo plano ----
 # O processamento de uma cena pode passar de 1 minuto numa instância pequena, e o proxy do Render corta
 # requisições longas (o navegador só vê "Failed to fetch"). Por isso o app cria uma tarefa e consulta o andamento.
