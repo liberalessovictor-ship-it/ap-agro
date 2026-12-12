@@ -1361,6 +1361,7 @@ class MapView {
         ctx.fillStyle = sel ? '#fff' : '#23291F'; ctx.fillText(t, x, y + 0.5);
       }
     }
+    if (this.o.sem) for (const pts of SN.refLinhas) { path(pts); ctx.strokeStyle = C_NIV; ctx.lineWidth = 2.6; ctx.stroke(); }
     if (this.o.sem && T.sem) {
       for (const L of T.sem.linhas) { path(L.pts); ctx.strokeStyle = L.tipo === 'passada' ? C_PASS : L.tipo === 'bordadura' ? C_BORDA : C_ARR; ctx.lineWidth = L.tipo === 'arremate' ? 1.6 : 1.3; ctx.setLineDash(L.tipo === 'arremate' ? [4, 3] : []); ctx.stroke(); }
       ctx.setLineDash([]);
@@ -1560,8 +1561,7 @@ async function openProject(pid) {
     const meta = T.mdts.find(m => m.id === p.mdt_id);
     useDEM(meta ? await loadMdtData(meta) : null);
     if (T.dem && L_().length) { renumber(); computeMetrics(); }
-    T.step = T.dem ? (L_().length ? 'demarcacao' : 'terreno') : 'terreno'; T.msg = ''; T.sem = null;
-    if (T.modulo === 'sem' && T.dem) { try { semGerar(); } catch (_) { T.sem = null; } }
+    T.step = T.dem ? (L_().length ? 'demarcacao' : 'terreno') : 'terreno'; T.msg = '';
   } catch (e) { T.view = 'lista'; T.msg = e.message; }
   render();
 }
@@ -1819,9 +1819,15 @@ function bind(host) {
     if (b.dataset.step) { if (b.dataset.step !== 'terreno' && !T.dem) return; T.step = b.dataset.step; T.mode = 'sel'; return render(); }
     if (b.dataset.x) return doExport(b.dataset.x);
     if (b.dataset.sx) return semExport(b.dataset.sx);
-    if (b.dataset.sref) { semP().ref = b.dataset.sref; T.sem = null; scheduleSave(false); return render(); }
-    if (a === 'sem-gerar') { if (T.saveState !== 'ok') scheduleSave(false); return semRodar(); }
-    if (a === 'sem-trocar') { if (T.saveState !== 'ok') await saveNow(); T.proj = null; T.dem = null; T.sem = null; T.view = 'lista'; T.msg = ''; return render(); }
+    if (b.dataset.sopen) return semAbrir(b.dataset.sopen);
+    if (b.dataset.sdel) {
+      if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmar exclusão'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Excluir'; } }, 4000); return; }
+      try { await api(`/semeadura-nivel/${b.dataset.sdel}`, { method: 'DELETE' }); toastT('Projeto excluído'); } catch (err) { toastT(err.message); }
+      return render();
+    }
+    if (b.dataset.sref) return semTrocarRef(b.dataset.sref);
+    if (a === 'sem-gerar') return semRodar();
+    if (a === 'sem-voltar') { if (SN.saveState !== 'ok') await semSalvar(); SN.proj = null; SN.refLinhas = []; SN.msg = ''; T.sem = null; T.dem = null; return render(); }
     if (b.dataset.tipo) { const L = selLine(); if (L && L.tipo !== b.dataset.tipo) editSel(L => { L.tipo = b.dataset.tipo; if (!L.grad) L.grad = P().grad; if (!L.sentido) L.sentido = P().sentido; }); return; }
     if (b.dataset.dz) return editSel(L => L.cota = Math.round((L.cota + parseFloat(b.dataset.dz)) * 100) / 100);
     if (b.dataset.id) { T.sel = b.dataset.id; renderDyn(); redraw(); return; }
@@ -1835,6 +1841,7 @@ function bind(host) {
   });
   host.addEventListener('click', e => { if (e.target.closest('#trDrop')) $t('#trTif').click(); });
   host.addEventListener('submit', async e => {
+    if (e.target.id === 'semNovo') { e.preventDefault(); return semCriar(); }
     if (e.target.id !== 'trNovo') return; e.preventDefault();
     const body = { nome: $t('#trNome').value.trim(), tipo: host.querySelector('.tr-type[aria-checked=true]')?.dataset.t || 'nivel', responsavel: $t('#trResp').value.trim(), safra_id: $t('#trSafra').value || null, parametros: { ...DEF } };
     try { const p = await api(`/talhoes/${T.talhaoId}/terraceamento`, jsonOpts('POST', body)); await openProject(p.id); } catch (err) { toastT(err.message); }
@@ -1849,10 +1856,12 @@ function bind(host) {
     if (id === 'l-cota') { const x = parseFloat(v); if (Number.isFinite(x)) editSel(L => L.cota = Math.round(x * 100) / 100); return; }
     if (id === 'l-grad') { const x = parseFloat(v); if (Number.isFinite(x) && x > 0) editSel(L => L.grad = x); return; }
     if (id === 'l-sent') return editSel(L => L.sentido = v);
-    if (id.startsWith('s-') && T.proj) { const s = semP(), k = id.slice(2);
+    if (id === 's-terr' && SN.proj) { SN.proj.terraceamento_id = v || null; return semRecarregar(); }
+    if (id === 's-mdt' && SN.proj) { SN.proj.mdt_id = v || null; semP().mestra = null; return semRecarregar(); }
+    if (id.startsWith('s-') && SN.proj) { const s = semP(), k = id.slice(2);
       if (k === 'sobre') s.sobre = e.target.checked; else { const x = parseFloat(v); s[k] = Number.isFinite(x) ? x : (k === 'largura' ? 0 : s[k]); }
       if (k === 'linhas' || k === 'esp') { const i = $t('#s-largura'); if (i) i.placeholder = nf(s.linhas * s.esp, 2) + ' (calculada)'; }
-      scheduleSave(false); if (k === 'sobre') { T.sem = null; render(); } return; }
+      semAgendar(false); if (k === 'sobre') render(); return; }
     if (!T.proj) return;
     const p = P(), num = { 'q-K': 'K', 'q-u': 'u', 'q-m': 'm', 'q-evManual': 'evManual', 'q-gradv': 'grad', 'q-maxLen': 'maxLen', 'q-minLen': 'minLen' };
     if (num[id]) { const x = parseFloat(v); if (Number.isFinite(x)) p[num[id]] = x; }
@@ -1871,19 +1880,27 @@ document.addEventListener('keydown', e => {
   else if ((e.key === 'Delete' || e.key === 'Backspace') && T.sel) { pushUndo(); T.proj.estado = L_().filter(x => x.id !== T.sel); T.sel = null; afterLines(); }
   else if (e.key === 'Escape') { T.sel = null; T.mode = 'sel'; T.map && T.map.c.classList.remove('tr-add'); renderDyn(); redraw(); }
 });
-window.addEventListener('beforeunload', e => { if (T.proj && T.saveState !== 'ok') { saveNow(); e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => {
+  if (T.proj && T.saveState !== 'ok') { saveNow(); e.preventDefault(); e.returnValue = ''; }
+  if (SN.proj && SN.saveState !== 'ok') { semSalvar(); e.preventDefault(); e.returnValue = ''; }
+});
 
 /* ================= SEMEADURA EM NÍVEL (submenu de Conservação do solo) =================
    Passadas da plantadeira paralelas aos terraços do projeto (ou a uma curva de nível mestra, sem terraços).
    Método: campo de distâncias (transformada de distância euclidiana) até as linhas de referência; cada passada é a
    isolinha em k × largura de trabalho — por construção as passadas ficam paralelas, sem laços nem cruzamentos.
    A bordadura (cabeceira) é a isolinha da distância até a divisa do talhão. Trechos curtos viram "arremates". */
-const SEM_DEF = { linhas: 20, esp: 0.45, largura: 0, ref: 'auto', sobre: true, largTerr: 6, bordas: 2, minLen: 40, mestra: null };
+/* ================= SEMEADURA EM NÍVEL — projetos próprios (Conservação do solo › Semeadura em nível) =================
+   Cada projeto de semeadura tem nome, MDT e referência: os terraços de um projeto de terraceamento do talhão
+   (usa o mesmo MDT dele) ou uma curva de nível mestra. As passadas da plantadeira são isolinhas do campo de distâncias
+   euclidianas até a referência, a k × largura de trabalho — paralelas por construção, sem laços nem cruzamentos.
+   A bordadura (cabeceira) é a isolinha da distância até a divisa do talhão. Trechos curtos viram "arremates". */
+const SEM_DEF = { linhas: 20, esp: 0.45, largura: 0, sobre: true, largTerr: 6, bordas: 2, minLen: 40, mestra: null };
 const C_PASS = '#1E7B34', C_BORDA = '#8A5A2B', C_ARR = '#D9822B';
-const semP = () => { const p = P(); p.semeadura = { ...SEM_DEF, ...(p.semeadura || {}) }; return p.semeadura; };
+const SN = { proj: null, refLinhas: [], refNome: '', terrs: [], msg: '', saveState: 'ok', saveT: null, pendRes: false };
+const semP = () => SN.proj.parametros;
 const semLarg = s => s.largura > 0 ? s.largura : Math.round(s.linhas * s.esp * 100) / 100;
-const semRef = s => s.ref === 'auto' ? (L_().some(L => L.pts.length > 1) ? 'terracos' : 'curva') : s.ref;
-// distância euclidiana exata (Felzenszwalb & Huttenlocher) — f: 0 nas sementes, INF fora; devolve distância em células
+const semRef = () => SN.proj && SN.proj.terraceamento_id ? 'terracos' : 'curva';
 function edt2(f, W, H) {
   const n = Math.max(W, H), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1), g = new Float64Array(W * H), fl = new Float64Array(n);
   const linha = N => { // envelope inferior de parábolas (Felzenszwalb & Huttenlocher)
@@ -1903,7 +1920,7 @@ function edt2(f, W, H) {
 function semSuaviza(pts, it = 2){ let p = pts; for (let n = 0; n < it; n++) { if (p.length < 3) return p; const q = [p[0]];
   for (let k = 1; k < p.length - 1; k++) q.push([(p[k - 1][0] + 2 * p[k][0] + p[k + 1][0]) / 4, (p[k - 1][1] + 2 * p[k][1] + p[k + 1][1]) / 4]); q.push(p[p.length - 1]); p = q; } return p; }
 function semGerar(){
-  const d = T.dem, s = semP(), W = semLarg(s), ref = semRef(s);
+  const d = T.dem, s = semP(), W = semLarg(s), ref = semRef();
   if (!(W > 0.5)) throw new Error('Informe a largura de trabalho da plantadeira.');
   // grade de trabalho em metros (~W/10, de 0,4 a 3 m, até ~3 milhões de nós)
   const areaM = d.w * d.dxm * d.h * d.dym; let r = Math.min(3, Math.max(0.4, W / 10)); if (areaM / (r * r) > 3e6) r = Math.sqrt(areaM / 3e6);
@@ -1919,7 +1936,7 @@ function semGerar(){
   const DB = edt2(fb, GW, GH);
   // linhas de referência (coordenadas do MDT)
   let refs = [], refCota = null; delete s._cota;
-  if (ref === 'terracos') refs = L_().filter(L => L.pts.length > 1).map(L => L.pts);
+  if (ref === 'terracos') refs = SN.refLinhas.slice();
   else {
     let cota = NaN, perto = s.mestra;
     if (perto) cota = TC.zAt(d, perto[0], perto[1]);
@@ -1929,7 +1946,7 @@ function semGerar(){
     let best = pcs[0], bd = Infinity; for (const q of pcs) { const dd = TC.distPtPoly(d, perto, q.pts); if (dd < bd) { bd = dd; best = q; } }
     refs = [TC.simplify(d, best.pts, 0.15)]; refCota = cota;
   }
-  if (!refs.length) throw new Error('O projeto não tem terraços. Escolha “Curva de nível mestra” ou demarque os terraços.');
+  if (!refs.length) throw new Error('O projeto de terraceamento escolhido não tem terraços demarcados. Escolha outro ou use a curva de nível mestra.');
   const fr = new Float64Array(N).fill(INF);
   for (const pts of refs) for (let k = 1; k < pts.length; k++) {
     const [u0, v0] = pts[k - 1], [u1, v1] = pts[k], x0 = u0 * fx, y0 = v0 * fy, x1 = u1 * fx, y1 = v1 * fy, nseg = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 3));
@@ -1971,85 +1988,176 @@ function semGerar(){
   T.sem = { W, r, ref, cota: refCota, linhas: lst, areaTal, comp: { passada: soma('passada'), bordadura: soma('bordadura'), arremate: soma('arremate') }, n: cont };
 }
 
-function renderSem(host){
-  if (!T.proj) return semLista(host);
-  const p = T.proj, d = T.dem;
-  if (!d) { host.innerHTML = `<div class="card"><h3>${esc(p.nome)}</h3><p class="hint">Este projeto ainda não tem MDT. Importe o relevo em Terraceamento › Terreno.</p><button class="btn ghost" data-a="sem-trocar">← Outro projeto</button></div>`; return; }
-  const s = semP(), W = semLarg(s), ref = semRef(s), temTerr = L_().some(L => L.pts.length > 1), S = T.sem;
-  host.innerHTML = `<div class="tr-head"><button class="btn ghost" data-a="sem-trocar">← Projetos</button><div class="tr-title"><b>Semeadura em nível — ${esc(p.nome)}</b><span>${temTerr ? `${L_().length} terraço(s)` : 'sem terraços demarcados'} · MDT ${nf(d.cell, 1)} m</span></div><span class="tr-save" id="trSave" data-s="${T.saveState}"></span></div>
-  <div class="tr-work"><div class="tr-mapw" id="trMap"><div class="tr-busy" id="trBusy"></div></div>
-  <div class="tr-side"><div class="card"><h3>Plantadeira</h3>
+/* ---------- salvar ---------- */
+function semSaveState(st) { SN.saveState = st; const el = $t('#trSave'); if (el) { el.textContent = { ok: 'Salvo', pend: 'Alterações não salvas…', saving: 'Salvando…', err: 'Erro ao salvar — tentando de novo' }[st]; el.dataset.s = st; } }
+function semAgendar(comResultado) { if (!SN.proj) return; SN.pendRes = SN.pendRes || !!comResultado; semSaveState('pend'); clearTimeout(SN.saveT); SN.saveT = setTimeout(semSalvar, 1000); }
+async function semSalvar() {
+  if (!SN.proj) return; clearTimeout(SN.saveT);
+  const p = SN.proj, body = { nome: p.nome, responsavel: p.responsavel, parametros: p.parametros, mdt_id: p.mdt_id || null, terraceamento_id: p.terraceamento_id || null };
+  if (SN.pendRes) { body.resumo = semResumoDados(); body.linhas = T.sem && T.dem ? semGeo() : null; }
+  semSaveState('saving');
+  try { await api(`/semeadura-nivel/${p.id}`, jsonOpts('PUT', body)); SN.pendRes = false; semSaveState('ok'); }
+  catch (e) { semSaveState('err'); SN.saveT = setTimeout(semSalvar, 8000); }
+}
+function semResumoDados() {
+  const S = T.sem; if (!S) return {};
+  const r1 = x => Math.round(x * 10) / 10;
+  return { passadas: S.n.passada, bordaduras: S.n.bordadura, arremates: S.n.arremate, largura_m: S.W, area_ha: r1(S.areaTal),
+    comprimento_m: { passada: r1(S.comp.passada), bordadura: r1(S.comp.bordadura), arremate: r1(S.comp.arremate) },
+    comprimento_total_m: r1(S.comp.passada + S.comp.bordadura + S.comp.arremate), referencia: S.ref, cota_mestra: S.cota ?? null, gerado_em: new Date().toISOString() };
+}
+
+/* ---------- abrir projeto: MDT + terraços de referência ---------- */
+async function semAbrir(pid) {
+  SN.proj = null; T.sem = null; SN.msg = 'Carregando projeto…'; render();
+  try {
+    const [p] = await Promise.all([api(`/semeadura-nivel/${pid}`), ensureRing()]);
+    p.parametros = { ...SEM_DEF, ...(p.parametros || {}) }; SN.proj = p; SN.msg = '';
+    await semCarregarBase();
+    if (T.sem && !(p.resumo && p.resumo.passadas)) semAgendar(true);   // primeira abertura: grava o resultado
+  } catch (e) { SN.proj = null; SN.msg = e.message; }
+  render();
+}
+async function semCarregarBase() {
+  const p = SN.proj; SN.refLinhas = []; SN.refNome = '';
+  const [mdts, terrs] = await Promise.all([api(`/talhoes/${T.talhaoId}/mdts`), api(`/talhoes/${T.talhaoId}/terraceamento`)]);
+  T.mdts = mdts; SN.terrs = terrs;
+  if (p.terraceamento_id) {
+    const tp = await api(`/terraceamento/${p.terraceamento_id}`);
+    if (tp.mdt_id) p.mdt_id = tp.mdt_id;   // os terraços estão nas coordenadas do MDT do projeto de terraceamento
+    SN.refNome = tp.nome; SN.refLinhas = (Array.isArray(tp.estado) ? tp.estado : []).filter(L => L.pts && L.pts.length > 1).map(L => L.pts);
+  }
+  if (!p.mdt_id && mdts.length) p.mdt_id = mdts[0].id;
+  const meta = mdts.find(m => m.id === p.mdt_id);
+  useDEM(meta ? await loadMdtData(meta) : null);
+  T.sem = null; if (T.dem) { try { semGerar(); } catch (_) { T.sem = null; } }
+}
+async function semRecarregar() {
+  busy(true, 'Carregando o relevo…');
+  try { await semCarregarBase(); semAgendar(true); } catch (e) { toastT(e.message); } finally { busy(false); }
+  render();
+}
+async function semTrocarRef(ref) {
+  const p = SN.proj; if (!p || semRef() === ref) return;
+  if (ref === 'terracos') {
+    const t = SN.terrs.find(x => x.mdt_id); if (!t) return toastT('Nenhum projeto de terraceamento com MDT neste talhão.');
+    p.terraceamento_id = t.id;
+  } else p.terraceamento_id = null;
+  return semRecarregar();
+}
+
+/* ---------- telas ---------- */
+function renderSem(host) {
+  if (!SN.proj) { if (SN.msg === 'Carregando projeto…') { host.innerHTML = `<div class="card"><p class="hint">${esc(SN.msg)}</p></div>`; return; } return semLista(host); }
+  const p = SN.proj, d = T.dem, s = semP(), ref = semRef(), G = T.sem;
+  const comMdt = SN.terrs.filter(t => t.mdt_id), mdtNome = (T.mdts.find(m => m.id === p.mdt_id) || {}).nome || '';
+  const head = `<div class="tr-head"><button class="btn ghost" data-a="sem-voltar">← Projetos</button><div class="tr-title"><b>${esc(p.nome)}</b><span>Semeadura em nível${p.responsavel ? ' · ' + esc(p.responsavel) : ''} · ${ref === 'terracos' ? `terraços de “${esc(SN.refNome)}”` : 'curva de nível mestra'}${d ? ` · MDT ${nf(d.cell, 1)} m` : ''}</span></div><span class="tr-save" id="trSave"></span></div>`;
+  const refCard = `<h3>Referência das passadas</h3>
+    <div class="tr-seg"><button data-sref="terracos" aria-pressed="${ref === 'terracos'}" ${comMdt.length ? '' : 'disabled'}>Terraços</button><button data-sref="curva" aria-pressed="${ref === 'curva'}">Curva de nível mestra</button></div>
+    ${ref === 'terracos' ? `<div class="field" style="margin-top:8px"><label>Projeto de terraceamento</label><select id="s-terr">${comMdt.map(t => `<option value="${esc(t.id)}" ${t.id === p.terraceamento_id ? 'selected' : ''}>${esc(t.nome)} (${t.n_linhas})</option>`).join('')}</select></div>
+      <label class="rel-chk" style="margin-top:4px"><input type="checkbox" id="s-sobre" ${s.sobre ? 'checked' : ''}> Semear sobre o terraço (base larga)</label>
+      ${s.sobre ? '' : `<div class="field"><label>Largura do terraço não semeada (m)</label><input type="number" id="s-largTerr" min="0" step="0.5" value="${s.largTerr}"></div>`}
+      <p class="hint">As passadas partem de cada terraço para cima e para baixo; o arremate fica no meio da faixa. Usa o MDT do projeto de terraceamento.</p>`
+    : `<div class="field" style="margin-top:8px"><label>MDT</label><select id="s-mdt">${T.mdts.map(m => `<option value="${esc(m.id)}" ${m.id === p.mdt_id ? 'selected' : ''}>${esc(m.nome)} · ${nf(+m.resolucao_m, 1)} m</option>`).join('')}</select></div>
+      <p class="hint">Clique no mapa para escolher por onde passa a curva mestra${G && G.cota ? ` (atual: cota ${nf(G.cota, 2)} m)` : ' (sem clique: centro do talhão)'}. As passadas seguem paralelas a ela pelo talhão.</p>`}`;
+  if (!d) { host.innerHTML = head + `<div class="grid map-layout"><div class="card">${refCard}</div><div class="card"><p class="hint" style="margin-top:0">Este projeto ainda não tem MDT${mdtNome ? '' : ' disponível'}. Importe o relevo do talhão em <b>Terraceamento › Terreno</b>.</p><button class="btn ghost" data-tab="terracos">Ir para Terraceamento</button></div></div>`; semSaveState(SN.saveState); return; }
+  host.innerHTML = head + `<div class="tr-work"><div class="tr-mapw" id="trMap"><div class="tr-busy" id="trBusy"></div></div>
+  <div class="tr-side"><div class="card">${refCard}
+    <h3 style="margin-top:12px">Plantadeira</h3>
     <div class="row"><div class="field"><label>Nº de linhas</label><input type="number" id="s-linhas" min="1" step="1" value="${s.linhas}"></div><div class="field"><label>Espaçamento (m)</label><input type="number" id="s-esp" min="0.1" step="0.01" value="${s.esp}"></div></div>
     <div class="field"><label>Largura de trabalho (m)</label><input type="number" id="s-largura" min="0" step="0.05" value="${s.largura || ''}" placeholder="${nf(s.linhas * s.esp, 2)} (calculada)"></div>
-    <h3 style="margin-top:12px">Referência das passadas</h3>
-    <div class="tr-seg"><button data-sref="terracos" aria-pressed="${ref === 'terracos'}" ${temTerr ? '' : 'disabled'}>Terraços do projeto</button><button data-sref="curva" aria-pressed="${ref === 'curva'}">Curva de nível mestra</button></div>
-    ${ref === 'terracos' ? `<label class="rel-chk" style="margin-top:8px"><input type="checkbox" id="s-sobre" ${s.sobre ? 'checked' : ''}> Semear sobre o terraço (base larga)</label>
-      ${s.sobre ? '' : `<div class="field"><label>Largura do terraço não semeada (m)</label><input type="number" id="s-largTerr" min="0" step="0.5" value="${s.largTerr}"></div>`}
-      <p class="hint">As passadas partem de cada terraço para cima e para baixo; o arremate fica no meio da faixa entre terraços.</p>`
-      : `<p class="hint">Clique no mapa para escolher por onde passa a curva mestra${S && S.cota ? ` (atual: cota ${nf(S.cota, 2)} m)` : ''}. As passadas seguem paralelas a ela pelo talhão.</p>`}
     <h3 style="margin-top:12px">Cabeceira e arremates</h3>
     <div class="row"><div class="field"><label>Voltas de bordadura</label><input type="number" id="s-bordas" min="0" max="6" step="1" value="${s.bordas}"></div><div class="field"><label>Arremate se menor que (m)</label><input type="number" id="s-minLen" min="0" step="5" value="${s.minLen}"></div></div>
     <button class="btn" data-a="sem-gerar" style="width:100%">Gerar linhas de semeadura</button></div>
-    <div class="card" id="semRes">${S ? semResumo(S) : '<p class="hint" style="margin:0">Defina a plantadeira e gere as linhas.</p>'}</div></div></div>`;
-  setSaveState(T.saveState);
-  mountMap('trMap', { lines: ref === 'terracos', sem: true, onClick: semClique });
+    <div class="card" id="semRes">${G ? semResumo(G) : '<p class="hint" style="margin:0">Defina a plantadeira e gere as linhas.</p>'}</div></div></div>`;
+  semSaveState(SN.saveState);
+  mountMap('trMap', { lines: false, sem: true, onClick: semClique });
 }
-function semResumo(S){
-  const tot = S.comp.passada + S.comp.bordadura + S.comp.arremate;
+function semResumo(G) {
+  const tot = G.comp.passada + G.comp.bordadura + G.comp.arremate;
   return `<h3>Resultado</h3>
-    <div class="tr-kpis sem-kpis"><div><b>${S.n.passada}</b><span>passadas</span></div><div><b>${nf(tot / 1000, 2)} km</b><span>de linhas guia</span></div>
-      <div><b>${nf(S.W, 2)} m</b><span>largura de trabalho</span></div><div><b>${S.n.arremate}</b><span>arremates</span></div></div>
-    <dl class="tr-kv"><dt>Passadas</dt><dd>${nf(S.comp.passada, 0)} m</dd><dt>Bordadura (${S.n.bordadura} volta${S.n.bordadura === 1 ? '' : 's'})</dt><dd>${nf(S.comp.bordadura, 0)} m</dd>
-      <dt>Arremates</dt><dd>${nf(S.comp.arremate, 0)} m</dd>
-      <dt>Área do talhão</dt><dd>${nf(S.areaTal, 1)} ha</dd>
-      <dt>Referência</dt><dd>${S.ref === 'terracos' ? 'terraços do projeto' : `curva mestra na cota ${nf(S.cota, 2)} m`}</dd></dl>
-    <div class="sem-leg"><span><i style="background:${C_PASS}"></i>Passada</span><span><i style="background:${C_BORDA}"></i>Bordadura</span><span><i style="background:${C_ARR}"></i>Arremate</span>${S.ref === 'terracos' ? `<span><i style="background:${C_NIV}"></i>Terraço</span>` : ''}</div>
+    <div class="tr-kpis sem-kpis"><div><b>${G.n.passada}</b><span>passadas</span></div><div><b>${nf(tot / 1000, 2)} km</b><span>de linhas guia</span></div>
+      <div><b>${nf(G.W, 2)} m</b><span>largura de trabalho</span></div><div><b>${G.n.arremate}</b><span>arremates</span></div></div>
+    <dl class="tr-kv"><dt>Passadas</dt><dd>${nf(G.comp.passada, 0)} m</dd><dt>Bordadura (${G.n.bordadura} volta${G.n.bordadura === 1 ? '' : 's'})</dt><dd>${nf(G.comp.bordadura, 0)} m</dd>
+      <dt>Arremates</dt><dd>${nf(G.comp.arremate, 0)} m</dd><dt>Área do talhão</dt><dd>${nf(G.areaTal, 1)} ha</dd>
+      <dt>Referência</dt><dd>${G.ref === 'terracos' ? `${SN.refLinhas.length} terraço(s)` : `curva mestra, cota ${nf(G.cota, 2)} m`}</dd></dl>
+    <div class="sem-leg"><span><i style="background:${C_PASS}"></i>Passada</span><span><i style="background:${C_BORDA}"></i>Bordadura</span><span><i style="background:${C_ARR}"></i>Arremate</span>${G.ref === 'terracos' ? `<span><i style="background:${C_NIV}"></i>Terraço</span>` : ''}</div>
     <h3 style="margin-top:12px">Exportar para o piloto automático</h3>
     <p class="hint" style="margin-top:0">Linhas guia (curvas) em Shapefile (UTM ${exportCRS().zone}${exportCRS().south ? 'S' : 'N'}) e KML (WGS 84). A maioria dos monitores importa linhas guia em shapefile; confira o formato aceito pelo seu console.</p>
     <div class="tr-exp"><button class="btn" data-sx="tudo">Pacote (.zip)</button><button class="btn ghost" data-sx="shp">Shapefile</button><button class="btn ghost" data-sx="kml">KML</button><button class="btn ghost" data-sx="geojson">GeoJSON</button></div>`;
 }
-function semClique(u, v){
-  const s = semP(); if (semRef(s) !== 'curva') return;
-  if (!(TC.zAt(T.dem, u, v) === TC.zAt(T.dem, u, v))) return toastT('Clique dentro do talhão');
-  s.mestra = [u, v]; scheduleSave(false); semRodar();
+function semClique(u, v) {
+  if (!SN.proj || semRef() !== 'curva') return;
+  const z = TC.zAt(T.dem, u, v); if (!(z === z)) return toastT('Clique dentro do talhão');
+  semP().mestra = [u, v]; semRodar();
 }
-function semRodar(){
+function semRodar() {
   busy(true, 'Calculando as passadas…');
-  setTimeout(() => { try { semGerar(); } catch (e) { toastT(e.message); T.sem = null; } busy(false); const r = $t('#semRes'); if (r) r.innerHTML = T.sem ? semResumo(T.sem) : ''; redraw(); }, 30);
+  setTimeout(() => {
+    try { semGerar(); } catch (e) { toastT(e.message); T.sem = null; }
+    busy(false); const r = $t('#semRes'); if (r) r.innerHTML = T.sem ? semResumo(T.sem) : '<p class="hint" style="margin:0">Não foi possível gerar as linhas.</p>';
+    if (T.map) T.map.draw(); semAgendar(true);
+  }, 30);
 }
-async function semLista(host){
-  host.innerHTML = `<div class="grid map-layout"><div class="card"><h3>Semeadura em nível</h3><p class="hint" style="margin-top:0">Escolha o projeto de terraceamento do talhão. As linhas de semeadura usam o MDT e os terraços desse projeto; sem terraços, seguem uma curva de nível mestra.</p><div id="semList"><p class="hint">Carregando…</p></div></div>
-    <div class="card"><h3>Como funciona</h3><p class="hint" style="margin-top:0">1. Informe a plantadeira (nº de linhas × espaçamento).<br>2. As passadas são traçadas paralelas a cada terraço, com o arremate no meio da faixa, e a bordadura acompanha a divisa do talhão.<br>3. Exporte as linhas guia para o piloto automático.</p>
-    <p class="hint">Ainda não tem o MDT do talhão? Crie um projeto em <b>Terraceamento</b> e importe o relevo; os terraços são opcionais.</p><button class="btn ghost" data-tab="terracos">Ir para Terraceamento</button></div></div>
-    ${T.msg ? `<div class="note" style="margin-top:14px">${esc(T.msg)}</div>` : ''}`;
+async function semLista(host) {
+  const safras = (typeof SAFRAS_LIST !== 'undefined' ? SAFRAS_LIST : []);
+  host.innerHTML = `<div class="grid map-layout"><div class="card"><h3>Projetos de semeadura em nível</h3><div id="semList"><p class="hint">Carregando…</p></div></div>
+    <div class="card"><h3>Novo projeto de semeadura em nível</h3>
+      <form id="semNovo" autocomplete="off"><div class="field"><label>Nome do projeto</label><input type="text" id="semNome" required placeholder="Ex.: Soja 2027/28 — plantadeira 20 linhas"></div>
+      <div class="field"><label>Referência das passadas</label><select id="semRefNovo" required><option value="">Carregando…</option></select></div>
+      <div class="row"><div class="field"><label>Responsável técnico</label><input type="text" id="semResp"></div>
+      <div class="field"><label>Safra (opcional)</label><select id="semSafra"><option value="">—</option>${safras.map(s => `<option value="${esc(s.id)}">${esc(s.nome)}</option>`).join('')}</select></div></div>
+      <button class="btn" type="submit" id="semCriar">Criar projeto</button></form>
+      <p class="hint" style="margin-top:12px">Com terraços, as passadas acompanham os terraços de um projeto de terraceamento do talhão (e usam o MDT dele). Sem terraços, seguem uma curva de nível mestra. Depois você informa a plantadeira e exporta as linhas guia.</p>
+      <div id="semSemMdt"></div></div></div>
+    ${SN.msg ? `<div class="note" style="margin-top:14px">${esc(SN.msg)}</div>` : ''}`;
   try {
-    const l = await api(`/talhoes/${T.talhaoId}/terraceamento`), el = $t('#semList'); if (!el) return;
-    el.innerHTML = l.length ? l.map(q => `<div class="tr-pitem"><div><b>${esc(q.nome)}</b><small>${TIPO_N[q.tipo] || ''} · ${q.n_linhas} terraço(s) · ${new Date(q.atualizado_em).toLocaleDateString('pt-BR')}</small></div>
-      <div class="tr-btns"><button class="btn" data-open="${esc(q.id)}">Planejar semeadura</button></div></div>`).join('') : '<p class="hint">Nenhum projeto de terraceamento neste talhão.</p>';
+    const [l, terrs, mdts] = await Promise.all([api(`/talhoes/${T.talhaoId}/semeadura-nivel`), api(`/talhoes/${T.talhaoId}/terraceamento`), api(`/talhoes/${T.talhaoId}/mdts`)]);
+    SN.terrs = terrs; T.mdts = mdts;
+    const el = $t('#semList'), sel = $t('#semRefNovo'); if (!el) return;
+    const km = r => r && r.comprimento_total_m ? `${r.passadas} passadas · ${nf(r.comprimento_total_m / 1000, 2)} km · ${nf(r.largura_m, 2)} m` : 'linhas ainda não geradas';
+    el.innerHTML = l.length ? l.map(q => `<div class="tr-pitem"><div><b>${esc(q.nome)}</b><small>${q.terraceamento_id ? `Terraços: ${esc(q.terraceamento_nome || '')}` : 'Curva de nível mestra'} · ${km(q.resumo)} · ${new Date(q.atualizado_em).toLocaleDateString('pt-BR')}</small></div>
+      <div class="tr-btns"><button class="btn" data-sopen="${esc(q.id)}">Abrir</button><button class="btn ghost tr-dan" data-sdel="${esc(q.id)}">Excluir</button></div></div>`).join('')
+      : '<p class="hint">Nenhum projeto ainda. Crie o primeiro ao lado.</p>';
+    const ct = terrs.filter(t => t.mdt_id);
+    const opts = [...ct.map(t => `<option value="t:${esc(t.id)}">Terraços — ${esc(t.nome)} (${t.n_linhas} terraço${t.n_linhas == 1 ? '' : 's'})</option>`),
+      ...mdts.map(m => `<option value="m:${esc(m.id)}">Curva de nível mestra — MDT ${esc(m.nome)}</option>`)];
+    if (sel) sel.innerHTML = opts.length ? opts.join('') : '<option value="">Nenhum MDT no talhão</option>';
+    if (!mdts.length) { const b = $t('#semCriar'); if (b) b.disabled = true; const n = $t('#semSemMdt'); if (n) n.innerHTML = `<div class="note">Este talhão ainda não tem MDT. Importe o relevo em <b>Terraceamento › Terreno</b> (GeoTIFF ou SRTM) e volte aqui.</div><button class="btn ghost" data-tab="terracos" style="margin-top:8px">Ir para Terraceamento</button>`; }
   } catch (e) { const el = $t('#semList'); if (el) el.innerHTML = `<div class="note">${esc(e.message)}</div>`; }
 }
-function semFeatures(){
-  const d = T.dem, S = T.sem;
-  return S.linhas.map(L => {
+async function semCriar() {
+  const v = $t('#semRefNovo').value; if (!v) return;
+  const [k, id] = [v.slice(0, 1), v.slice(2)], t = SN.terrs.find(x => x.id === id);
+  const body = { nome: $t('#semNome').value.trim(), responsavel: $t('#semResp').value.trim(), safra_id: $t('#semSafra').value || null,
+    terraceamento_id: k === 't' ? id : null, mdt_id: k === 't' ? (t && t.mdt_id) : id, parametros: { ...SEM_DEF } };
+  try { const p = await api(`/talhoes/${T.talhaoId}/semeadura-nivel`, jsonOpts('POST', body)); await semAbrir(p.id); } catch (err) { toastT(err.message); }
+}
+
+/* ---------- exportação ---------- */
+function semFeatures() {
+  const d = T.dem, G = T.sem;
+  return G.linhas.map(L => {
     const zs = L.pts.map(q => { const z = TC.zAt(d, q[0], q[1]); return z === z ? z : 0; });
     return { nome: L.nome, tipo: L.tipo, xy: L.pts.map((q, k) => { const [E, N] = utmOf(q[0], q[1]); return [E, N, zs[k]]; }), ll: L.pts.map((q, k) => { const [lo, la] = lonlat(q[0], q[1]); return [lo, la, zs[k]]; }),
-      dbf: { NOME: L.nome, TIPO: L.tipo.toUpperCase(), NUM: L.n, DIST_M: L.dist || 0, LARG_M: S.W, COMPR_M: L.len } };
+      dbf: { NOME: L.nome, TIPO: L.tipo.toUpperCase(), NUM: L.n, DIST_M: Math.round((L.dist || 0) * 100) / 100, LARG_M: G.W, COMPR_M: Math.round(L.len * 10) / 10 } };
   });
 }
 const SEM_FIELDS = [{ n: 'NOME', t: 'C', len: 8 }, { n: 'TIPO', t: 'C', len: 10 }, { n: 'NUM', t: 'N', len: 6 }, { n: 'DIST_M', t: 'N', len: 9, dec: 2 }, { n: 'LARG_M', t: 'N', len: 7, dec: 2 }, { n: 'COMPR_M', t: 'N', len: 10, dec: 1 }];
-function semKml(f){
+function semGeo(f) { f = f || semFeatures(); return { type: 'FeatureCollection', features: f.map(x => ({ type: 'Feature', properties: x.dbf, geometry: { type: 'LineString', coordinates: x.ll.map(p => [Math.round(p[0] * 1e8) / 1e8, Math.round(p[1] * 1e8) / 1e8]) } })) }; }
+function semKml(f) {
   const xml = s => String(s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
   const cor = { passada: 'ff347b1e', bordadura: 'ff2b5a8a', arremate: 'ff2b82d9' }, nomes = { bordadura: 'Bordadura', passada: 'Passadas', arremate: 'Arremates' };
   const pm = x => `<Placemark><name>${xml(x.nome)}</name><styleUrl>#${x.tipo}</styleUrl><LineString><tessellate>1</tessellate><coordinates>${x.ll.map(p => `${p[0].toFixed(8)},${p[1].toFixed(8)}`).join(' ')}</coordinates></LineString></Placemark>`;
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xml('Semeadura em nível — ' + T.proj.nome)}</name>
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xml('Semeadura em nível — ' + SN.proj.nome)}</name>
 ${Object.entries(cor).map(([t, c]) => `<Style id="${t}"><LineStyle><color>${c}</color><width>2</width></LineStyle></Style>`).join('')}
 ${['bordadura', 'passada', 'arremate'].map(t => { const fs = f.filter(x => x.tipo === t); return fs.length ? `<Folder><name>${nomes[t]}</name>${fs.map(pm).join('\n')}</Folder>` : ''; }).join('\n')}
 </Document></kml>`;
 }
-function semExport(x){
-  if (!T.sem) return; const f = semFeatures(), n = (EX.ascii(`semeadura_nivel_${talhaoInfo().nome || ''}_${T.proj.nome}`).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'semeadura').slice(0, 60);
+function semExport(x) {
+  if (!T.sem) return; const f = semFeatures(), n = (EX.ascii(`semeadura_nivel_${talhaoInfo().nome || ''}_${SN.proj.nome}`).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'semeadura').slice(0, 60);
   const shp = b => { const s = EX.shapefile(f, SEM_FIELDS, exportCRS()); return [{ name: b + '.shp', data: s.shp }, { name: b + '.shx', data: s.shx }, { name: b + '.dbf', data: s.dbf }, { name: b + '.prj', data: s.prj }, { name: b + '.cpg', data: s.cpg }]; };
-  const gj = () => JSON.stringify({ type: 'FeatureCollection', features: f.map(x => ({ type: 'Feature', properties: x.dbf, geometry: { type: 'LineString', coordinates: x.ll.map(p => [p[0], p[1]]) } })) });
+  const gj = () => JSON.stringify(semGeo(f));
   if (x === 'kml') download(n + '.kml', semKml(f), 'application/vnd.google-earth.kml+xml');
   if (x === 'shp') download(n + '_shp.zip', EX.zip(shp(n)), 'application/zip');
   if (x === 'geojson') download(n + '.geojson', gj(), 'application/geo+json');
@@ -2059,17 +2167,22 @@ function semExport(x){
 /* ---------- ganchos do app ---------- */
 window.panelTerracos = () => `<div id="trRoot"></div>`;
 window.panelSemeaduraNivel = () => `<div id="trRoot"></div>`;
-window.afterSemeaduraNivel = () => { T.modulo = 'sem'; window.__afterTr(); };
-window.afterTerracos = () => { T.modulo = 'terr'; window.__afterTr(); };
-window.__afterTr = () => {
+window.afterSemeaduraNivel = () => entrarModulo('sem');
+window.afterTerracos = () => entrarModulo('terr');
+// Terraceamento e Semeadura em nível são módulos separados: ao trocar de módulo (ou de talhão) cada um volta à sua lista
+function entrarModulo(mod) {
   const host = $t('#trRoot'); bind(host);
-  if (T.talhaoId !== CURRENT_TALHAO_ID) {
+  const trocouTalhao = T.talhaoId !== CURRENT_TALHAO_ID;
+  if (trocouTalhao || T.modulo !== mod) {
     if (T.proj && T.saveState !== 'ok') saveNow();
-    Object.assign(T, { talhaoId: CURRENT_TALHAO_ID, view: 'lista', proj: null, dem: null, ring: null, mdts: [], msg: '', saveState: 'ok' });
+    if (SN.proj && SN.saveState !== 'ok') semSalvar();
+    Object.assign(T, { view: 'lista', proj: null, dem: null, sem: null, msg: '', saveState: 'ok' });
+    Object.assign(SN, { proj: null, refLinhas: [], refNome: '', msg: '', saveState: 'ok', pendRes: false });
+    if (trocouTalhao) Object.assign(T, { talhaoId: CURRENT_TALHAO_ID, ring: null, mdts: [] });
   }
-  render();
-};
-window.__TERRACOS = { T, features, kmlText, dxfText, shpFiles, normLines, saveNow, semGerar };
+  T.modulo = mod; render();
+}
+window.__TERRACOS = { T, SN, features, kmlText, dxfText, shpFiles, normLines, saveNow, semGerar };
 })();
 
 </script>
@@ -6219,11 +6332,28 @@ function moNdviLigar(){
     }
     if (e.target.id === 'moBaixar') {
       const ids = [...side.querySelectorAll('[data-mo-cena]:checked')].map(x => x.dataset.moCena); if (!ids.length) return;
+      // processamento em segundo plano no servidor: cria a tarefa e acompanha o andamento
+      const prog = t => { MO.prog = t; const p = document.getElementById('moProg'); if (p) p.textContent = t; };
       let ok = 0, falhas = [];
-      for (let i = 0; i < ids.length; i++) {
-        MO.prog = `Baixando ${i + 1} de ${ids.length}…`; const p = document.getElementById('moProg'); if (p) p.textContent = MO.prog;
-        try { const r = await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/ndvi`, { cena_id: ids[i] }); ok++; MO.sel = r.id; } catch (err) { falhas.push(err.message); }
-      }
+      try {
+        prog('Enviando…');
+        const tf = await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/ndvi/lote`, { cenas: ids });
+        let semResposta = 0;
+        for (;;) {
+          await new Promise(r => setTimeout(r, 3000));
+          let st;
+          try { st = await cadReq('GET', `/ndvi/tarefas/${tf.tarefa}`); semResposta = 0; }
+          catch (err) {
+            if (/Tarefa não encontrada/.test(err.message)) { falhas.push('o servidor reiniciou durante o processamento (provável falta de memória na instância). Tente baixar menos imagens por vez.'); break; }
+            if (++semResposta >= 20) { falhas.push('o servidor parou de responder. Tente de novo em alguns minutos.'); break; }
+            prog('Aguardando o servidor…'); continue;
+          }
+          ok = st.feitas.length; falhas = st.erros.map(x => `${(x.cena_id.match(/_(\d{8})_/) || [, ''])[1].replace(/(\d{4})(\d\d)(\d\d)/, '$3/$2/$1')} — ${x.erro}`);
+          if (st.feitas.length) MO.sel = st.feitas[st.feitas.length - 1].id;
+          if (st.status === 'concluida') break;
+          prog(`Processando ${st.indice} de ${st.total}…${ok ? ` (${ok} pronta${ok > 1 ? 's' : ''})` : ''}`);
+        }
+      } catch (err) { falhas.push(/Failed to fetch|NetworkError/i.test(err.message) ? 'sem resposta do servidor (pode estar iniciando). Tente de novo em 1 minuto.' : err.message); }
       MO.prog = ''; await moCarregar(true);
       MO.cenas = null; MO.erro = falhas.length ? `${ok} imagem(ns) baixada(s); ${falhas.length} com erro: ${falhas[0]}` : '';
       const boas = MO.ndvi.filter(x => +x.cobertura >= 50); if (boas.length) MO.sel = boas[boas.length - 1].id;
