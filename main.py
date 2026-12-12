@@ -1462,52 +1462,370 @@ def _bilinear(arr, k, l):
     return out
 
 
-def _resolucao_nativa_m(ds, lat_ref):
-    rx, ry = abs(ds.res[0]), abs(ds.res[1])
-    if ds.crs.is_geographic:
-        return min(rx * 111320.0 * math.cos(math.radians(lat_ref)), ry * 111320.0)
+# ============================================================
+# Leitor de GeoTIFF/COG em Python puro (sem GDAL/rasterio)
+# O rasterio instalado pelo pip depende da libexpat do sistema, que não existe na instância do Render
+# ("ImportError: libexpat.so.1"). Este leitor lê só os blocos (tiles) necessários por requisições HTTP
+# com Range — ou do arquivo local — e cobre o que usamos: Sentinel-2 L2A (Earth Search), Copernicus DEM
+# e MDTs enviados pelo usuário. Compressão: nenhuma, Deflate, LZW, PackBits (ZSTD/JPEG não).
+# Preditores 2 (inteiro) e 3 (ponto flutuante). Tiles ou faixas (strips); 1ª banda.
+# ============================================================
+import struct as _struct, zlib as _zlib
+
+_TIFF_TIPOS = {1: ("B", 1), 2: ("s", 1), 3: ("H", 2), 4: ("I", 4), 5: ("II", 8), 6: ("b", 1), 7: ("B", 1), 8: ("h", 2),
+               9: ("i", 4), 10: ("ii", 8), 11: ("f", 4), 12: ("d", 8), 16: ("Q", 8), 17: ("q", 8), 18: ("Q", 8)}
+
+
+def _lzw_tiff(dados, tam_saida):
+    """Decodificador LZW do TIFF (MSB primeiro, 'early change')."""
+    out = bytearray()
+    tabela = [bytes([i]) for i in range(256)] + [b"", b""]
+    nbits, buf, nb, pos, ant = 9, 0, 0, 0, None
+    n = len(dados)
+    while len(out) < tam_saida:
+        while nb < nbits:
+            if pos >= n:
+                return bytes(out)
+            buf = (buf << 8) | dados[pos]; pos += 1; nb += 8
+        cod = (buf >> (nb - nbits)) & ((1 << nbits) - 1); nb -= nbits
+        if cod == 257:
+            break
+        if cod == 256:
+            tabela = tabela[:258]; nbits = 9; ant = None
+            continue
+        if ant is None:
+            ent = tabela[cod]; out += ent; ant = ent
+            continue
+        if cod < len(tabela):
+            ent = tabela[cod]; tabela.append(ant + ent[:1])
+        else:
+            ent = ant + ant[:1]; tabela.append(ent)
+        out += ent; ant = ent
+        if len(tabela) + 1 >= (1 << nbits) and nbits < 12:
+            nbits += 1
+    return bytes(out)
+
+
+def _packbits(dados):
+    out, i, n = bytearray(), 0, len(dados)
+    while i < n:
+        c = dados[i]; i += 1
+        if c < 128:
+            out += dados[i:i + c + 1]; i += c + 1
+        elif c > 128:
+            out += bytes([dados[i]]) * (257 - c); i += 1
+    return bytes(out)
+
+
+class CogLeitor:
+    """GeoTIFF (local ou por URL). Atributos: largura, altura, epsg, geo (x0, rx, y0, ry: canto superior esquerdo
+    e tamanho do pixel, ry negativo), nodata. Método ler(c0, r0, w, h) -> numpy float32 com NaN fora/sem dado."""
+
+    def __init__(self, origem, timeout=40):
+        self.origem, self.timeout = origem, timeout
+        self._url = isinstance(origem, str) and origem.lower().startswith(("http://", "https://"))
+        self._arq = None if self._url else open(origem, "rb")
+        self._cab = self._bytes(0, 131072)
+        if len(self._cab) < 16:
+            raise ValueError("Arquivo TIFF vazio ou inacessível.")
+        o = self._cab[:2]
+        if o not in (b"II", b"MM"):
+            raise ValueError("O arquivo não é um GeoTIFF.")
+        self.e = "<" if o == b"II" else ">"
+        mag = _struct.unpack(self.e + "H", self._cab[2:4])[0]
+        self.big = mag == 43
+        if mag not in (42, 43):
+            raise ValueError("O arquivo não é um GeoTIFF.")
+        ifd = _struct.unpack(self.e + ("Q" if self.big else "I"), self._cab[8:16] if self.big else self._cab[4:8])[0]
+        t = self._ifd(ifd)
+        g = lambda k, d=None: t.get(k, d)
+        self.largura, self.altura = int(g(256)[0]), int(g(257)[0])
+        bits, fmt = int(g(258, [8])[0]), int(g(339, [1])[0])
+        self.spp = int(g(277, [1])[0])
+        self.planar = int(g(284, [1])[0])
+        self.comp, self.pred = int(g(259, [1])[0]), int(g(317, [1])[0])
+        if self.comp not in (1, 5, 8, 32773, 32946):
+            nomes = {7: "JPEG", 34887: "LERC", 50000: "ZSTD", 34925: "LZMA", 50001: "WEBP"}
+            raise ValueError(f"Compressão {nomes.get(self.comp, self.comp)} não suportada. Salve o GeoTIFF com compressão Deflate/LZW ou sem compressão.")
+        cod = {(1, 8): "u1", (1, 16): "u2", (1, 32): "u4", (2, 8): "i1", (2, 16): "i2", (2, 32): "i4", (3, 32): "f4", (3, 64): "f8"}.get((fmt, bits))
+        if not cod:
+            raise ValueError(f"Tipo de dado não suportado ({bits} bits, formato {fmt}).")
+        import numpy as np
+        self.np = np
+        self.dtype = np.dtype(self.e + cod)
+        if 322 in t:
+            self.bw, self.bh = int(g(322)[0]), int(g(323)[0]); self.offs, self.cnts = g(324), g(325)
+        else:
+            self.bw, self.bh = self.largura, int(g(278, [self.altura])[0]); self.offs, self.cnts = g(273), g(279)
+        self.bh = min(self.bh, self.altura) if 322 not in t else self.bh
+        self.nx = -(-self.largura // self.bw)
+        self.ny = -(-self.altura // self.bh)
+        nd = g(42113)
+        try:
+            self.nodata = float(nd.strip().strip("\x00")) if nd else None
+        except Exception:
+            self.nodata = None
+        # georreferência
+        if 34264 in t:
+            m = t[34264]; x0, rx, y0, ry = m[3], m[0], m[7], m[5]
+        elif 33550 in t and 33922 in t:
+            sx, sy = t[33550][0], t[33550][1]; tp = t[33922]
+            x0, y0, rx, ry = tp[3] - tp[0] * sx, tp[4] + tp[1] * sy, sx, -sy
+        else:
+            raise ValueError("O arquivo não tem sistema de coordenadas (sem georreferência). Exporte o MDT já georreferenciado.")
+        chaves = {}
+        gk = t.get(34735)
+        if gk:
+            for k in range(4, 4 + 4 * int(gk[3]), 4):
+                chave, loc, cont, val = gk[k:k + 4]
+                if loc == 0:
+                    chaves[chave] = val
+        if chaves.get(1025) == 2:                     # PixelIsPoint: o GDAL desloca meio pixel
+            x0, y0 = x0 - rx / 2, y0 - ry / 2
+        self.geo = (float(x0), float(rx), float(y0), float(ry))
+        epsg = chaves.get(3072) or chaves.get(2048)
+        if not epsg or epsg == 32767:
+            if chaves.get(1024) == 2 or (abs(rx) < 0.1 and -181 <= x0 <= 181):
+                epsg = 4326
+            else:
+                raise ValueError("O sistema de coordenadas do arquivo não é um código EPSG padrão. Exporte em SIRGAS 2000 / UTM ou WGS 84.")
+        self.epsg = int(epsg)
+
+    def fechar(self):
+        if self._arq:
+            self._arq.close(); self._arq = None
+    close = fechar
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.fechar()
+
+    # ---- E/S ----
+    def _bytes(self, ini, n):
+        if not self._url:
+            self._arq.seek(ini); return self._arq.read(n)
+        import urllib.request, urllib.error, time
+        try:
+            import ssl, certifi
+            ctx = ssl.create_default_context(cafile=certifi.where())
+        except Exception:
+            ctx = None
+        req = urllib.request.Request(self.origem, headers={"Range": f"bytes={ini}-{ini + n - 1}", "User-Agent": "terranexo/1.0"})
+        for tent in range(4):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout, context=ctx) as r:
+                    d = r.read()
+                    if r.status == 200 and len(d) > n:          # servidor ignorou o Range
+                        d = d[ini:ini + n]
+                    return d
+            except urllib.error.HTTPError as e:
+                if e.code == 416:
+                    return b""
+                if e.code < 500 or tent == 3:
+                    raise
+            except (urllib.error.URLError, TimeoutError, OSError):
+                if tent == 3:
+                    raise
+            time.sleep(1.5 * (tent + 1))
+
+    def _pedaco(self, ini, n):
+        if ini + n <= len(self._cab):
+            return self._cab[ini:ini + n]
+        return self._bytes(ini, n)
+
+    def _ifd(self, off):
+        e = self.e
+        if self.big:
+            n = _struct.unpack(e + "Q", self._pedaco(off, 8))[0]; tam, ini, vt = 20, off + 8, 8
+        else:
+            n = _struct.unpack(e + "H", self._pedaco(off, 2))[0]; tam, ini, vt = 12, off + 2, 4
+        bloco = self._pedaco(ini, n * tam)
+        tags = {}
+        for k in range(n):
+            ent = bloco[k * tam:(k + 1) * tam]
+            tag, tipo = _struct.unpack(e + "HH", ent[:4])
+            cont = _struct.unpack(e + ("Q" if self.big else "I"), ent[4:4 + (8 if self.big else 4)])[0]
+            if tipo not in _TIFF_TIPOS:
+                continue
+            f, sz = _TIFF_TIPOS[tipo]
+            total = sz * cont
+            vbytes = ent[tam - vt:]
+            if total > vt:
+                p = _struct.unpack(e + ("Q" if self.big else "I"), vbytes)[0]
+                vbytes = self._pedaco(p, total)
+            else:
+                vbytes = vbytes[:total]
+            if tipo == 2:
+                tags[tag] = vbytes.decode("latin-1", "ignore")
+            elif tipo in (5, 10):
+                v = _struct.unpack(e + f[0] * (2 * cont), vbytes); tags[tag] = [v[i] / (v[i + 1] or 1) for i in range(0, len(v), 2)]
+            else:
+                tags[tag] = list(_struct.unpack(e + f * cont, vbytes)) if cont < 4_000_000 else None
+        return tags
+
+    # ---- decodificação de um bloco ----
+    def _bloco(self, raw):
+        np = self.np
+        bw, bh, spp = self.bw, self.bh, (self.spp if self.planar == 1 else 1)
+        esperado = bw * bh * spp * self.dtype.itemsize
+        if self.comp in (8, 32946):
+            raw = _zlib.decompress(raw)
+        elif self.comp == 5:
+            raw = _lzw_tiff(raw, esperado)
+        elif self.comp == 32773:
+            raw = _packbits(raw)
+        if len(raw) < esperado:                       # última faixa (strip) mais curta
+            raw = raw + b"\x00" * (esperado - len(raw))
+        raw = raw[:esperado]
+        if self.pred == 3:
+            nb = self.dtype.itemsize
+            b = np.frombuffer(raw, np.uint8).reshape(bh, bw * spp * nb)
+            b = np.cumsum(b, axis=1, dtype=np.uint8).reshape(bh, nb, bw * spp).transpose(0, 2, 1)
+            a = np.ascontiguousarray(b).view(np.dtype(">" + self.dtype.str[1:])).reshape(bh, bw, spp)
+        else:
+            a = np.frombuffer(raw, self.dtype).reshape(bh, bw, spp)
+            if self.pred == 2:
+                a = np.cumsum(a, axis=1, dtype=self.dtype)
+        return a[:, :, 0]
+
+    def ler(self, c0, r0, w, h):
+        """Janela (coluna, linha, largura, altura) da 1ª banda, em float32; fora do raster e nodata = NaN."""
+        np = self.np
+        out = np.full((h, w), np.nan, np.float32)
+        ca, cb = max(c0, 0), min(c0 + w, self.largura)
+        ra, rb = max(r0, 0), min(r0 + h, self.altura)
+        if ca >= cb or ra >= rb:
+            return out
+        tx0, tx1 = ca // self.bw, (cb - 1) // self.bw
+        ty0, ty1 = ra // self.bh, (rb - 1) // self.bh
+        lista = []
+        for ty in range(ty0, ty1 + 1):
+            for tx in range(tx0, tx1 + 1):
+                i = ty * self.nx + tx
+                lista.append((self.offs[i], self.cnts[i], tx, ty))
+        lista.sort()
+        # junta blocos vizinhos no arquivo numa só requisição (menos idas e vindas pela rede)
+        grupos, atual = [], []
+        for it in lista:
+            if it[1] == 0:
+                grupos.append([it]); continue
+            if atual and it[0] - (atual[-1][0] + atual[-1][1]) <= 65536 and it[0] + it[1] - atual[0][0] <= 16_000_000:
+                atual.append(it)
+            else:
+                if atual: grupos.append(atual)
+                atual = [it]
+        if atual: grupos.append(atual)
+        for gr in grupos:
+            ini = gr[0][0]
+            if gr[0][1] == 0:
+                dados = None
+            else:
+                dados = self._bytes(ini, gr[-1][0] + gr[-1][1] - ini)
+            for off, cnt, tx, ty in gr:
+                if cnt == 0:
+                    bloco = np.zeros((self.bh, self.bw), self.dtype)
+                else:
+                    bloco = self._bloco(dados[off - ini:off - ini + cnt])
+                bx, by = tx * self.bw, ty * self.bh
+                xa, xb = max(bx, ca), min(bx + self.bw, cb)
+                ya, yb = max(by, ra), min(by + self.bh, rb)
+                out[ya - r0:yb - r0, xa - c0:xb - c0] = bloco[ya - by:yb - by, xa - bx:xb - bx]
+        if self.nodata is not None:
+            out[out == np.float32(self.nodata)] = np.nan
+        return out
+
+    def amostrar(self, xs, ys, metodo="bilinear"):
+        """Valores nas coordenadas xs/ys (no CRS do arquivo); lê só a janela que cobre os pontos."""
+        np = self.np
+        x0, rx, y0, ry = self.geo
+        cols, rows = (np.asarray(xs, float) - x0) / rx - 0.5, (np.asarray(ys, float) - y0) / ry - 0.5
+        ok = np.isfinite(cols) & np.isfinite(rows)
+        res = np.full(cols.shape, np.nan, np.float32)
+        if not ok.any():
+            return res
+        c0, c1 = int(np.floor(cols[ok].min())) - 1, int(np.ceil(cols[ok].max())) + 2
+        r0, r1 = int(np.floor(rows[ok].min())) - 1, int(np.ceil(rows[ok].max())) + 2
+        if (c1 - c0) * (r1 - r0) > 60_000_000:
+            raise ValueError("Área grande demais para ler de uma vez.")
+        jan = self.ler(c0, r0, c1 - c0, r1 - r0)
+        cc, rr = cols - c0, rows - r0
+        if metodo == "nearest":
+            ci, ri = np.round(cc).astype(int), np.round(rr).astype(int)
+            v = (ci >= 0) & (ri >= 0) & (ci < jan.shape[1]) & (ri < jan.shape[0]) & ok
+            res[v] = jan[ri[v], ci[v]]
+            return res
+        ci, ri = np.floor(cc).astype(int), np.floor(rr).astype(int)
+        fx, fy = cc - ci, rr - ri
+        v = (ci >= 0) & (ri >= 0) & (ci + 1 < jan.shape[1]) & (ri + 1 < jan.shape[0]) & ok
+        ci, ri, fx, fy = ci[v], ri[v], fx[v], fy[v]
+        a, b, c, d = jan[ri, ci], jan[ri, ci + 1], jan[ri + 1, ci], jan[ri + 1, ci + 1]
+        res[v] = a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + c * (1 - fx) * fy + d * fx * fy
+        return res
+
+
+def _crs_info(epsg):
+    from pyproj import CRS
+    c = CRS.from_epsg(epsg)
     try:
-        fator = ds.crs.linear_units_factor[1]
+        fator = c.axis_info[0].unit_conversion_factor or 1.0
     except Exception:
         fator = 1.0
+    return c, c.is_geographic, fator
+
+
+def _resolucao_nativa_m(ds, lat_ref):
+    rx, ry = abs(ds.geo[1]), abs(ds.geo[3])
+    _, geog, fator = _crs_info(ds.epsg)
+    if geog:
+        return min(rx * 111320.0 * math.cos(math.radians(lat_ref)), ry * 111320.0)
     return min(rx, ry) * fator
 
 
 def _abrir_raster(origem):
-    import rasterio
-    ds = rasterio.open(origem)
-    if ds.crs is None:
-        ds.close()
-        raise ValueError("O arquivo não tem sistema de coordenadas (CRS). Exporte o MDT já georreferenciado.")
-    return ds
+    return CogLeitor(origem)
 
 
 def _amostrar_raster(ds, lats, lons, esp_m):
     """Altitude (NaN se não houver) do raster nos pontos lat/lon. Lê só a janela que cobre os pontos e,
-    se o raster for bem mais fino que a grade (drone, por exemplo), reduz por média na leitura —
-    memória fica limitada e o resultado é uma média local, não um pixel isolado."""
-    from rasterio.windows import Window
-    from rasterio.enums import Resampling
+    se o raster for bem mais fino que a grade (drone, por exemplo), reduz por média em blocos —
+    o resultado é uma média local, não um pixel isolado."""
     from pyproj import Transformer
     lats, lons = np.asarray(lats, float), np.asarray(lons, float)
-    if ds.crs.to_epsg() == 4326:
+    if ds.epsg == 4326:
         xs, ys = lons, lats
     else:
-        xs, ys = Transformer.from_crs(4326, ds.crs, always_xy=True).transform(lons, lats)
-    cols, rows = ~ds.transform * (np.asarray(xs), np.asarray(ys))
-    cmin, cmax = int(math.floor(cols.min())) - 2, int(math.ceil(cols.max())) + 2
-    rmin, rmax = int(math.floor(rows.min())) - 2, int(math.ceil(rows.max())) + 2
+        xs, ys = Transformer.from_crs(4326, ds.epsg, always_xy=True).transform(lons, lats)
+    x0, rx, y0, ry = ds.geo
+    cols, rows = (np.asarray(xs) - x0) / rx, (np.asarray(ys) - y0) / ry
+    cmin, cmax = int(math.floor(np.nanmin(cols))) - 2, int(math.ceil(np.nanmax(cols))) + 2
+    rmin, rmax = int(math.floor(np.nanmin(rows))) - 2, int(math.ceil(np.nanmax(rows))) + 2
     cmin, rmin = max(cmin, 0), max(rmin, 0)
-    cmax, rmax = min(cmax, ds.width), min(rmax, ds.height)
+    cmax, rmax = min(cmax, ds.largura), min(rmax, ds.altura)
     if cmax <= cmin or rmax <= rmin:
         return np.full(lats.shape, np.nan)
     w, h = cmax - cmin, rmax - rmin
     f = max(1, int((esp_m / 2.0) / max(_resolucao_nativa_m(ds, float(lats.mean())), 1e-6)))
-    out_w, out_h = max(1, math.ceil(w / f)), max(1, math.ceil(h / f))
-    arr = ds.read(1, window=Window(cmin, rmin, w, h), out_shape=(out_h, out_w),
-                  resampling=Resampling.average, masked=True)
-    arr = np.ma.filled(arr.astype("float32"), np.nan)
+    if w * h > 400_000_000:
+        raise ValueError("O MDT é fino demais para a área do talhão. Reduza a resolução para 1–2 m antes de importar.")
+    if f == 1:
+        arr = ds.ler(cmin, rmin, w, h)
+    else:                                   # média por blocos f×f, lida em faixas para limitar a memória
+        out_w, out_h = math.ceil(w / f), math.ceil(h / f)
+        arr = np.full((out_h, out_w), np.nan, np.float32)
+        passo = max(1, 4_000_000 // max(1, w * f))
+        for j0 in range(0, out_h, passo):
+            j1 = min(out_h, j0 + passo)
+            bl = ds.ler(cmin, rmin + j0 * f, out_w * f, (j1 - j0) * f)
+            bl = bl.reshape(j1 - j0, f, out_w, f)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", category=RuntimeWarning)
+                arr[j0:j1] = np.nanmean(bl, axis=(1, 3))
+        w, h = out_w * f, out_h * f
+    arr = arr.astype("float32")
     arr[(arr < -1000) | (arr > 9000)] = np.nan       # nodata típico sem declaração (-9999, -32768, 3.4e38)
+    out_h, out_w = arr.shape
     sx, sy = w / out_w, h / out_h
     return _bilinear(arr, (cols - cmin) / sx - 0.5, (rows - rmin) / sy - 0.5)
 
@@ -1519,26 +1837,17 @@ def _nome_tile_copernicus(lat_i, lon_i):
 
 
 def _elev_copernicus(lats, lons, esp_m):
-    import rasterio
     lats, lons = np.asarray(lats, float), np.asarray(lons, float)
     out = np.full(lats.shape, np.nan)
     li, lj = np.floor(lats).astype(int), np.floor(lons).astype(int)
-    try:                                  # garante certificados HTTPS em imagens Docker enxutas
-        import certifi
-        ca = {"CURL_CA_BUNDLE": certifi.where()}
-    except Exception:
-        ca = {}
-    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif",
-                      GDAL_HTTP_TIMEOUT="40", GDAL_HTTP_MAX_RETRY="3", GDAL_HTTP_RETRY_DELAY="2",
-                      AWS_NO_SIGN_REQUEST="YES", **ca):
-        for a, b in sorted({(int(x), int(y)) for x, y in zip(li, lj)}):
-            nome = _nome_tile_copernicus(a, b)
-            sel = (li == a) & (lj == b)
-            ds = _abrir_raster(f"{COPERNICUS_BASE}/{nome}/{nome}.tif")
-            try:
-                out[sel] = _amostrar_raster(ds, lats[sel], lons[sel], esp_m)
-            finally:
-                ds.close()
+    for a, b in sorted({(int(x), int(y)) for x, y in zip(li, lj)}):
+        nome = _nome_tile_copernicus(a, b)
+        sel = (li == a) & (lj == b)
+        ds = _abrir_raster(f"{COPERNICUS_BASE}/{nome}/{nome}.tif")
+        try:
+            out[sel] = _amostrar_raster(ds, lats[sel], lons[sel], esp_m)
+        finally:
+            ds.close()
     return out
 
 
@@ -1749,7 +2058,7 @@ def importar_relevo(talhao_id: str, arquivo: UploadFile = File(...), epsg: Optio
                 esp = _escolher_espacamento(poly, resolucao_m or max(nativa, 1.0), DEM_MAX_PONTOS)
                 grade, pts = _montar_grade(poly, esp)
                 elev = _amostrar_raster(ds, pts["lat"], pts["lon"], esp)
-                crs = ds.crs.to_string()
+                crs = f"EPSG:{ds.epsg}"
             finally:
                 ds.close()
             relevo = _fechar_relevo(grade, pts, elev, esp, f"MDT importado — GeoTIFF ({arquivo.filename})", "mdt_geotiff",
@@ -3262,7 +3571,6 @@ def _geom_talhao(cur, talhao_id):
 
 def _grade_talhao(geom, res_m=NDVI_RES_M, folga_m=20.0):
     """Grade regular em graus (~res_m) cobrindo o talhão. Devolve (transform, largura, altura, bounds)."""
-    from rasterio.transform import from_origin
     minx, miny, maxx, maxy = geom.bounds
     lat0 = (miny + maxy) / 2
     rlat = res_m / 111320.0
@@ -3272,13 +3580,23 @@ def _grade_talhao(geom, res_m=NDVI_RES_M, folga_m=20.0):
     w, h = int(math.ceil((maxx - minx) / rlon)), int(math.ceil((maxy - miny) / rlat))
     if w * h > MONIT_MAX_CEL:
         raise HTTPException(400, "Talhão grande demais para a grade de 10 m.")
-    return from_origin(minx, maxy, rlon, rlat), w, h, [minx, maxy - h * rlat, minx + w * rlon, maxy]
+    return _GradeGeo(minx, maxy, rlon, rlat), w, h, [minx, maxy - h * rlat, minx + w * rlon, maxy]
+
+
+class _GradeGeo:
+    """Grade norte-acima: canto superior esquerdo (c, f) e pixel (a, e<0) — mesmos nomes do Affine."""
+    def __init__(self, x0, y0, rx, ry):
+        self.c, self.f, self.a, self.e, self.b, self.d = float(x0), float(y0), float(rx), -float(ry), 0.0, 0.0
+
+    def centros(self, w, h):
+        return self.c + (np.arange(w) + 0.5) * self.a, self.f + (np.arange(h) + 0.5) * self.e
 
 
 def _mascara_talhao(geom, transform, w, h):
-    from rasterio.features import geometry_mask
-    from shapely.geometry import mapping
-    return geometry_mask([mapping(geom)], out_shape=(h, w), transform=transform, invert=True)
+    """True nas células cujo centro está dentro do talhão."""
+    xs, ys = transform.centros(w, h)
+    X, Y = np.meshgrid(xs, ys)
+    return shapely.contains_xy(geom, X, Y)
 
 
 def _http_json(url, corpo=None, timeout=40):
@@ -3315,27 +3633,17 @@ def _ndvi_ativos(item):
 
 
 def _ler_banda_grade(href, transform, w, h, nearest=False):
-    import rasterio
-    from rasterio.vrt import WarpedVRT
-    from rasterio.enums import Resampling
-    from rasterio.crs import CRS
-    with rasterio.open(href) as src, WarpedVRT(src, crs=CRS.from_epsg(4326), transform=transform, width=w, height=h,
-                                                 resampling=Resampling.nearest if nearest else Resampling.bilinear, nodata=0) as vrt:
-        return vrt.read(1)
-
-
-def _env_cog():
-    import rasterio
-    try:
-        import certifi
-        ca = {"CURL_CA_BUNDLE": certifi.where()}
-    except Exception:
-        ca = {}
-    # GDAL_CACHEMAX/VSI_CACHE limitados: a instância do Render tem pouca memória.
-    return rasterio.Env(GDAL_CACHEMAX=48, VSI_CACHE="FALSE", CPL_VSIL_CURL_CACHE_SIZE=16000000, GDAL_NUM_THREADS="1",
-                        GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif,.TIF",
-                        GDAL_HTTP_TIMEOUT="40", GDAL_HTTP_MAX_RETRY="3", GDAL_HTTP_RETRY_DELAY="2",
-                        GDAL_HTTP_MULTIRANGE="YES", GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", AWS_NO_SIGN_REQUEST="YES", **ca)
+    """Reamostra a banda (COG em UTM) na grade do talhão em graus. Lê só os blocos que cobrem o talhão."""
+    from pyproj import Transformer
+    xs, ys = transform.centros(w, h)
+    X, Y = np.meshgrid(xs, ys)
+    with CogLeitor(href) as c:
+        if c.epsg == 4326:
+            px, py = X, Y
+        else:
+            px, py = Transformer.from_crs(4326, c.epsg, always_xy=True).transform(X, Y)
+        v = c.amostrar(px, py, "nearest" if nearest else "bilinear")
+    return np.nan_to_num(v, nan=0.0)
 
 
 def _b64_grade(arr):
@@ -3409,10 +3717,9 @@ def _ndvi_processar_cena(talhao_id, cena_id, geom):
     red, nir, scl, (sr, orr), (sn, on) = _ndvi_ativos(item)
     tr, w, h, bounds = _grade_talhao(geom)
     try:
-        with _env_cog():
-            r_dn = _ler_banda_grade(red["href"], tr, w, h).astype("float32")
-            n_dn = _ler_banda_grade(nir["href"], tr, w, h).astype("float32")
-            s = _ler_banda_grade(scl["href"], tr, w, h, nearest=True) if scl else None
+        r_dn = _ler_banda_grade(red["href"], tr, w, h).astype("float32")
+        n_dn = _ler_banda_grade(nir["href"], tr, w, h).astype("float32")
+        s = _ler_banda_grade(scl["href"], tr, w, h, nearest=True) if scl else None
     except HTTPException:
         raise
     except Exception as e:
