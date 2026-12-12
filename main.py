@@ -41,6 +41,17 @@ except TypeError:     # versões antigas do FastAPI não têm esse parâmetro
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
+@app.exception_handler(Exception)
+async def _erro_nao_tratado(request, exc):
+    """Erro inesperado: devolve JSON com o cabeçalho CORS, para o app mostrar a mensagem
+    (sem isso o navegador só vê 'Failed to fetch')."""
+    import traceback, logging
+    from fastapi.responses import JSONResponse
+    logging.getLogger("terranexo").error("Erro não tratado em %s %s\n%s", request.method, request.url.path, traceback.format_exc())
+    return JSONResponse(status_code=500, content={"detail": f"Erro interno no servidor ({type(exc).__name__}). Tente de novo; se continuar, avise o suporte."},
+                        headers={"Access-Control-Allow-Origin": "*"})
+
+
 @contextmanager
 def get_cursor():
     conn = psycopg2.connect(**DB)
@@ -1950,6 +1961,12 @@ def excluir_mdt(mdt_id: str, usuario_id: str = Depends(get_usuario_atual)):
         n = cur.fetchone()["n"]
         if n:
             raise HTTPException(409, f"Este MDT é usado por {n} projeto(s) de terraceamento. Exclua os projetos antes.")
+        cur.execute("SELECT to_regclass('projetos_semeadura_nivel') IS NOT NULL AS ok;")
+        if cur.fetchone()["ok"]:
+            cur.execute("SELECT count(*) AS n FROM projetos_semeadura_nivel WHERE mdt_id = %s;", (mdt_id,))
+            n = cur.fetchone()["n"]
+            if n:
+                raise HTTPException(409, f"Este MDT é usado por {n} projeto(s) de semeadura em nível. Exclua os projetos antes.")
         cur.execute("DELETE FROM mdts WHERE id = %s;", (mdt_id,))
     return {"excluido": True}
 
@@ -2091,6 +2108,136 @@ def projeto_terraco_geojson(projeto_id: str, usuario_id: str = Depends(get_usuar
         rows = cur.fetchall()
     return {"type": "FeatureCollection", "features": [
         {"type": "Feature", "geometry": r.pop("g"), "properties": r} for r in rows]}
+
+
+# ============================================================
+# Semeadura em nível — projetos próprios (separados do terraceamento)
+# As linhas guia são calculadas no app; aqui ficam os parâmetros, o resumo e o GeoJSON gerado.
+# Tabela: migracoes/009_semeadura_nivel.sql
+# ============================================================
+SEMEADURA_DICA_SQL = ("A tabela de semeadura em nível ainda não existe no banco. Rode no SQL Editor do Supabase "
+                      "o conteúdo do arquivo migracoes/009_semeadura_nivel.sql.")
+
+
+@contextmanager
+def _cursor_semeadura():
+    try:
+        with get_cursor() as cur:
+            yield cur
+    except psycopg2.errors.UndefinedTable:
+        raise HTTPException(409, SEMEADURA_DICA_SQL)
+
+
+def _dono_projeto_semeadura(cur, projeto_id: str, usuario_id: str):
+    cur.execute("""SELECT ps.talhao_id FROM projetos_semeadura_nivel ps JOIN talhoes t ON t.id = ps.talhao_id
+                   JOIN fazendas f ON f.id = t.fazenda_id JOIN propriedades p ON p.id = f.propriedade_id
+                   WHERE ps.id = %s AND p.usuario_id = %s;""", (projeto_id, usuario_id))
+    r = cur.fetchone()
+    return r["talhao_id"] if r else None
+
+
+class ProjetoSemeaduraBody(BaseModel):
+    nome: str | None = None
+    responsavel: str | None = None
+    safra_id: str | None = None
+    mdt_id: str | None = None
+    terraceamento_id: str | None = None
+    parametros: dict | None = None
+    resumo: dict | None = None
+    linhas: dict | None = None
+
+
+SEM_CAMPOS = ("ps.id, ps.talhao_id, ps.safra_id, ps.mdt_id, ps.terraceamento_id, ps.nome, ps.responsavel, "
+              "ps.parametros, ps.resumo, ps.criado_em, ps.atualizado_em, "
+              "(SELECT nome FROM projetos_terraceamento pt WHERE pt.id = ps.terraceamento_id) AS terraceamento_nome")
+
+
+def _checar_terraco_ref(cur, talhao_id, terraceamento_id):
+    if terraceamento_id:
+        cur.execute("SELECT 1 FROM projetos_terraceamento WHERE id = %s AND talhao_id = %s;", (terraceamento_id, talhao_id))
+        if not cur.fetchone():
+            raise HTTPException(400, "O projeto de terraceamento informado não pertence a este talhão.")
+
+
+@app.get("/talhoes/{talhao_id}/semeadura-nivel")
+def listar_projetos_semeadura(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_semeadura() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        cur.execute(f"SELECT {SEM_CAMPOS} FROM projetos_semeadura_nivel ps WHERE ps.talhao_id = %s ORDER BY ps.atualizado_em DESC;", (talhao_id,))
+        return cur.fetchall()
+
+
+@app.post("/talhoes/{talhao_id}/semeadura-nivel")
+def criar_projeto_semeadura(talhao_id: str, body: ProjetoSemeaduraBody, usuario_id: str = Depends(get_usuario_atual)):
+    if not (body.nome or "").strip():
+        raise HTTPException(400, "Dê um nome ao projeto.")
+    with _cursor_semeadura() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        _checar_mdt_safra(cur, talhao_id, body.mdt_id, body.safra_id)
+        _checar_terraco_ref(cur, talhao_id, body.terraceamento_id)
+        cur.execute("""INSERT INTO projetos_semeadura_nivel (talhao_id, safra_id, mdt_id, terraceamento_id, nome, responsavel, parametros)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id;""",
+                    (talhao_id, body.safra_id, body.mdt_id, body.terraceamento_id, body.nome.strip()[:200],
+                     (body.responsavel or "")[:200], Json(body.parametros or {})))
+        pid = cur.fetchone()["id"]
+        cur.execute(f"SELECT {SEM_CAMPOS} FROM projetos_semeadura_nivel ps WHERE ps.id = %s;", (pid,))
+        return cur.fetchone()
+
+
+@app.get("/semeadura-nivel/{projeto_id}")
+def obter_projeto_semeadura(projeto_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_semeadura() as cur:
+        if not _dono_projeto_semeadura(cur, projeto_id, usuario_id):
+            raise HTTPException(404, "Projeto não encontrado.")
+        cur.execute(f"SELECT {SEM_CAMPOS} FROM projetos_semeadura_nivel ps WHERE ps.id = %s;", (projeto_id,))
+        return cur.fetchone()
+
+
+@app.put("/semeadura-nivel/{projeto_id}")
+def salvar_projeto_semeadura(projeto_id: str, body: ProjetoSemeaduraBody, usuario_id: str = Depends(get_usuario_atual)):
+    """Atualiza só os campos enviados."""
+    with _cursor_semeadura() as cur:
+        talhao_id = _dono_projeto_semeadura(cur, projeto_id, usuario_id)
+        if not talhao_id:
+            raise HTTPException(404, "Projeto não encontrado.")
+        dados = body.model_dump(exclude_unset=True)
+        if "nome" in dados and not (dados["nome"] or "").strip():
+            raise HTTPException(400, "O nome do projeto não pode ficar vazio.")
+        _checar_mdt_safra(cur, talhao_id, dados.get("mdt_id"), dados.get("safra_id"))
+        _checar_terraco_ref(cur, talhao_id, dados.get("terraceamento_id"))
+        sets, vals = [], []
+        for campo in ("nome", "responsavel", "safra_id", "mdt_id", "terraceamento_id"):
+            if campo in dados:
+                sets.append(f"{campo} = %s"); vals.append(dados[campo])
+        for campo in ("parametros", "resumo", "linhas"):
+            if campo in dados:
+                sets.append(f"{campo} = %s"); vals.append(Json(dados[campo]) if dados[campo] is not None else None)
+        sets.append("atualizado_em = now()")
+        cur.execute(f"UPDATE projetos_semeadura_nivel SET {', '.join(sets)} WHERE id = %s;", (*vals, projeto_id))
+    return {"salvo": True}
+
+
+@app.delete("/semeadura-nivel/{projeto_id}")
+def excluir_projeto_semeadura(projeto_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_semeadura() as cur:
+        if not _dono_projeto_semeadura(cur, projeto_id, usuario_id):
+            raise HTTPException(404, "Projeto não encontrado.")
+        cur.execute("DELETE FROM projetos_semeadura_nivel WHERE id = %s RETURNING nome;", (projeto_id,))
+        nome = cur.fetchone()["nome"]
+    return {"excluido": True, "nome": nome}
+
+
+@app.get("/semeadura-nivel/{projeto_id}/geojson")
+def projeto_semeadura_geojson(projeto_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    """Linhas guia geradas (WGS 84) — para QGIS ou outros sistemas."""
+    with _cursor_semeadura() as cur:
+        if not _dono_projeto_semeadura(cur, projeto_id, usuario_id):
+            raise HTTPException(404, "Projeto não encontrado.")
+        cur.execute("SELECT linhas FROM projetos_semeadura_nivel WHERE id = %s;", (projeto_id,))
+        g = cur.fetchone()["linhas"]
+    return g or {"type": "FeatureCollection", "features": []}
 
 
 
@@ -3184,7 +3331,9 @@ def _env_cog():
         ca = {"CURL_CA_BUNDLE": certifi.where()}
     except Exception:
         ca = {}
-    return rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif,.TIF",
+    # GDAL_CACHEMAX/VSI_CACHE limitados: a instância do Render tem pouca memória.
+    return rasterio.Env(GDAL_CACHEMAX=48, VSI_CACHE="FALSE", CPL_VSIL_CURL_CACHE_SIZE=16000000, GDAL_NUM_THREADS="1",
+                        GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif,.TIF",
                         GDAL_HTTP_TIMEOUT="40", GDAL_HTTP_MAX_RETRY="3", GDAL_HTTP_RETRY_DELAY="2",
                         GDAL_HTTP_MULTIRANGE="YES", GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", AWS_NO_SIGN_REQUEST="YES", **ca)
 
@@ -3243,7 +3392,7 @@ class NdviProcessarBody(BaseModel):
 
 @app.post("/talhoes/{talhao_id}/ndvi")
 def ndvi_processar(talhao_id: str, body: NdviProcessarBody, usuario_id: str = Depends(get_usuario_atual)):
-    """Baixa a janela do talhão de uma cena, calcula o NDVI com máscara de nuvens e guarda a grade e as estatísticas."""
+    """Processa uma cena na hora (síncrono). O app usa /ndvi/lote, que roda em segundo plano."""
     _uuid_valido(talhao_id)
     if not _re.fullmatch(r"[A-Za-z0-9_.\-]{5,120}", body.cena_id or ""):
         raise HTTPException(400, "Cena inválida.")
@@ -3251,7 +3400,12 @@ def ndvi_processar(talhao_id: str, body: NdviProcessarBody, usuario_id: str = De
         if not _dono_talhao(cur, talhao_id, usuario_id):
             raise HTTPException(404, "Talhão não encontrado.")
         geom = _geom_talhao(cur, talhao_id)
-    item = _http_json(f"{NDVI_STAC}/collections/{NDVI_COLECAO}/items/{urllib.parse.quote(body.cena_id)}")
+    return _ndvi_processar_cena(talhao_id, body.cena_id, geom)
+
+
+def _ndvi_processar_cena(talhao_id, cena_id, geom):
+    """Baixa a janela do talhão de uma cena, calcula o NDVI com máscara de nuvens e guarda a grade e as estatísticas."""
+    item = _http_json(f"{NDVI_STAC}/collections/{NDVI_COLECAO}/items/{urllib.parse.quote(cena_id)}")
     red, nir, scl, (sr, orr), (sn, on) = _ndvi_ativos(item)
     tr, w, h, bounds = _grade_talhao(geom)
     try:
@@ -3293,10 +3447,74 @@ def ndvi_processar(talhao_id: str, body: NdviProcessarBody, usuario_id: str = De
                          p10 = EXCLUDED.p10, p90 = EXCLUDED.p90, desvio = EXCLUDED.desvio, largura = EXCLUDED.largura,
                          altura = EXCLUDED.altura, bbox = EXCLUDED.bbox, grade = EXCLUDED.grade
                        RETURNING id;""",
-                    (talhao_id, str(p.get("datetime", ""))[:10], body.cena_id, p.get("platform", ""), p.get("eo:cloud_cover"), nuvem_t, cobertura,
+                    (talhao_id, str(p.get("datetime", ""))[:10], cena_id, p.get("platform", ""), p.get("eo:cloud_cover"), nuvem_t, cobertura,
                      est["media"], est["mediana"], est["minimo"], est["maximo"], est["p10"], est["p90"], est["desvio"], w, h, Json(bounds), _b64_grade(g)))
         nid = cur.fetchone()["id"]
     return {"id": str(nid), "data": str(p.get("datetime", ""))[:10], "cobertura": round(cobertura, 1), "nuvem_talhao": round(nuvem_t, 1), **est}
+
+
+# ---- Processamento em lote, em segundo plano ----
+# O processamento de uma cena pode passar de 1 minuto numa instância pequena, e o proxy do Render corta
+# requisições longas (o navegador só vê "Failed to fetch"). Por isso o app cria uma tarefa e consulta o andamento.
+import threading as _threading
+from concurrent.futures import ThreadPoolExecutor as _TPE
+_NDVI_EXEC = _TPE(max_workers=1)          # uma cena por vez: menos memória
+_NDVI_TAREFAS, _NDVI_LOCK = {}, _threading.Lock()
+
+
+class NdviLoteBody(BaseModel):
+    cenas: list[str]
+
+
+def _ndvi_rodar_lote(tid, talhao_id, geom, cenas):
+    t = _NDVI_TAREFAS[tid]
+    for i, cid in enumerate(cenas):
+        with _NDVI_LOCK:
+            t.update(atual=cid, indice=i + 1)
+        try:
+            r = _ndvi_processar_cena(talhao_id, cid, geom)
+            with _NDVI_LOCK:
+                t["feitas"].append({"cena_id": cid, **r})
+        except HTTPException as e:
+            with _NDVI_LOCK:
+                t["erros"].append({"cena_id": cid, "erro": str(e.detail)})
+        except Exception as e:
+            import traceback, logging
+            logging.getLogger("terranexo").error("NDVI %s: %s", cid, traceback.format_exc())
+            with _NDVI_LOCK:
+                t["erros"].append({"cena_id": cid, "erro": f"Falha ao processar a cena ({type(e).__name__}: {str(e)[:160]})"})
+    with _NDVI_LOCK:
+        t.update(status="concluida", atual=None, fim=time.time())
+
+
+@app.post("/talhoes/{talhao_id}/ndvi/lote")
+def ndvi_lote(talhao_id: str, body: NdviLoteBody, usuario_id: str = Depends(get_usuario_atual)):
+    _uuid_valido(talhao_id)
+    cenas = [c for c in dict.fromkeys(body.cenas or []) if _re.fullmatch(r"[A-Za-z0-9_.\-]{5,120}", c)][:40]
+    if not cenas:
+        raise HTTPException(400, "Selecione ao menos uma cena.")
+    with _cursor_monit() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        geom = _geom_talhao(cur, talhao_id)
+    agora = time.time()
+    with _NDVI_LOCK:
+        for k in [k for k, v in _NDVI_TAREFAS.items() if v.get("fim") and agora - v["fim"] > 3600]:
+            del _NDVI_TAREFAS[k]
+        tid = str(_uuid_mod.uuid4())
+        _NDVI_TAREFAS[tid] = {"id": tid, "usuario_id": usuario_id, "talhao_id": talhao_id, "status": "rodando", "total": len(cenas),
+                              "indice": 0, "atual": None, "feitas": [], "erros": [], "inicio": agora, "fim": None}
+    _NDVI_EXEC.submit(_ndvi_rodar_lote, tid, talhao_id, geom, cenas)
+    return {"tarefa": tid, "total": len(cenas)}
+
+
+@app.get("/ndvi/tarefas/{tid}")
+def ndvi_tarefa(tid: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _NDVI_LOCK:
+        t = _NDVI_TAREFAS.get(tid)
+        if not t or t["usuario_id"] != usuario_id:
+            raise HTTPException(404, "Tarefa não encontrada — o servidor pode ter reiniciado durante o processamento.")
+        return {k: v for k, v in t.items() if k != "usuario_id"} | {"feitas": list(t["feitas"]), "erros": list(t["erros"])}
 
 
 NDVI_LISTA = "id, talhao_id, data, cena_id, satelite, nuvem_cena, nuvem_talhao, cobertura, media, mediana, minimo, maximo, p10, p90, desvio, largura, altura, bbox"
