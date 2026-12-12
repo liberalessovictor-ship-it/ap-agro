@@ -698,6 +698,61 @@
   .rel-sub .rel-datas{ display:flex; gap:8px; flex-wrap:wrap; } .rel-sub .rel-datas .field{ flex:1 1 120px; margin:0 0 4px; }
   .rel-dl-col{ grid-template-columns:max-content 1fr; }
   .sem-leg i.sem-man{ width:9px; height:9px; border-radius:50%; background:#C0392B; }
+/* ===== Monitoramento › Análise foliar ===== */
+  .fol-layout{ grid-template-columns:minmax(0, 1fr) 340px; align-items:start; }
+  @media (max-width: 1100px){ .fol-layout{ grid-template-columns:1fr; } }
+  .fol-topo h3 .tag{ margin-left:8px; }
+  .fol-topo{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; } .fol-topo h3{ margin:0 0 8px; }
+  .fol-acoes, .fol-nav{ display:flex; gap:6px; align-items:center; } .fol-nav span{ font-size:13px; color:var(--ink-soft); }
+  .fol-cab{ display:grid; grid-template-columns:repeat(3, max-content minmax(0, 1fr)); gap:4px 10px; font-size:12px; margin:0 0 12px; padding:10px 12px; background:var(--bg-soft, #F4F2EA); border-radius:10px; }
+  .fol-cab dt{ color:var(--ink-soft); text-transform:uppercase; font-size:10.5px; letter-spacing:.03em; align-self:baseline; } .fol-cab dd{ align-self:baseline; } .fol-cab dd{ margin:0; font-weight:500; overflow-wrap:anywhere; }
+  @media (max-width: 900px){ .fol-cab{ grid-template-columns:max-content 1fr; } }
+  .fol-grid{ display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:10px; } .fol-dir{ grid-column:1 / -1; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; align-items:start; }
+  @media (min-width: 1750px){ .fol-grid{ grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) minmax(0, .95fr); } .fol-dir{ grid-column:auto; display:block; } }
+  @media (max-width: 760px){ .fol-grid{ grid-template-columns:1fr; } .fol-dir{ grid-template-columns:1fr; } }
+  .fol-card{ border:1px solid var(--line, #E2DED0); border-radius:10px; overflow:hidden; background:#fff; margin-bottom:10px; }
+  .fol-card h4{ margin:0; padding:7px 10px; background:#2B3A33; color:#fff; font-size:12.5px; letter-spacing:.06em; text-transform:uppercase; text-align:center; }
+  .fol-lin{ display:grid; grid-template-columns:88px minmax(80px, 1fr) 78px; align-items:center; gap:6px; padding:4px 8px; border-bottom:1px solid #EFECE2; }
+  .fol-val span{ display:block; font-size:10.5px; color:var(--ink-soft); } .fol-val b{ font-size:14px; font-variant-numeric:tabular-nums; }
+  .fol-regua{ position:relative; height:16px; border-radius:8px; background:linear-gradient(90deg, #E8483A 0%, #F2A33A 20%, #F5D547 30%, #3FAE5A 40%, #3FAE5A 60%, #F5D547 70%, #F2A33A 85%, #E8483A 100%); }
+  .fol-regua::before, .fol-regua::after{ content:''; position:absolute; top:-2px; bottom:-2px; width:1px; background:rgba(0,0,0,.25); } .fol-regua::before{ left:33.3%; } .fol-regua::after{ left:66.6%; }
+  .fol-bola{ position:absolute; top:50%; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; border:2.5px solid #111; background:rgba(255,255,255,.35); }
+  .fol-ref{ font-size:12px; text-align:center; white-space:nowrap; font-variant-numeric:tabular-nums; color:var(--ink); }
+  .fol-pe{ display:grid; grid-template-columns:88px minmax(80px, 1fr) 78px; gap:6px; padding:5px 8px; background:#7DB544; color:#fff; font-size:9.5px; font-weight:600; text-transform:uppercase; line-height:1.15; align-items:center; }
+  .fol-pe > span:last-child{ text-align:center; }
+  .fol-escala{ display:grid; grid-template-columns:repeat(3, 1fr); text-align:center; } .fol-escala em{ font-style:normal; background:#fff; color:#2B3A33; border-radius:3px; margin:0 1px; padding:1px 0; text-transform:none; }
+  .fol-escala small{ grid-column:1 / -1; font-size:9px; margin-top:2px; }
+  .fol-mini .fol-cels{ display:grid; grid-template-columns:repeat(3, 1fr); }
+  .fol-cel{ padding:5px 6px; border-right:1px solid #EFECE2; border-bottom:1px solid #EFECE2; text-align:center; } .fol-cel span{ display:block; font-size:10.5px; color:var(--ink-soft); } .fol-cel b{ font-size:13.5px; font-variant-numeric:tabular-nums; }
+  .fol-interp{ margin:4px 0 0; font-size:12.5px; line-height:1.8; } .fol-tag{ display:inline-block; padding:0 8px; border-radius:10px; font-size:12px; margin-right:4px; }
+  .fol-tag.fol-baixo{ background:#FDE2DE; color:#9A2A1E; } .fol-tag.fol-alto{ background:#FFF0CF; color:#8A5A00; }
+  .fol-tit{ text-align:center; letter-spacing:.06em; text-transform:uppercase; font-size:15px; margin:16px 0 8px; }
+  .fol-map-grid{ display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:12px; align-items:start; } @media (max-width: 900px){ .fol-map-grid{ grid-template-columns:1fr; } }
+  .fol-dris{ display:grid; grid-template-columns:44px 1fr 54px; align-items:center; gap:8px; padding:3px 8px; border-bottom:1px solid #EFECE2; }
+  .fol-dris b{ background:#7DB544; color:#fff; text-align:center; border-radius:4px; font-size:12.5px; padding:2px 0; } .fol-dris span{ text-align:center; font-size:12.5px; font-variant-numeric:tabular-nums; }
+  .fol-ims b{ background:#2B3A33; }
+  .fol-dbar{ position:relative; height:16px; border-radius:3px; background:linear-gradient(90deg, #E8483A, #F2A33A 25%, #F5D547 38%, #3FAE5A 50%, #F5D547 62%, #F2A33A 75%, #E8483A); }
+  .fol-dbar i{ position:absolute; top:50%; width:14px; height:14px; margin:-7px 0 0 -7px; border-radius:50%; border:2.5px solid #111; }
+  .fol-deq{ display:flex; justify-content:space-between; font-size:10px; color:var(--ink-soft); padding:4px 8px 6px 60px; text-transform:uppercase; }
+  .fol-ibn{ display:grid; grid-template-columns:44px 1fr; gap:8px; align-items:center; padding:8px; } .fol-ibn b{ background:#7DB544; color:#fff; text-align:center; border-radius:4px; padding:3px 0; font-size:13px; }
+  .fol-ibar{ position:relative; height:22px; border-radius:4px; background:linear-gradient(90deg, #3FAE5A, #F5D547 45%, #E8483A); }
+  .fol-ibar span{ position:absolute; top:2px; padding:1px 6px; border:1.5px solid #111; border-radius:5px; background:rgba(255,255,255,.6); font-size:12px; font-weight:600; transform:translateX(-10%); }
+  .fol-ext{ width:calc(100% - 16px); margin:0 8px 8px; border-collapse:collapse; font-size:12px; text-align:center; } .fol-ext th, .fol-ext td{ border:1px solid #E2DED0; padding:3px 4px; } .fol-ext th{ background:#F4F2EA; font-weight:600; font-size:11px; }
+  .fol-matriz{ display:grid; grid-template-columns:22px 1fr 26px 1fr 22px; gap:6px; align-items:center; padding:10px 8px 4px; }
+  .fol-mlado{ writing-mode:vertical-rl; transform:rotate(180deg); grid-row:span 2; background:#7DB544; color:#fff; font-size:10px; text-transform:uppercase; letter-spacing:.2em; text-align:center; border-radius:4px; padding:4px 0; }
+  .fol-mcel{ border:1px solid #2B3A33; border-radius:6px; min-height:28px; display:flex; align-items:center; justify-content:center; font-size:12.5px; padding:2px 6px; }
+  .fol-sinal{ width:24px; height:24px; border-radius:50%; background:#7DB544; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .fol-sinal.menos{ background:#C0392B; }
+  .fol-form-cab{ display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:4px 10px; } @media (max-width: 1000px){ .fol-form-cab{ grid-template-columns:1fr 1fr; } }
+  .fol-tab-ed{ width:100%; border-collapse:collapse; font-size:13px; margin-top:6px; } .fol-tab-ed th, .fol-tab-ed td{ padding:3px 6px; border-bottom:1px solid #EFECE2; text-align:left; }
+  .fol-tab-ed input[type=text]{ width:100%; max-width:110px; padding:4px 6px; } .fol-tab-ed tr.fol-gr th{ background:#F4F2EA; font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; padding-top:6px; }
+  .fol-ndc{ text-align:center !important; } .fol-tab-ed input::placeholder{ color:#B5B0A0; }
+  .fol-dris-ed{ margin:10px 0; } .fol-dris-ed summary{ cursor:pointer; font-weight:600; font-size:13px; }
+  .fol-dris-grade{ display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:4px 8px; margin-top:6px; } @media (max-width: 1000px){ .fol-dris-grade{ grid-template-columns:repeat(4, 1fr); } }
+  .rel-doc .fol-cab{ background:#F7F5EE; } .rel-doc .fol-grid{ grid-template-columns:1fr 1fr; } .rel-doc .fol-dir{ grid-column:1 / -1; display:grid; }
+  @media print{ .fol-regua, .fol-dbar, .fol-ibar, .fol-pe, .fol-card h4, .fol-dris b, .fol-mlado, .fol-sinal{ -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+  #folSide .row:has(#folArq){ flex-direction:column; align-items:stretch !important; } #folSide #folArq{ max-width:100%; }
+  #folMain textarea{ width:100%; } .fol-dris-grade label{ text-transform:none; }
 </style>
 </head>
 <body>
@@ -2596,6 +2651,7 @@ const ICONES = {
   relatorios:'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h6M10 9h2"/>',
   monit:'<path d="M3 20h18"/><path d="M5 16l4-5 4 3 6-8"/><circle cx="19" cy="6" r="1.6"/>',
   mo_ndvi:'<path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19l7-7"/><path d="M2 9c2-2 4-2 6 0M16 21c2-2 4-2 6 0"/>',
+  mo_foliar:'<path d="M6 20c-1-7 3-13 13-15 0 9-5 14-13 15z"/><path d="M6 20l6-7"/><path d="M9 12h3M11 9v3"/>',
   mo_colheita:'<path d="M3 15V9h7l2 4h6v2"/><circle cx="7" cy="17" r="2.5"/><circle cx="17" cy="17.5" r="1.8"/><path d="M10 9V5h4l2 4"/><path d="M18 11l3-3"/>',
   manejo:'<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M4 14.5V9h6l2.5 6H16l2-3h2v4"/><path d="M10 9V5h4v5"/>',
   op_semeadura:'<path d="M12 21v-9"/><path d="M12 12c0-4 3-6.5 7-6.5 0 4-3 6.5-7 6.5z"/><path d="M12 15c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/>',
@@ -2660,6 +2716,7 @@ const MODULOS = [
   {id:'bs_dados', g:'bs', t:'Lançar dados', d:'Digitar os resultados de biologia do solo por ponto amostral.'},
   {id:'mo_ndvi', g:'mo', t:'NDVI', d:'Imagens Sentinel-2 do talhão por período: mapa de NDVI, nuvens mascaradas e evolução ao longo da safra.'},
   {id:'mo_colheita', g:'mo', t:'Mapas de colheita', d:'Upload dos arquivos da colheitadeira e mapa de produtividade gerado automaticamente.'},
+  {id:'mo_foliar', g:'mo', t:'Análise foliar', d:'Laudos de tecido vegetal (PDF ou planilha): teores, faixas de suficiência, DRIS e balanço nutricional.'},
   {id:'comparar', g:'top', t:'Comparar mapas', d:'Compare dois mapas do talhão (safras, atributos, física, biologia, relevo, prescrições) com cortina de swipe ou lado a lado.'},
   {id:'relatorios', g:'top', t:'Relatórios', d:'Monte um relatório escolhendo mapas e informações de cada menu, para imprimir ou salvar em PDF.'},
   {id:'terracos', g:'cs', t:'Terraceamento', d:'Terraços em nível, em gradiente ou misto, a partir do MDT do talhão.'},
@@ -2678,13 +2735,13 @@ const AP_GRUPOS = [
 ];
 const AP_IDS = AP_GRUPOS.flatMap(g => g[1]);
 const FS_GRUPOS = [['Física do solo', ['fs_compactacao', 'fs_textura', 'fs_densidade', 'fs_agua']], ['Dados', ['fs_dados']]];
-const MO_GRUPOS = [['Monitoramento', ['mo_ndvi', 'mo_colheita']]];
+const MO_GRUPOS = [['Monitoramento', ['mo_ndvi', 'mo_colheita', 'mo_foliar']]];
 const CS_GRUPOS = [['Conservação do solo', ['terracos', 'cs_semeadura']]];
 const BS_GRUPOS = [['Biologia do solo', ['bs_bioas', 'bs_biomassa', 'bs_carbono', 'bs_campo']], ['Dados', ['bs_dados']]];
 const MENUS_DROP = { ap: ['tbAp', 'Agricultura de Precisão', 'Fertilidade, recomendações, prescrição em taxa variável, safras e cadastros.', 'mapa', AP_GRUPOS],
   fs: ['tbFs', 'Física do Solo', 'Compactação, textura, densidade e porosidade, água e infiltração.', 'fisica', FS_GRUPOS],
   bs: ['tbBs', 'Biologia do Solo', 'BioAS, biomassa e respiração, carbono e matéria orgânica, indicadores de campo.', 'biologia', BS_GRUPOS],
-  mo: ['tbMo', 'Monitoramento', 'Resultado das intervenções: NDVI por satélite e mapas de colheita.', 'monit', MO_GRUPOS],
+  mo: ['tbMo', 'Monitoramento', 'Resultado das intervenções: NDVI por satélite, mapas de colheita e análise foliar.', 'monit', MO_GRUPOS],
   cs: ['tbCs', 'Conservação do solo', 'Terraceamento e semeadura em nível a partir do MDT do talhão.', 'terracos', CS_GRUPOS] };
 const MENU_DE = id => Object.keys(MENUS_DROP).find(k => MENUS_DROP[k][4].some(g => g[1].includes(id)));
 function toolbarHtml(){
@@ -3012,7 +3069,7 @@ function panelInicio(){
       <div class="hub-mods">${MODULOS.filter(m=>m.g==='fs').map(tile).join('')}</div></section>
     <section class="hub-box hub-bs"><header>${ico('biologia')}<div><h3>Biologia do Solo</h3><p>Enzimas (BioAS), biomassa e respiração, carbono e indicadores de campo.</p></div></header>
       <div class="hub-mods">${MODULOS.filter(m=>m.g==='bs').map(tile).join('')}</div></section></div></div>
-    <div class="hub-col"><section class="hub-box hub-mo"><header>${ico('monit')}<div><h3>Monitoramento</h3><p>Resultado das intervenções: NDVI por satélite ao longo da safra e mapas de colheita.</p></div></header>
+    <div class="hub-col"><section class="hub-box hub-mo"><header>${ico('monit')}<div><h3>Monitoramento</h3><p>Resultado das intervenções: NDVI por satélite, mapas de colheita e análise foliar.</p></div></header>
       <div class="hub-mods">${MODULOS.filter(m=>m.g==='mo').map(tile).join('')}</div></section>
     <section class="hub-box hub-mj"><header>${ico('manejo')}<div><h3>Manejo</h3><p>Semeadura, adubação, pulverização e colheita do talhão, com as informações técnicas.</p></div></header>
       <div class="hub-mods">${tile(MOD.manejo)}</div></section>
@@ -4523,7 +4580,8 @@ const REL = {
   etapa: 'selecao', fazenda: '', talhoes: null, safra: '', titulo: 'Relatório técnico', responsavel: '', obs: '',
   sec: { dash_culturas: true, dash_cultivares: true, dash_quadro: true, ap_resumo: true, ap_fert: true, ap_calagem: false, ap_diag: true,
          ap_presc: true, ap_relevo: false, mj_ops: true, tr_proj: false,
-         mj_suc: false, fs_comp: false, fs_textura: false, fs_densidade: false, fs_agua: false, bs_bioas: false, bs_biomassa: false, bs_carbono: false, bs_campo: false, mo_ndvi: false, mo_col: false },
+         mj_suc: false, fs_comp: false, fs_textura: false, fs_densidade: false, fs_agua: false, bs_bioas: false, bs_biomassa: false, bs_carbono: false, bs_campo: false, mo_ndvi: false, mo_col: false, mo_fol: false },
+  folh: { escopo: 'safra', dris: true },
   ndvi: { ini: '', fim: '', cob: 80, mapas: 'todas', escala: 'abs', graf: true, tab: true }, colh: { escopo: 'safra', var: true, media: true, resumo: true, comp: true },
   sucSafras: null, sucTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true }, sucTab: true, sucResumo: false, sucVazias: false, sucPrev: true, sucPend: true,
   soloInds: {}, penCams: new Set([0, 1, 2, 3]), penTab: true, penFixa: false, icInds: new Set(['vess', 'minhocas', 'cobertura', 'palhada']), icTab: true,
@@ -4537,7 +4595,7 @@ const REL_GRUPOS = [
   ['Física do Solo', 'fisica', [['fs_comp', 'Compactação (penetrometria)'], ['fs_textura', 'Textura'], ['fs_densidade', 'Densidade e porosidade'], ['fs_agua', 'Água e infiltração']]],
   ['Biologia do Solo', 'biologia', [['bs_bioas', 'BioAS (enzimas)'], ['bs_biomassa', 'Biomassa e respiração'], ['bs_carbono', 'Carbono e matéria orgânica'], ['bs_campo', 'Indicadores de campo']]],
   ['Manejo', 'manejo', [['mj_ops', 'Operações da safra'], ['mj_suc', 'Sucessão de culturas e manejo (linha do tempo)']]],
-  ['Monitoramento', 'monit', [['mo_ndvi', 'NDVI (Sentinel-2)'], ['mo_col', 'Mapas de colheita']]],
+  ['Monitoramento', 'monit', [['mo_ndvi', 'NDVI (Sentinel-2)'], ['mo_col', 'Mapas de colheita'], ['mo_fol', 'Análise foliar']]],
   ['Terraceamento', 'terracos', [['tr_proj', 'Projetos de terraceamento']]],
 ];
 const relCtx = () => { const c = painelCtx(); return { p: c.p, f: c.f }; };
@@ -4614,6 +4672,9 @@ function panelRelatorios(){
         <label class="rel-chk"><input type="checkbox" data-rel-co="media" ${o.media ? 'checked' : ''}> Mapa em relação à média (%)</label>
         <label class="rel-chk"><input type="checkbox" data-rel-co="resumo" ${o.resumo ? 'checked' : ''}> Resumo (produtividade, umidade, área e limpeza dos dados)</label>
         ${o.escopo === 'todas' ? `<label class="rel-chk"><input type="checkbox" data-rel-co="comp" ${o.comp ? 'checked' : ''}> Comparativo entre safras</label>` : ''}</div>`; }
+    if (k === 'mo_fol') { const o = REL.folh;
+      return `<div class="rel-sub"><div class="rel-modo">Análises: ${[['safra', `da safra ${escHtml(REL.safra || '')}`], ['todas', 'todas']].map(([v, t]) => `<label class="rel-chk"><input type="radio" name="relFoEsc" data-rel-fo="escopo" value="${v}" ${o.escopo === v ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+        <label class="rel-chk"><input type="checkbox" data-rel-fo="dris" ${o.dris ? 'checked' : ''}> Mapeamento nutricional (DRIS, IBN e matriz), quando o laudo traz</label></div>`; }
     if (k === 'mj_ops') return `<div class="rel-sub">${todos('mj_ops', 6, Object.values(REL.mjTipos).filter(Boolean).length + (REL.mjDetalhes ? 1 : 0))}${Object.entries(OP_TIPOS).map(([t, v]) => `<label class="rel-chk"><input type="checkbox" data-rel-op="${t}" ${REL.mjTipos[t] ? 'checked' : ''}> ${v.t}</label>`).join('')}<label class="rel-chk"><input type="checkbox" data-rel-mjdet ${REL.mjDetalhes ? 'checked' : ''}> Informações técnicas completas</label></div>`;
     return '';
   };
@@ -4689,6 +4750,7 @@ async function afterRelatorios(){
     else if (d.relIcind) e.target.checked ? REL.icInds.add(d.relIcind) : REL.icInds.delete(d.relIcind);
     else if ('relIctab' in d) REL.icTab = e.target.checked;
     else if (d.relNd) { const t = e.target; REL.ndvi[d.relNd] = t.type === 'checkbox' ? t.checked : d.relNd === 'cob' ? +t.value : t.value; }
+    else if (d.relFo) { const t = e.target; REL.folh[d.relFo] = t.type === 'checkbox' ? t.checked : t.value; }
     else if (d.relCo) { const t = e.target; REL.colh[d.relCo] = t.type === 'checkbox' ? t.checked : t.value; }
     else return;
     renderPanel();
@@ -4973,6 +5035,15 @@ async function relMonitoramento(t){
       }
     }
   }
+  if (REL.sec.mo_fol) {
+    let fl = null;
+    try { fl = await cadReq('GET', `/talhoes/${t.id}/foliar`); } catch (e) { h += `<p class="hint">Análise foliar: ${escHtml(e.message)}</p>`; }
+    if (fl) {
+      fl = (REL.folh.escopo === 'safra' ? fl.filter(a => a.safra_nome === REL.safra) : fl).sort((a, b) => (a.data_coleta || '') < (b.data_coleta || '') ? -1 : 1);
+      if (!fl.length) h += `<p class="hint">Análise foliar: nenhum laudo ${REL.folh.escopo === 'safra' ? 'na safra ' + escHtml(REL.safra) : 'neste talhão'}.</p>`;
+      for (const a of fl) h += `<div class="rel-bloco rel-fol"><h3>Análise foliar <small>${[a.cultura, a.estadio, a.data_coleta ? 'coleta ' + dataBRm(a.data_coleta) : '', a.safra_nome ? 'safra ' + a.safra_nome : ''].filter(Boolean).map(escHtml).join(' · ')}</small></h3>${folHtml(REL.folh.dris ? a : { ...a, dris: {} })}</div>`;
+    }
+  }
   return h;
 }
 async function relMontar(){
@@ -5018,7 +5089,7 @@ async function relMontar(){
 
   // ---- por talhão ----
   const SOLO_LAB = ['fs_textura', 'fs_densidade', 'fs_agua', 'bs_bioas', 'bs_biomassa', 'bs_carbono'];
-  const precisaApp = REL.sec.mo_ndvi || REL.sec.mo_col || REL.sec.ap_resumo || REL.sec.ap_fert || REL.sec.ap_calagem || REL.sec.ap_diag || REL.sec.ap_relevo || REL.sec.ap_presc || REL.sec.fs_comp || REL.sec.bs_campo || SOLO_LAB.some(k => REL.sec[k]);
+  const precisaApp = REL.sec.mo_ndvi || REL.sec.mo_col || REL.sec.mo_fol || REL.sec.ap_resumo || REL.sec.ap_fert || REL.sec.ap_calagem || REL.sec.ap_diag || REL.sec.ap_relevo || REL.sec.ap_presc || REL.sec.fs_comp || REL.sec.bs_campo || SOLO_LAB.some(k => REL.sec[k]);
   const algoTalhao = precisaApp || REL.sec.mj_ops || REL.sec.mj_suc || REL.sec.tr_proj;
   const salvo = { DATA, GEO };
   try {
@@ -5029,7 +5100,7 @@ async function relMontar(){
         const app = await cadReq('GET', `/talhoes/${t.id}/app${sf ? '?safra_id=' + sf.id : ''}`);
         DATA = { talhao: app.talhao, samples: app.samples, elements_meta: app.elements_meta, limites: app.limites || {} }; GEO = app.geo;
         const temAmostras = DATA.samples.length > 0;
-        if (REL.sec.mo_ndvi || REL.sec.mo_col) cx.monit = await relMonitoramento(t);
+        if (REL.sec.mo_ndvi || REL.sec.mo_col || REL.sec.mo_fol) cx.monit = await relMonitoramento(t);
         if (!temAmostras && (REL.sec.ap_resumo || REL.sec.ap_fert || REL.sec.ap_calagem || REL.sec.ap_diag)) cx.fert += `<p class="hint">Sem amostras de solo ${sf ? 'na safra ' + escHtml(REL.safra) : '(o talhão não tem a safra ' + escHtml(REL.safra) + ')'}.</p>`;
         if (temAmostras && REL.sec.ap_resumo) {
           const lin = Object.keys(DATA.elements_meta).filter(a => !ehElevacao(a)).sort().map(a => { const v = DATA.samples.map(s => sampleValue(s, a)).filter(x => x !== null && x !== undefined);
@@ -5132,7 +5203,7 @@ async function relMontar(){
       const BOX = [['fert', 'Fertilidade', 'Amostragem de solo e mapas de fertilidade'], ['diag', 'Diagnóstico', 'Necessidade de correção (calagem e P/K até a classe Alto)'],
         ['presc', 'Prescrição', 'Prescrições salvas para a safra'], ['relevo', 'Relevo', 'Superfície, declividade e classes de relevo'],
         ['fisica', 'Física do solo', 'Compactação, textura, densidade e porosidade, água'], ['biologia', 'Biologia do solo', 'Enzimas, biomassa, carbono e indicadores de campo'],
-        ['monit', 'Monitoramento', 'NDVI por satélite e mapas de colheita'], ['sucessao', 'Sucessão de culturas e manejo', 'Culturas e operações de manejo ao longo das safras'], ['manejo', 'Manejo', ''], ['terraco', 'Terraceamento', '']].filter(([k]) => cx[k]);
+        ['monit', 'Monitoramento', 'NDVI por satélite, mapas de colheita e análise foliar'], ['sucessao', 'Sucessão de culturas e manejo', 'Culturas e operações de manejo ao longo das safras'], ['manejo', 'Manejo', ''], ['terraco', 'Terraceamento', '']].filter(([k]) => cx[k]);
       h += `<section class="rel-sec rel-talhao">${BOX.map(([k, tit, sub], i) => `<div class="rel-box rel-box-${k} ${i && REL.paginas && (['fert', 'diag', 'presc'].includes(k) || (['terraco', 'relevo', 'fisica', 'biologia', 'monit'].includes(k) && cx[k].includes('<svg')) || k === 'sucessao') ? 'rel-pag' : ''}">
           <div class="rel-box-cab"><div><span class="rel-box-tal">${escHtml(t.nome)} · ${escHtml(t.faz.nome)} · ${fmt(t.area_ha, 2)} ha</span><h2>${tit}</h2>${sub ? `<small>${sub}</small>` : ''}</div></div>
           <div class="rel-grade">${cx[k]}</div></div>`).join('') || `<h2>${escHtml(t.nome)}</h2><p class="hint">Nada selecionado para este talhão.</p>`}</section>`;
@@ -6773,6 +6844,217 @@ async function moRegistrarManejo(){
   } catch (e) { alert(e.message); }
 }
 const MO_PANELS = { mo_ndvi: { render: panelNdvi, after: afterNdvi }, mo_colheita: { render: panelColheita, after: afterColheita } };
+
+/* ================= MONITORAMENTO › ANÁLISE FOLIAR (tecido vegetal) =================
+   Laudo em PDF (modelo Laborsolo e leitura genérica), planilha (uma linha por amostra) ou digitação.
+   Tela no estilo do laudo: macro e micronutrientes com faixa de suficiência, determinações especiais,
+   elementos benéficos, contaminantes e, quando o laudo traz, índices DRIS, IBN e matriz de desequilíbrio. */
+const FOL = { talhao: null, lista: [], sel: null, previa: null, idx: 0, erro: '', carregando: false };
+const FOL_EL = [
+  ['N', 'Nitrogênio', 'g/kg', 'macro'], ['P', 'Fósforo', 'g/kg', 'macro'], ['K', 'Potássio', 'g/kg', 'macro'], ['Ca', 'Cálcio', 'g/kg', 'macro'], ['Mg', 'Magnésio', 'g/kg', 'macro'], ['S', 'Enxofre', 'g/kg', 'macro'],
+  ['B', 'Boro', 'mg/kg', 'micro'], ['Cu', 'Cobre', 'mg/kg', 'micro'], ['Fe', 'Ferro', 'mg/kg', 'micro'], ['Mn', 'Manganês', 'mg/kg', 'micro'], ['Zn', 'Zinco', 'mg/kg', 'micro'], ['Mo', 'Molibdênio', 'mg/kg', 'micro'],
+  ['Ni', 'Níquel', 'mg/kg', 'especial'], ['NO3', 'Nitrato', 'mg/kg', 'especial'], ['Cl', 'Cloro', 'mg/kg', 'especial'],
+  ['Al', 'Alumínio', 'mg/kg', 'benefico'], ['Co', 'Cobalto', 'mg/kg', 'benefico'], ['Se', 'Selênio', 'mg/kg', 'benefico'], ['Si', 'Silício', 'mg/kg', 'benefico'], ['Na', 'Sódio', 'mg/kg', 'benefico'], ['V', 'Vanádio', 'mg/kg', 'benefico'],
+  ['Cd', 'Cádmio', 'mg/kg', 'contaminante'], ['Pb', 'Chumbo', 'mg/kg', 'contaminante'], ['Cr', 'Cromo', 'mg/kg', 'contaminante'],
+].map(([k, n, u, g]) => ({ k, n, u, g }));
+const FOL_DRIS = ['N', 'P', 'K', 'Ca', 'Mg', 'S', 'B', 'Cu', 'Fe', 'Mn', 'Zn'];
+const FOL_MACRO = new Set(['N', 'P', 'K', 'Ca', 'Mg', 'S']);
+// faixas de suficiência usadas quando o laudo/planilha não traz a referência (podem ser editadas na conferência)
+const FOL_REF_PADRAO = {
+  milho: { fonte: 'milho, folha da espiga no florescimento (Malavolta; Embrapa)', r: { N: [27, 35], P: [2, 4], K: [17, 35], Ca: [2.5, 8], Mg: [1.5, 5], S: [1.5, 3], B: [10, 25], Cu: [6, 20], Fe: [30, 250], Mn: [20, 200], Zn: [15, 100], Mo: [0.1, 0.2] } },
+  soja: { fonte: 'soja, 3º trifólio no florescimento (Embrapa Soja)', r: { N: [40, 54], P: [2.5, 5], K: [17, 25], Ca: [4, 20], Mg: [2.6, 10], S: [2.1, 4], B: [21, 55], Cu: [10, 30], Fe: [51, 350], Mn: [21, 100], Zn: [21, 50], Mo: [1, 5] } },
+};
+const folCulturaPadrao = c => { const t = String(c || '').toLowerCase(); return t.includes('milho') ? 'milho' : t.includes('soja') ? 'soja' : null; };
+const folNum = (v, d) => v === null || v === undefined || v === '' ? '—' : fmt(+v, d !== undefined ? d : (Math.abs(v) >= 100 ? 1 : 2));
+function folRef(a, k) {
+  const r = (a.resultados[k] || {}).ref; if (r) return { r, fonte: 'laudo' };
+  const p = FOL_REF_PADRAO[folCulturaPadrao(a.cultura || (a.cabecalho || {}).cultura)];
+  return p && p.r[k] ? { r: p.r[k], fonte: 'padrão' } : null;
+}
+function folClasse(v, ref) { if (v === null || v === undefined || !ref) return null; return v < ref[0] ? 'Baixo' : v > ref[1] ? 'Alto' : 'Adequado'; }
+function folPos(v, ref) {   // posição na régua Baixo | Adequado | Alto (0..1)
+  const [a, b] = ref; if (v < a) return Math.max(0.03, (a > 0 ? v / a : 0) / 3);
+  if (v <= b) return 1 / 3 + (b > a ? (v - a) / (b - a) : .5) / 3;
+  return Math.min(0.97, 2 / 3 + Math.min(1, (v - b) / (b || 1)) / 3);
+}
+function folBalanco(a) {   // IBN, IBN médio, extremos e matriz a partir dos índices DRIS
+  const d = a.dris || {}, ks = FOL_DRIS.filter(k => typeof d[k] === 'number'); if (ks.length < 3) return null;
+  const soma = ks.reduce((s, k) => s + Math.abs(d[k]), 0) + (typeof a.ims === 'number' ? Math.abs(a.ims) : 0), n = ks.length + (typeof a.ims === 'number' ? 1 : 0);
+  const ibn = typeof a.ibn === 'number' ? a.ibn : soma, ibnm = typeof a.ibn_medio === 'number' ? a.ibn_medio : soma / n;
+  const max = ks.reduce((m, k) => d[k] > d[m] ? k : m, ks[0]), min = ks.reduce((m, k) => d[k] < d[m] ? k : m, ks[0]);
+  const grupo = (macro, sinal) => ks.filter(k => FOL_MACRO.has(k) === macro && (sinal > 0 ? d[k] > ibnm : d[k] < -ibnm)).sort((x, y) => sinal > 0 ? d[y] - d[x] : d[x] - d[y]).join(' > ');
+  return { ibn, ibnm, max, min, d, ks, matriz: { macroMais: grupo(true, 1), microMais: grupo(false, 1), macroMenos: grupo(true, -1), microMenos: grupo(false, -1) } };
+}
+
+/* ---------- visualização (tela e relatório) ---------- */
+function folHtml(a, opt = {}) {
+  const cab = a.cabecalho || {}, R = a.resultados || {};
+  const linha = e => { const x = R[e.k] || {}, ref = folRef(a, e.k), v = x.v, cl = folClasse(v, ref && ref.r);
+    return `<div class="fol-lin"><div class="fol-val"><span>${e.n}</span><b>${x.nd ? 'N.D.' : folNum(v)}</b></div>
+      <div class="fol-regua">${ref && v !== null && v !== undefined ? `<i class="fol-bola fol-${(cl || '').toLowerCase()}" style="left:${(100 * folPos(v, ref.r)).toFixed(1)}%" title="${cl}"></i>` : ''}</div>
+      <div class="fol-ref">${ref ? `${fmt(ref.r[0], ref.r[0] < 1 ? 1 : ref.r[0] % 1 ? 1 : 0)} – ${fmt(ref.r[1], ref.r[1] < 1 ? 1 : ref.r[1] % 1 ? 1 : 0)}${ref.fonte === 'padrão' ? '<sup>*</sup>' : ''}` : '—'}</div></div>`; };
+  const bloco = (g, tit, un) => `<div class="fol-card"><h4>${tit}</h4>${FOL_EL.filter(e => e.g === g).map(linha).join('')}
+      <div class="fol-pe"><span>Resultado<br>(${un} M.S.)</span><span class="fol-escala"><em>Baixo</em><em>Adequado</em><em>Alto</em><small>nível de suficiência</small></span><span>Referência</span></div></div>`;
+  const cel = e => { const x = R[e.k]; return `<div class="fol-cel"><span>${e.n}</span><b>${!x ? '<small>* * *</small>' : x.nd ? 'N.D.' : folNum(x.v)}</b></div>`; };
+  const caixas = (g, tit) => { const els = FOL_EL.filter(e => e.g === g); return els.some(e => R[e.k]) ? `<div class="fol-card fol-mini"><h4>${tit}</h4><div class="fol-cels">${els.map(cel).join('')}</div></div>` : ''; };
+  const algumPadrao = FOL_EL.slice(0, 12).some(e => { const r = folRef(a, e.k); return r && r.fonte === 'padrão' && R[e.k]; });
+  const pc = FOL_REF_PADRAO[folCulturaPadrao(a.cultura || cab.cultura)];
+  const fora = FOL_EL.slice(0, 12).map(e => { const x = R[e.k], ref = folRef(a, e.k); return x && ref ? [e, folClasse(x.v, ref.r), x.v, ref.r] : null; }).filter(z => z && z[1] && z[1] !== 'Adequado');
+  const B = folBalanco(a);
+  const dris = B ? `<div class="fol-map"><h3 class="fol-tit">Mapeamento nutricional</h3><div class="fol-map-grid">
+      <div class="fol-card"><h4>Índice D.R.I.S.</h4>${B.ks.map(k => `<div class="fol-dris"><b>${k}</b><div class="fol-dbar"><i style="left:${(50 + 50 * Math.max(-1, Math.min(1, B.d[k] / 4))).toFixed(1)}%"></i></div><span>${fmt(B.d[k], 2)}</span></div>`).join('')}
+        ${typeof a.ims === 'number' ? `<div class="fol-dris fol-ims"><b>IMS</b><div class="fol-dbar"><i style="left:${(50 + 50 * Math.max(-1, Math.min(1, a.ims / 4))).toFixed(1)}%"></i></div><span>${fmt(a.ims, 2)}</span></div>` : ''}
+        <div class="fol-deq"><span>− desequilíbrio</span><span>0 equilíbrio</span><span>desequilíbrio +</span></div></div>
+      <div><div class="fol-card"><h4>Índice de balanço nutricional</h4><div class="fol-ibn"><b>IBN</b><div class="fol-ibar"><span style="left:${Math.min(96, 100 * B.ibn / 30).toFixed(1)}%">${fmt(B.ibn, 2)}</span></div></div>
+          <table class="fol-ext"><thead><tr><th rowspan="2">IBN médio</th><th colspan="4">Índices extremos</th></tr><tr><th>Valor (+)</th><th>Elemento</th><th>Valor (−)</th><th>Elemento</th></tr></thead>
+          <tbody><tr><td>${fmt(B.ibnm, 2)}</td><td>${fmt(B.d[B.max], 2)}</td><td>${B.max}</td><td>${fmt(B.d[B.min], 2)}</td><td>${B.min}</td></tr></tbody></table></div>
+        <div class="fol-card"><h4>Matriz de desequilíbrio nutricional</h4><div class="fol-matriz"><span class="fol-mlado">Macros</span>
+          <div class="fol-mcel">${escHtml(B.matriz.macroMais || '—')}</div><span class="fol-sinal mais">+</span><div class="fol-mcel">${escHtml(B.matriz.microMais || '—')}</div>
+          <span class="fol-mlado">Micros</span><div class="fol-mcel">${escHtml(B.matriz.macroMenos || '—')}</div><span class="fol-sinal menos">−</span><div class="fol-mcel">${escHtml(B.matriz.microMenos || '—')}</div></div>
+          <p class="hint" style="margin:6px 0 0">Acima: excesso relativo (índice maior que o IBN médio); abaixo: deficiência relativa (índice menor que −IBN médio), em ordem de intensidade.</p></div></div></div></div>` : '';
+  const dl = [['Laboratório', cab.laboratorio], ['Cód. lab.', cab.cod_lab], ['Cultura', a.cultura || cab.cultura], ['Variedade', cab.variedade], ['Estádio', a.estadio || cab.estadio], ['Coleta', a.data_coleta ? dataBRm(a.data_coleta) : ''],
+    ['Entrada / saída', [cab.data_entrada, cab.data_saida].filter(Boolean).map(dataBRm).join(' / ')], ['Solicitante', cab.solicitante], ['Proprietário', cab.proprietario], ['Propriedade', cab.propriedade], ['Talhão (laudo)', cab.talhao], ['Amostra', cab.id_amostra], ['Safra', a.safra_nome]].filter(x => x[1]);
+  return `<div class="fol-laudo">
+    ${opt.semCab ? '' : `<dl class="fol-cab">${dl.map(([k, v]) => `<dt>${k}</dt><dd>${escHtml(v)}</dd>`).join('')}</dl>`}
+    <div class="fol-grid">${bloco('macro', 'Macronutrientes', 'g/kg')}${bloco('micro', 'Micronutrientes', 'mg/kg')}
+      <div class="fol-dir">${caixas('especial', 'Determinações especiais')}${caixas('benefico', 'Elementos benéficos')}${caixas('contaminante', 'Contaminantes')}</div></div>
+    ${fora.length ? `<div class="fol-interp"><b>Fora da faixa de suficiência:</b> ${fora.map(([e, c, v, r]) => `<span class="fol-tag fol-${c.toLowerCase()}">${e.n} ${c.toLowerCase()} (${folNum(v)} ${c === 'Baixo' ? '<' : '>'} ${fmt(c === 'Baixo' ? r[0] : r[1], 2)} ${e.u})</span>`).join(' ')}</div>` : `<div class="fol-interp"><b>Todos os nutrientes analisados estão na faixa de suficiência.</b></div>`}
+    ${algumPadrao && pc ? `<p class="hint" style="margin:4px 0 0"><sup>*</sup> Faixa padrão (${escHtml(pc.fonte)}) — o laudo não trouxe a referência.</p>` : ''}
+    ${dris}
+    ${a.observacoes ? `<p class="hint">${escHtml(a.observacoes)}</p>` : ''}</div>`;
+}
+
+/* ---------- dados ---------- */
+async function folCarregar(forcar) {
+  if (FOL.talhao === CURRENT_TALHAO_ID && !forcar) return;
+  FOL.talhao = CURRENT_TALHAO_ID; FOL.erro = ''; FOL.previa = null;
+  try { FOL.lista = await cadReq('GET', `/talhoes/${CURRENT_TALHAO_ID}/foliar`); } catch (e) { FOL.lista = []; FOL.erro = e.message; }
+  if (!FOL.lista.some(x => x.id === FOL.sel)) FOL.sel = FOL.lista[0] ? FOL.lista[0].id : null;
+}
+const folVazia = () => ({ cabecalho: {}, resultados: {}, dris: {}, ims: null, ibn: null, ibn_medio: null });
+
+/* ---------- tela ---------- */
+function panelFoliar() {
+  return `<div class="grid fol-layout"><div class="card" id="folMain"><div class="hint">Carregando…</div></div><div class="card" id="folSide"><div class="hint">Carregando…</div></div></div>`;
+}
+async function afterFoliar() {
+  if (!document.getElementById('folMain')) return;
+  await Promise.all([folCarregar(), CAD.carregado ? null : cadCarregar()]);
+  const main = document.getElementById('folMain'), side = document.getElementById('folSide'); if (!main) return;
+  const a = FOL.lista.find(x => x.id === FOL.sel);
+  main.innerHTML = FOL.previa ? folForm() : a ? `<div class="fol-topo"><h3>Análise foliar <span class="tag">${a.data_coleta ? dataBRm(a.data_coleta) : 'sem data'}</span></h3>
+      <div class="fol-acoes"><button class="btn ghost cad-mini" data-fol="editar">Editar</button><button class="btn ghost cad-mini tr-dan" data-fol="excluir">Excluir</button></div></div>${folHtml(a)}`
+    : `<h3>Análise foliar</h3><p class="hint">${FOL.erro ? escHtml(FOL.erro) : 'Nenhuma análise foliar neste talhão. Envie o laudo (PDF ou planilha) ou digite os resultados ao lado.'}</p>`;
+  side.innerHTML = folLado();
+  folLigar(main, side);
+}
+function folLado() {
+  const lista = FOL.lista.length ? `<table class="mo-tab"><thead><tr><th>Coleta</th><th>Cultura / estádio</th><th class="num">IBN</th></tr></thead><tbody>${FOL.lista.map(x => `<tr class="${x.id === FOL.sel && !FOL.previa ? 'on' : ''}" data-fol-sel="${x.id}"><td>${x.data_coleta ? dataBRm(x.data_coleta) : '—'}${x.safra_nome ? `<br><small class="hint">${escHtml(x.safra_nome)}</small>` : ''}</td><td>${escHtml(x.cultura || '—')}${x.estadio ? `<br><small class="hint">${escHtml(x.estadio)}</small>` : ''}</td><td class="num">${x.ibn !== null ? fmt(+x.ibn, 2) : '—'}</td></tr>`).join('')}</tbody></table>` : '';
+  return `<h3>Laudos de tecido vegetal</h3>${FOL.erro && FOL.lista.length ? `<div class="note">${escHtml(FOL.erro)}</div>` : ''}${lista}
+    <h4 class="mo-sub">Enviar laudo</h4>
+    <div class="row" style="align-items:center"><input type="file" id="folArq" accept=".pdf,.xlsx,.xls,.csv,.txt"><button class="btn ghost" id="folLer">Ler arquivo</button></div><span class="hint" id="folProg"></span>
+    <p class="hint">PDF do laboratório (lê o modelo Laborsolo; outros modelos com os nomes dos nutrientes em texto também) ou planilha com uma linha por amostra. Antes de gravar você confere e corrige os valores.</p>
+    <div class="row"><button class="btn ghost" id="folDigitar">Digitar resultados</button><button class="btn ghost" id="folModelo">Baixar modelo de planilha</button></div>`;
+}
+function folForm() {
+  const aviso = FOL.aviso; setTimeout(() => { FOL.aviso = ''; }, 0);
+  const P = FOL.previa, a = P.amostras[FOL.idx], cab = a.cabecalho, R = a.resultados;
+  const cult = a.cultura ?? cab.cultura ?? '', pc = FOL_REF_PADRAO[folCulturaPadrao(cult)];
+  const safAtual = SAFRAS_LIST.find(s => s.id === CURRENT_SAFRA_ID), cadAtual = safAtual && (CAD.safras.find(x => x.id === safAtual.cad_safra_id) || CAD.safras.find(x => x.nome === safAtual.nome));
+  const safSel = P.cad_safra_id !== undefined ? P.cad_safra_id : (cadAtual ? cadAtual.id : '');
+  const inp = (campo, valor, tipo = 'text', extra = '') => `<input type="${tipo}" data-fol-c="${campo}" value="${escHtml(valor ?? '')}" ${extra}>`;
+  const linhaEl = e => { const x = R[e.k] || {};
+    return `<tr><td>${e.n} <small class="hint">${e.u}</small></td><td><input type="text" inputmode="decimal" data-fol-v="${e.k}" value="${x.v !== null && x.v !== undefined ? String(x.v).replace('.', ',') : ''}" ${x.nd ? 'disabled' : ''}></td>
+      <td class="fol-ndc"><input type="checkbox" data-fol-nd="${e.k}" ${x.nd ? 'checked' : ''} title="Não detectado"></td>
+      ${['macro', 'micro'].includes(e.g) ? `<td><input type="text" inputmode="decimal" data-fol-r0="${e.k}" value="${x.ref ? String(x.ref[0]).replace('.', ',') : ''}" placeholder="${pc && pc.r[e.k] ? String(pc.r[e.k][0]).replace('.', ',') : ''}"></td><td><input type="text" inputmode="decimal" data-fol-r1="${e.k}" value="${x.ref ? String(x.ref[1]).replace('.', ',') : ''}" placeholder="${pc && pc.r[e.k] ? String(pc.r[e.k][1]).replace('.', ',') : ''}"></td>` : '<td colspan="2"></td>'}</tr>`; };
+  const grupo = (g, tit) => `<tr class="fol-gr"><th colspan="5">${tit}</th></tr>${FOL_EL.filter(e => e.g === g).map(linhaEl).join('')}`;
+  const n = P.amostras.length;
+  return `<div class="fol-topo"><h3>${P.edita ? 'Editar análise foliar' : 'Conferir antes de gravar'}</h3>${n > 1 ? `<div class="fol-nav"><button class="btn ghost cad-mini" data-fol="ant" ${FOL.idx ? '' : 'disabled'}>‹</button><span>Amostra ${FOL.idx + 1} de ${n}</span><button class="btn ghost cad-mini" data-fol="prox" ${FOL.idx < n - 1 ? '' : 'disabled'}>›</button></div>` : ''}</div>
+    ${P.modelo ? `<p class="hint" style="margin-top:0">${escHtml(P.arquivo || '')} · lido como: ${escHtml(P.modelo)}${(P.avisos || []).length ? ' · ' + P.avisos.map(escHtml).join(' ') : ''}</p>` : ''}
+    <div class="fol-form-cab">
+      <div class="field"><label>Safra</label><select data-fol-safra><option value="">— sem safra —</option>${CAD.safras.map(s => `<option value="${s.id}" ${s.id === safSel ? 'selected' : ''}>${escHtml(s.nome)}</option>`).join('')}</select></div>
+      <div class="field"><label>Data da coleta</label>${inp('data_coleta', a.data_coleta ?? cab.data_coleta ?? '', 'date')}</div>
+      <div class="field"><label>Cultura</label><input type="text" data-fol-c="cultura" list="folCulturas" value="${escHtml(cult)}"><datalist id="folCulturas">${CAD.culturas.map(c => `<option value="${escHtml(c.nome)}">`).join('')}</datalist></div>
+      <div class="field"><label>Estádio fenológico</label>${inp('estadio', a.estadio ?? cab.estadio ?? '', 'text', 'placeholder="Ex.: VT/R1"')}</div>
+      <div class="field"><label>Variedade / híbrido</label>${inp('cab.variedade', cab.variedade)}</div>
+      <div class="field"><label>Laboratório</label>${inp('cab.laboratorio', cab.laboratorio)}</div>
+      <div class="field"><label>Cód. lab. / amostra</label>${inp('cab.cod_lab', cab.cod_lab)}</div>
+      <div class="field"><label>Identificação da amostra</label>${inp('cab.id_amostra', cab.id_amostra)}</div>
+    </div>
+    <table class="fol-tab-ed"><thead><tr><th>Elemento</th><th>Resultado</th><th title="Não detectado">N.D.</th><th colspan="2">Faixa de suficiência (mín – máx)</th></tr></thead><tbody>
+      ${grupo('macro', 'Macronutrientes')}${grupo('micro', 'Micronutrientes')}${grupo('especial', 'Determinações especiais')}${grupo('benefico', 'Elementos benéficos')}${grupo('contaminante', 'Contaminantes')}</tbody></table>
+    ${pc ? `<p class="hint">Faixas em branco usam a faixa padrão (${escHtml(pc.fonte)}), mostrada em cinza.</p>` : '<p class="hint">Sem faixa informada, o nutriente aparece sem classificação. Há faixas padrão para milho e soja.</p>'}
+    <details class="fol-dris-ed" ${Object.keys(a.dris || {}).length ? 'open' : ''}><summary>Índices DRIS e balanço nutricional (do laudo, opcional)</summary>
+      <div class="fol-dris-grade">${FOL_DRIS.map(k => `<div class="field"><label>${k}</label><input type="text" inputmode="decimal" data-fol-dris="${k}" value="${a.dris && a.dris[k] !== undefined ? String(a.dris[k]).replace('.', ',') : ''}"></div>`).join('')}
+        ${[['ims', 'IMS'], ['ibn', 'IBN'], ['ibn_medio', 'IBN médio']].map(([c, t]) => `<div class="field"><label>${t}</label><input type="text" inputmode="decimal" data-fol-x="${c}" value="${a[c] !== null && a[c] !== undefined ? String(a[c]).replace('.', ',') : ''}"></div>`).join('')}</div>
+      <p class="hint">IBN e IBN médio em branco são calculados a partir dos índices.</p></details>
+    <div class="field"><label>Observações</label><textarea data-fol-c="observacoes" rows="2">${escHtml(a.observacoes || '')}</textarea></div>
+    <div class="row" style="align-items:center"><button class="btn" data-fol="gravar">${P.edita ? 'Salvar alterações' : n > 1 ? `Gravar ${n} análises` : 'Gravar análise'}</button><button class="btn ghost" data-fol="cancelar">Cancelar</button><span class="hint" id="folMsg">${escHtml(FOL.aviso || '')}</span></div>`;
+}
+const folPnum = t => { const s = String(t ?? '').trim().replace(/\s/g, ''); if (!s) return null; const v = Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s); return Number.isFinite(v) ? v : null; };
+function folLigar(main, side) {
+  side.onclick = async e => {
+    const tr = e.target.closest('[data-fol-sel]');
+    if (tr) { FOL.sel = tr.dataset.folSel; FOL.previa = null; return renderPanel(); }
+    const prog = document.getElementById('folProg');
+    if (e.target.id === 'folLer') {
+      const f = document.getElementById('folArq').files[0]; if (!f) { prog.textContent = 'Escolha o arquivo.'; return; }
+      e.target.disabled = true; prog.textContent = 'Lendo o laudo…';
+      try { const fd = new FormData(); fd.append('arquivo', f);
+        const r = await fetch(`${API_BASE}/talhoes/${CURRENT_TALHAO_ID}/foliar/ler`, { method: 'POST', body: fd }), j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : `Erro ${r.status}`);
+        j.amostras.forEach(a => { a.cultura = a.cabecalho.cultura || ''; a.estadio = a.cabecalho.estadio || ''; a.data_coleta = a.cabecalho.data_coleta || ''; });
+        FOL.previa = { ...j, origem: f.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'planilha' }; FOL.idx = 0; renderPanel();
+      } catch (err) { prog.textContent = err.message; e.target.disabled = false; }
+      return;
+    }
+    if (e.target.id === 'folDigitar') { FOL.previa = { amostras: [folVazia()], origem: 'manual' }; FOL.idx = 0; return renderPanel(); }
+    if (e.target.id === 'folModelo') {
+      const cab = ['Amostra', 'Data coleta', 'Cultura', 'Estádio', 'Variedade', 'Laboratório', ...FOL_EL.map(x => `${x.k} (${x.u})`), ...FOL_DRIS.map(k => `DRIS ${k}`), 'IMS', 'IBN'];
+      const ex = ['Talhão 1', '15/01/2026', 'Milho', 'VT', '', '', '32,5', '2,8', '22,1', '4,1', '2,3', '1,9', '14', '9', '120', '60', '22', '0,15', ...Array(cab.length - 18).fill('')];
+      download('modelo_analise_foliar.csv', '﻿' + [cab, ex].map(l => l.join(';')).join('\n'), 'text/csv');
+    }
+  };
+  main.oninput = main.onchange = e => {
+    if (!FOL.previa) return;
+    const a = FOL.previa.amostras[FOL.idx], d = e.target.dataset, t = e.target;
+    if (d.folC) { if (d.folC.startsWith('cab.')) a.cabecalho[d.folC.slice(4)] = t.value; else a[d.folC] = t.value; }
+    else if (d.folV) { const v = folPnum(t.value); a.resultados[d.folV] = { ...(a.resultados[d.folV] || {}), v, nd: false }; }
+    else if (d.folNd) { a.resultados[d.folNd] = { ...(a.resultados[d.folNd] || {}), nd: t.checked, v: t.checked ? null : (a.resultados[d.folNd] || {}).v ?? null }; if (e.type === 'change') renderPanel(); }
+    else if (d.folR0 || d.folR1) { const k = d.folR0 || d.folR1, x = a.resultados[k] = a.resultados[k] || { v: null, nd: false };
+      const r0 = folPnum(main.querySelector(`[data-fol-r0="${k}"]`).value), r1 = folPnum(main.querySelector(`[data-fol-r1="${k}"]`).value);
+      if (r0 !== null && r1 !== null && r1 >= r0) x.ref = [r0, r1]; else delete x.ref; }
+    else if (d.folDris) { const v = folPnum(t.value); a.dris = a.dris || {}; if (v === null) delete a.dris[d.folDris]; else a.dris[d.folDris] = v; }
+    else if (d.folX) a[d.folX] = folPnum(t.value);
+    else if ('folSafra' in d) FOL.previa.cad_safra_id = t.value;
+  };
+  main.onclick = async e => {
+    const b = e.target.closest('[data-fol]'); if (!b) return;
+    const acao = b.dataset.fol, msg = document.getElementById('folMsg');
+    if (acao === 'ant' || acao === 'prox') { FOL.idx += acao === 'prox' ? 1 : -1; return renderPanel(); }
+    if (acao === 'cancelar') { FOL.previa = null; return renderPanel(); }
+    if (acao === 'editar') { const a = JSON.parse(JSON.stringify(FOL.lista.find(x => x.id === FOL.sel)));
+      const cadS = a.safra_id && SAFRAS_LIST.find(s => s.id === a.safra_id);
+      FOL.previa = { edita: a.id, amostras: [a], origem: a.origem, cad_safra_id: cadS ? (cadS.cad_safra_id || (CAD.safras.find(x => x.nome === cadS.nome) || {}).id || '') : '' }; FOL.idx = 0; return renderPanel(); }
+    if (acao === 'excluir') {
+      if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmar exclusão'; return; }
+      try { await cadReq('DELETE', `/foliar/${FOL.sel}`); await folCarregar(true); renderPanel(); } catch (err) { alert(err.message); } return;
+    }
+    if (acao === 'gravar') {
+      const P = FOL.previa, semRes = P.amostras.findIndex(a => !Object.values(a.resultados).some(x => x && (x.v !== null && x.v !== undefined || x.nd)));
+      if (semRes >= 0) { FOL.idx = semRes; FOL.aviso = 'Esta amostra está sem resultados.'; renderPanel(); return; }
+      b.disabled = true; msg.textContent = 'Gravando…';
+      const corpo = { cad_safra_id: P.cad_safra_id !== undefined ? (P.cad_safra_id || null) : ((() => { const s = SAFRAS_LIST.find(x => x.id === CURRENT_SAFRA_ID); const c = s && (CAD.safras.find(x => x.id === s.cad_safra_id) || CAD.safras.find(x => x.nome === s.nome)); return c ? c.id : null; })()),
+        origem: P.origem, arquivo: P.arquivo || '' };
+      try {
+        if (P.edita) { await cadReq('PUT', `/foliar/${P.edita}`, { ...corpo, amostra: P.amostras[0] }); FOL.sel = P.edita; }
+        else { const r = await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/foliar`, { ...corpo, amostras: P.amostras }); FOL.sel = r.ids[0]; }
+        FOL.previa = null; await Promise.all([folCarregar(true), loadSafrasList(CURRENT_TALHAO_ID)]); FOL.sel = FOL.sel; renderContext(); renderPanel();
+      } catch (err) { msg.textContent = err.message; b.disabled = false; }
+    }
+  };
+}
+Object.assign(MO_PANELS, { mo_foliar: { render: panelFoliar, after: afterFoliar } });
 
 /* ================= HELPERS ================= */
 function fmt(n, d=1){ return (n===null||n===undefined||isNaN(n)) ? '—' : n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}); }
