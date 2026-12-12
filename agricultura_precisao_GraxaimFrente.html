@@ -690,6 +690,13 @@
   .sem-leg{ display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; color:var(--ink-soft); margin-top:10px; }
   .sem-leg i{ display:inline-block; width:16px; height:3px; border-radius:2px; vertical-align:middle; margin-right:5px; }
   #trRoot .tr-side .row{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+/* ===== Relatório: Monitoramento ===== */
+  .rel-minis{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px 12px; }
+  .rel-mini{ margin:0; break-inside:avoid; } .rel-mini .rel-mapa{ max-height:210px; width:100%; }
+  .rel-mini figcaption{ font-size:11px; color:var(--ink-soft); margin-top:3px; line-height:1.3; } .rel-mini figcaption b{ color:var(--ink); }
+  .rel-ndvi-graf{ max-width:720px; } .rel-ndvi-graf .mo-graf{ width:100%; height:auto; }
+  .rel-sub .rel-datas{ display:flex; gap:8px; flex-wrap:wrap; } .rel-sub .rel-datas .field{ flex:1 1 120px; margin:0 0 4px; }
+  .rel-dl-col{ grid-template-columns:max-content 1fr; }
 </style>
 </head>
 <body>
@@ -4328,7 +4335,8 @@ const REL = {
   etapa: 'selecao', fazenda: '', talhoes: null, safra: '', titulo: 'Relatório técnico', responsavel: '', obs: '',
   sec: { dash_culturas: true, dash_cultivares: true, dash_quadro: true, ap_resumo: true, ap_fert: true, ap_calagem: false, ap_diag: true,
          ap_presc: true, ap_relevo: false, mj_ops: true, tr_proj: false,
-         mj_suc: false, fs_comp: false, fs_textura: false, fs_densidade: false, fs_agua: false, bs_bioas: false, bs_biomassa: false, bs_carbono: false, bs_campo: false },
+         mj_suc: false, fs_comp: false, fs_textura: false, fs_densidade: false, fs_agua: false, bs_bioas: false, bs_biomassa: false, bs_carbono: false, bs_campo: false, mo_ndvi: false, mo_col: false },
+  ndvi: { ini: '', fim: '', cob: 80, mapas: 'todas', escala: 'abs', graf: true, tab: true }, colh: { escopo: 'safra', var: true, media: true, resumo: true, comp: true },
   sucSafras: null, sucTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true }, sucTab: true, sucResumo: false, sucVazias: false, sucPrev: true, sucPend: true,
   soloInds: {}, penCams: new Set([0, 1, 2, 3]), penTab: true, penFixa: false, icInds: new Set(['vess', 'minhocas', 'cobertura', 'palhada']), icTab: true,
   fertAttrs: null, fertModo: 'classe', diagNut: { P: true, K: true }, mjTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true },
@@ -4341,6 +4349,7 @@ const REL_GRUPOS = [
   ['Física do Solo', 'fisica', [['fs_comp', 'Compactação (penetrometria)'], ['fs_textura', 'Textura'], ['fs_densidade', 'Densidade e porosidade'], ['fs_agua', 'Água e infiltração']]],
   ['Biologia do Solo', 'biologia', [['bs_bioas', 'BioAS (enzimas)'], ['bs_biomassa', 'Biomassa e respiração'], ['bs_carbono', 'Carbono e matéria orgânica'], ['bs_campo', 'Indicadores de campo']]],
   ['Manejo', 'manejo', [['mj_ops', 'Operações da safra'], ['mj_suc', 'Sucessão de culturas e manejo (linha do tempo)']]],
+  ['Monitoramento', 'monit', [['mo_ndvi', 'NDVI (Sentinel-2)'], ['mo_col', 'Mapas de colheita']]],
   ['Terraceamento', 'terracos', [['tr_proj', 'Projetos de terraceamento']]],
 ];
 const relCtx = () => { const c = painelCtx(); return { p: c.p, f: c.f }; };
@@ -4403,6 +4412,20 @@ function panelRelatorios(){
         <label class="rel-chk"><input type="checkbox" data-rel-sres ${REL.sucResumo ? 'checked' : ''}> Resumo técnico nas operações da linha do tempo</label>
         <label class="rel-chk"><input type="checkbox" data-rel-stab ${REL.sucTab ? 'checked' : ''}> Tabela das operações por safra</label>
         <label class="rel-chk"><input type="checkbox" data-rel-svaz ${REL.sucVazias ? 'checked' : ''}> Mostrar safras sem operações</label></div>`; }
+    if (k === 'mo_ndvi') { const o = REL.ndvi, rad = (campo, v, t) => `<label class="rel-chk"><input type="radio" name="relNd${campo}" data-rel-nd="${campo}" value="${v}" ${o[campo] === v ? 'checked' : ''}> ${t}</label>`;
+      return `<div class="rel-sub"><div class="row rel-datas"><div class="field"><label>De</label><input type="date" data-rel-nd="ini" value="${o.ini}"></div><div class="field"><label>Até</label><input type="date" data-rel-nd="fim" value="${o.fim}"></div>
+          <div class="field"><label>Talhão sem nuvem</label><select data-rel-nd="cob">${[50, 70, 80, 90, 95].map(v => `<option value="${v}" ${+o.cob === v ? 'selected' : ''}>≥ ${v}%</option>`).join('')}</select></div></div>
+        <span class="hint">Datas em branco = todas as imagens baixadas. Imagens com mais nuvem no talhão ficam fora dos mapas, mas entram no gráfico e na tabela.</span>
+        <div class="rel-modo" style="margin-top:6px">Mapas: ${rad('mapas', 'todas', 'Todas as datas')}${rad('mapas', 'ultima', 'Só a mais recente')}${rad('mapas', 'nenhum', 'Nenhum')}</div>
+        ${o.mapas !== 'nenhum' ? `<div class="rel-modo">Escala: ${rad('escala', 'abs', 'Fixa')}${rad('escala', 'var', 'Variabilidade')}${rad('escala', 'ambas', 'As duas')}</div>` : ''}
+        <label class="rel-chk"><input type="checkbox" data-rel-nd="graf" ${o.graf ? 'checked' : ''}> Gráfico da evolução do NDVI (com as operações do Manejo)</label>
+        <label class="rel-chk"><input type="checkbox" data-rel-nd="tab" ${o.tab ? 'checked' : ''}> Tabela das imagens</label></div>`; }
+    if (k === 'mo_col') { const o = REL.colh;
+      return `<div class="rel-sub"><div class="rel-modo">Colheitas: ${[['safra', `da safra ${escHtml(REL.safra || '')}`], ['todas', 'todas as safras']].map(([v, t]) => `<label class="rel-chk"><input type="radio" name="relCoEsc" data-rel-co="escopo" value="${v}" ${o.escopo === v ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+        <label class="rel-chk"><input type="checkbox" data-rel-co="var" ${o.var ? 'checked' : ''}> Mapa de variabilidade (sc/ha)</label>
+        <label class="rel-chk"><input type="checkbox" data-rel-co="media" ${o.media ? 'checked' : ''}> Mapa em relação à média (%)</label>
+        <label class="rel-chk"><input type="checkbox" data-rel-co="resumo" ${o.resumo ? 'checked' : ''}> Resumo (produtividade, umidade, área e limpeza dos dados)</label>
+        ${o.escopo === 'todas' ? `<label class="rel-chk"><input type="checkbox" data-rel-co="comp" ${o.comp ? 'checked' : ''}> Comparativo entre safras</label>` : ''}</div>`; }
     if (k === 'mj_ops') return `<div class="rel-sub">${todos('mj_ops', 6, Object.values(REL.mjTipos).filter(Boolean).length + (REL.mjDetalhes ? 1 : 0))}${Object.entries(OP_TIPOS).map(([t, v]) => `<label class="rel-chk"><input type="checkbox" data-rel-op="${t}" ${REL.mjTipos[t] ? 'checked' : ''}> ${v.t}</label>`).join('')}<label class="rel-chk"><input type="checkbox" data-rel-mjdet ${REL.mjDetalhes ? 'checked' : ''}> Informações técnicas completas</label></div>`;
     return '';
   };
@@ -4421,7 +4444,7 @@ function panelRelatorios(){
     </div>
     <div class="card"><h3>Conteúdo</h3>
       <div class="rel-grupos">${REL_GRUPOS.map(([g, icone, itens]) => `<section class="rel-grupo"><header>${ico(icone)}<b>${g}</b></header>${itens.map(([k, t]) => chk(k, t) + extra(k)).join('')}</section>`).join('')}</div>
-      <label class="rel-chk" style="margin-top:10px"><input type="checkbox" data-rel-pag ${REL.paginas ? 'checked' : ''}> Fertilidade, Diagnóstico, Prescrição, Relevo, Física, Biologia e Terraceamento em páginas separadas na impressão</label>
+      <label class="rel-chk" style="margin-top:10px"><input type="checkbox" data-rel-pag ${REL.paginas ? 'checked' : ''}> Fertilidade, Diagnóstico, Prescrição, Relevo, Física, Biologia, Monitoramento e Terraceamento em páginas separadas na impressão</label>
       <div class="rel-acoes"><button class="btn" id="relGerar" ${REL.talhoes.size ? '' : 'disabled'}>Gerar relatório</button><span class="hint">${REL.talhoes.size} talhão(ões) · safra ${escHtml(REL.safra || '—')}</span></div>
       ${REL.erro ? `<div class="note" style="margin-top:10px">${escHtml(REL.erro)}</div>` : ''}
     </div></div>`;
@@ -4477,6 +4500,8 @@ async function afterRelatorios(){
     else if ('relPfixa' in d) REL.penFixa = e.target.checked;
     else if (d.relIcind) e.target.checked ? REL.icInds.add(d.relIcind) : REL.icInds.delete(d.relIcind);
     else if ('relIctab' in d) REL.icTab = e.target.checked;
+    else if (d.relNd) { const t = e.target; REL.ndvi[d.relNd] = t.type === 'checkbox' ? t.checked : d.relNd === 'cob' ? +t.value : t.value; }
+    else if (d.relCo) { const t = e.target; REL.colh[d.relCo] = t.type === 'checkbox' ? t.checked : t.value; }
     else return;
     renderPanel();
   };
@@ -4683,6 +4708,85 @@ function relCampo(lista){
   return h;
 }
 
+// ---- Monitoramento: NDVI e mapas de colheita (usa GEO do talhão já carregado) ----
+async function relMonitoramento(t){
+  let h = '';
+  const per = (a, b) => a && b ? `de ${dataBRm(a)} a ${dataBRm(b)}` : a ? `desde ${dataBRm(a)}` : b ? `até ${dataBRm(b)}` : '';
+  const mini = (svg, cap) => `<figure class="rel-mini">${svg}<figcaption>${cap}</figcaption></figure>`;
+  if (REL.sec.mo_ndvi) {
+    const o = REL.ndvi; let lista = null;
+    try { lista = await cadReq('GET', `/talhoes/${t.id}/ndvi`); } catch (e) { h += `<p class="hint">NDVI: ${escHtml(e.message)}</p>`; }
+    if (lista) {
+      lista = lista.filter(x => (!o.ini || x.data >= o.ini) && (!o.fim || x.data <= o.fim)).sort((a, b) => a.data < b.data ? -1 : 1);
+      const boas = lista.filter(x => +x.cobertura >= +o.cob && x.media !== null && x.media !== undefined), pr = per(o.ini, o.fim);
+      if (!lista.length) h += `<p class="hint">NDVI: nenhuma imagem baixada ${pr || 'para este talhão'}. Baixe as imagens em Monitoramento › NDVI.</p>`;
+      else {
+        if (o.graf) {
+          const ops = await cadReq('GET', `/talhoes/${t.id}/operacoes`).catch(() => []);
+          const top = boas.reduce((m, x) => !m || +x.media > +m.media ? x : m, null), ult = boas[boas.length - 1];
+          h += `<div class="rel-bloco"><h3>Evolução do NDVI <small>${pr || 'todas as imagens'}</small></h3><div class="rel-ndvi-graf">${moGrafico(lista, ops, null)}</div>
+            <p class="hint">${lista.length} imagem(ns) · ${boas.length} com ≥ ${o.cob}% do talhão sem nuvem${top ? ` · maior NDVI médio ${fmt(+top.media, 2)} em ${dataBRm(top.data)}` : ''}${ult && ult !== top ? ` · mais recente ${fmt(+ult.media, 2)} em ${dataBRm(ult.data)}` : ''}</p></div>`;
+        }
+        const sel = o.mapas === 'todas' ? boas : o.mapas === 'ultima' ? boas.slice(-1) : [];
+        const lim = sel.slice(-24);
+        if (o.mapas !== 'nenhum' && !sel.length) h += `<p class="hint">NDVI: nenhuma imagem ${pr} com ≥ ${o.cob}% do talhão sem nuvem para os mapas.</p>`;
+        if (lim.length) {
+          const grades = [];
+          for (const x of lim) { try { grades.push(await cadReq('GET', `/ndvi/${x.id}`)); } catch (_) {} }
+          const figs = modo => grades.map(g => {
+            const u = moB64(g.grade), val = k => u[k] === 255 ? null : u[k] / 127 - 1; let mn = +g.p10, mx = +g.p90; if (!(mx > mn)) { mn = +g.minimo; mx = +g.maximo; }
+            const im = moImagem(g.bbox, g.largura, g.altura, k => { const v = val(k); return v === null ? null : modo === 'abs' ? moNdviCls(v)[1] : fvFaixa(v, mn, mx); });
+            return mini(relSvgCampo(im.imagem, []), `<b>${dataBRm(g.data)}</b> · NDVI ${fmt(+g.media, 2)}${modo === 'var' ? ` <small>(${fmt(mn, 2)}–${fmt(mx, 2)})</small>` : ''}${+g.cobertura < 99 ? ` <small>· ${fmt(100 - g.cobertura, 0)}% sem dado</small>` : ''}`);
+          }).join('');
+          const nota = sel.length > lim.length ? `<p class="hint">Mostrando as ${lim.length} imagens mais recentes de ${sel.length}.</p>` : '';
+          if (o.escala !== 'var') h += `<div class="rel-bloco"><h3>Mapas de NDVI <small>escala fixa</small></h3><div class="rel-minis">${figs('abs')}</div>${relLegenda(MO_NDVI_CLS.map(c => [c[1], c[2]]))}${nota}</div>`;
+          if (o.escala !== 'abs') h += `<div class="rel-bloco"><h3>Mapas de NDVI <small>variabilidade dentro do talhão</small></h3><div class="rel-minis">${figs('var')}</div>${relRampa(Array.from({ length: FV_FAIXAS }, (_, k) => interpolarCor(RAMP_NEUTRO, (k + .5) / FV_FAIXAS)), 'menor NDVI da data', 'maior NDVI da data')}
+            <p class="hint">Cada data na sua própria escala, do 10º ao 90º percentil do talhão (valores entre parênteses), em ${FV_FAIXAS} faixas — mostra onde a lavoura está melhor ou pior naquele dia.</p>${o.escala === 'var' ? nota : ''}</div>`;
+        }
+        if (o.tab) h += `<div class="rel-bloco"><h3>Imagens de NDVI <small>Sentinel-2, 10 m</small></h3>${relTab(['Data', 'Satélite', 'NDVI médio', 'Mediana', '10º–90º perc.', 'D.P.', 'Talhão sem dado'],
+          lista.map(x => [dataBRm(x.data) + (+x.cobertura < +o.cob ? ' <small class="hint">(nuvem)</small>' : ''), escHtml((x.satelite || '').replace('sentinel-', 'Sentinel-')), x.media !== null ? fmt(+x.media, 2) : '—', x.mediana !== null ? fmt(+x.mediana, 2) : '—',
+            x.p10 !== null ? `${fmt(+x.p10, 2)}–${fmt(+x.p90, 2)}` : '—', x.desvio !== null ? fmt(+x.desvio, 2) : '—', fmt(100 - x.cobertura, 0) + '%']), [2, 3, 4, 5, 6])}</div>`;
+      }
+    }
+  }
+  if (REL.sec.mo_col) {
+    const o = REL.colh; let cols = null;
+    try { cols = await cadReq('GET', `/talhoes/${t.id}/colheita`); } catch (e) { h += `<p class="hint">Colheita: ${escHtml(e.message)}</p>`; }
+    if (cols) {
+      cols = (o.escopo === 'safra' ? cols.filter(c => c.safra_nome === REL.safra) : cols).sort((a, b) => (a.data || '') < (b.data || '') ? -1 : 1);
+      if (!cols.length) h += `<p class="hint">Colheita: nenhum mapa ${o.escopo === 'safra' ? 'na safra ' + escHtml(REL.safra) : 'para este talhão'}. Envie o arquivo da colheitadeira em Monitoramento › Mapas de colheita.</p>`;
+      for (const c of cols) {
+        if (!o.var && !o.media && !o.resumo) break;
+        const tit = `${escHtml(c.nome)} <small>${[c.cultura, c.safra_nome ? 'safra ' + c.safra_nome : '', c.data ? dataBRm(c.data) : ''].filter(Boolean).map(escHtml).join(' · ')}</small>`;
+        let g = null;
+        if (o.var || o.media) { try { g = await cadReq('GET', `/colheita/${c.id}`); } catch (_) {} }
+        const med = +c.media, mn = +c.p05, mx = +c.p95, inf = (g && g.info) || c.info || {};
+        if (g && g.grade) {
+          const b = moB64(g.grade), u = new Uint16Array(b.buffer, b.byteOffset, b.byteLength / 2), val = k => u[k] === 65535 ? null : u[k];
+          if (o.var) { const im = moImagem(g.bbox, g.largura, g.altura, k => { const v = val(k); return v === null ? null : fvFaixa(v, mn, mx); });
+            h += `<div class="rel-bloco rel-meia"><h3>${tit}</h3>${relSvgCampo(im.imagem, [])}${fvRampaHtml(moSc(mn), moSc(mx), 1, 'sc/ha', 'rel-rampa')}<p class="hint">Variabilidade do 5º ao 95º percentil, em ${FV_FAIXAS} faixas · grade de 10 m.</p></div>`; }
+          if (o.media) { const im = moImagem(g.bbox, g.largura, g.altura, k => { const v = val(k); return v === null ? null : MO_REL.find(r => 100 * v / med < r[0])[1]; });
+            const ar = MO_REL.map(() => 0); let n = 0; for (let k = 0; k < u.length; k++) { const v = val(k); if (v === null) continue; n++; ar[MO_REL.findIndex(r => 100 * v / med < r[0])]++; }
+            h += `<div class="rel-bloco rel-meia"><h3>${o.var ? `${escHtml(c.nome)} <small>em relação à média</small>` : tit}</h3>${relSvgCampo(im.imagem, [])}${relLegenda(MO_REL.map((r, i) => [r[1], r[2], n ? fmt(100 * ar[i] / n, 0) + '%' : '']))}<p class="hint">Média do talhão: ${fmt(moSc(med), 1)} sc/ha (${fmt(med / 1000, 2)} t/ha).</p></div>`; }
+        }
+        if (o.resumo) h += `<div class="rel-bloco"><h3>${o.var || o.media ? `Resumo — ${escHtml(c.nome)}` : tit}</h3><dl class="rel-dl rel-dl-col">
+            <dt>Produtividade média</dt><dd>${fmt(moSc(med), 1)} sc/ha · ${fmt(med / 1000, 2)} t/ha</dd><dt>Faixa (5º–95º perc.)</dt><dd>${fmt(moSc(mn), 1)} a ${fmt(moSc(mx), 1)} sc/ha</dd>
+            <dt>C.V.</dt><dd>${fmt(+c.cv, 0)}%</dd>${c.umidade !== null && c.umidade !== undefined ? `<dt>Umidade média</dt><dd>${fmt(+c.umidade, 1)}%</dd>` : ''}
+            <dt>Área com dado</dt><dd>${fmt(+c.area_colhida, 1)} ha${inf.area_talhao ? ` de ${fmt(inf.area_talhao, 1)} ha` : ''}</dd>
+            <dt>Produção estimada</dt><dd>${fmt(med * (+c.area_colhida || 0) / 1000, 1)} t · ${fmt(moSc(med) * (+c.area_colhida || 0), 0)} sc</dd>
+            <dt>Pontos</dt><dd>${inf.pontos_validos || '—'} válidos de ${inf.pontos_lidos || '—'} lidos${(inf.filtros || []).filter(f => f[1]).length ? ' · removidos: ' + inf.filtros.filter(f => f[1]).map(f => `${escHtml(f[0])} ${f[1]}`).join(', ') : ''}</dd>
+            <dt>Arquivo</dt><dd>${escHtml(c.arquivo || '—')}${inf.campo_prod ? ` · campo ${escHtml(inf.campo_prod)} (${escHtml(inf.unidade_arquivo || '')})` : ''}</dd></dl></div>`;
+      }
+      if (o.escopo === 'todas' && o.comp && cols.length > 1) {
+        const m0 = cols.reduce((a, c) => a + +c.media, 0) / cols.length;
+        h += `<div class="rel-bloco"><h3>Comparativo entre safras</h3>${relTab(['Safra', 'Mapa', 'Cultura', 'Data', 'sc/ha', 't/ha', 'C.V.', 'Área (ha)'],
+          cols.map(c => [escHtml(c.safra_nome || '—'), escHtml(c.nome), escHtml(c.cultura || '—'), c.data ? dataBRm(c.data) : '—', fmt(moSc(+c.media), 1), fmt(+c.media / 1000, 2), fmt(+c.cv, 0) + '%', fmt(+c.area_colhida, 1)]), [4, 5, 6, 7])}
+          <p class="hint">Culturas diferentes não são comparáveis pela produtividade absoluta; compare a mesma cultura entre safras.</p></div>`;
+      }
+    }
+  }
+  return h;
+}
 async function relMontar(){
   REL._geoProd = null;
   const { p } = relCtx(), tals = relTalhoesDisp().filter(t => REL.talhoes.has(t.id));
@@ -4726,17 +4830,18 @@ async function relMontar(){
 
   // ---- por talhão ----
   const SOLO_LAB = ['fs_textura', 'fs_densidade', 'fs_agua', 'bs_bioas', 'bs_biomassa', 'bs_carbono'];
-  const precisaApp = REL.sec.ap_resumo || REL.sec.ap_fert || REL.sec.ap_calagem || REL.sec.ap_diag || REL.sec.ap_relevo || REL.sec.ap_presc || REL.sec.fs_comp || REL.sec.bs_campo || SOLO_LAB.some(k => REL.sec[k]);
+  const precisaApp = REL.sec.mo_ndvi || REL.sec.mo_col || REL.sec.ap_resumo || REL.sec.ap_fert || REL.sec.ap_calagem || REL.sec.ap_diag || REL.sec.ap_relevo || REL.sec.ap_presc || REL.sec.fs_comp || REL.sec.bs_campo || SOLO_LAB.some(k => REL.sec[k]);
   const algoTalhao = precisaApp || REL.sec.mj_ops || REL.sec.mj_suc || REL.sec.tr_proj;
   const salvo = { DATA, GEO };
   try {
     if (algoTalhao) for (const t of tals) {
       const safras = await cadReq('GET', `/talhoes/${t.id}/safras`), sf = safras.find(s => s.nome === REL.safra);
-      const cx = { fert: '', diag: '', presc: '', relevo: '', fisica: '', biologia: '', sucessao: '', manejo: '', terraco: '' };
+      const cx = { fert: '', diag: '', presc: '', relevo: '', fisica: '', biologia: '', monit: '', sucessao: '', manejo: '', terraco: '' };
       if (precisaApp) {
         const app = await cadReq('GET', `/talhoes/${t.id}/app${sf ? '?safra_id=' + sf.id : ''}`);
         DATA = { talhao: app.talhao, samples: app.samples, elements_meta: app.elements_meta, limites: app.limites || {} }; GEO = app.geo;
         const temAmostras = DATA.samples.length > 0;
+        if (REL.sec.mo_ndvi || REL.sec.mo_col) cx.monit = await relMonitoramento(t);
         if (!temAmostras && (REL.sec.ap_resumo || REL.sec.ap_fert || REL.sec.ap_calagem || REL.sec.ap_diag)) cx.fert += `<p class="hint">Sem amostras de solo ${sf ? 'na safra ' + escHtml(REL.safra) : '(o talhão não tem a safra ' + escHtml(REL.safra) + ')'}.</p>`;
         if (temAmostras && REL.sec.ap_resumo) {
           const lin = Object.keys(DATA.elements_meta).filter(a => !ehElevacao(a)).sort().map(a => { const v = DATA.samples.map(s => sampleValue(s, a)).filter(x => x !== null && x !== undefined);
@@ -4839,8 +4944,8 @@ async function relMontar(){
       const BOX = [['fert', 'Fertilidade', 'Amostragem de solo e mapas de fertilidade'], ['diag', 'Diagnóstico', 'Necessidade de correção (calagem e P/K até a classe Alto)'],
         ['presc', 'Prescrição', 'Prescrições salvas para a safra'], ['relevo', 'Relevo', 'Superfície, declividade e classes de relevo'],
         ['fisica', 'Física do solo', 'Compactação, textura, densidade e porosidade, água'], ['biologia', 'Biologia do solo', 'Enzimas, biomassa, carbono e indicadores de campo'],
-        ['sucessao', 'Sucessão de culturas e manejo', 'Culturas e operações de manejo ao longo das safras'], ['manejo', 'Manejo', ''], ['terraco', 'Terraceamento', '']].filter(([k]) => cx[k]);
-      h += `<section class="rel-sec rel-talhao">${BOX.map(([k, tit, sub], i) => `<div class="rel-box rel-box-${k} ${i && REL.paginas && (['fert', 'diag', 'presc'].includes(k) || (['terraco', 'relevo', 'fisica', 'biologia'].includes(k) && cx[k].includes('<svg')) || k === 'sucessao') ? 'rel-pag' : ''}">
+        ['monit', 'Monitoramento', 'NDVI por satélite e mapas de colheita'], ['sucessao', 'Sucessão de culturas e manejo', 'Culturas e operações de manejo ao longo das safras'], ['manejo', 'Manejo', ''], ['terraco', 'Terraceamento', '']].filter(([k]) => cx[k]);
+      h += `<section class="rel-sec rel-talhao">${BOX.map(([k, tit, sub], i) => `<div class="rel-box rel-box-${k} ${i && REL.paginas && (['fert', 'diag', 'presc'].includes(k) || (['terraco', 'relevo', 'fisica', 'biologia', 'monit'].includes(k) && cx[k].includes('<svg')) || k === 'sucessao') ? 'rel-pag' : ''}">
           <div class="rel-box-cab"><div><span class="rel-box-tal">${escHtml(t.nome)} · ${escHtml(t.faz.nome)} · ${fmt(t.area_ha, 2)} ha</span><h2>${tit}</h2>${sub ? `<small>${sub}</small>` : ''}</div></div>
           <div class="rel-grade">${cx[k]}</div></div>`).join('') || `<h2>${escHtml(t.nome)}</h2><p class="hint">Nada selecionado para este talhão.</p>`}</section>`;
     }
