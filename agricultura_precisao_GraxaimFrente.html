@@ -697,6 +697,7 @@
   .rel-ndvi-graf{ max-width:720px; } .rel-ndvi-graf .mo-graf{ width:100%; height:auto; }
   .rel-sub .rel-datas{ display:flex; gap:8px; flex-wrap:wrap; } .rel-sub .rel-datas .field{ flex:1 1 120px; margin:0 0 4px; }
   .rel-dl-col{ grid-template-columns:max-content 1fr; }
+  .sem-leg i.sem-man{ width:9px; height:9px; border-radius:50%; background:#C0392B; }
 </style>
 </head>
 <body>
@@ -1372,6 +1373,7 @@ class MapView {
     if (this.o.sem && T.sem) {
       for (const L of T.sem.linhas) { path(L.pts); ctx.strokeStyle = L.tipo === 'passada' ? C_PASS : L.tipo === 'bordadura' ? C_BORDA : C_ARR; ctx.lineWidth = L.tipo === 'arremate' ? 1.6 : 1.3; ctx.setLineDash(L.tipo === 'arremate' ? [4, 3] : []); ctx.stroke(); }
       ctx.setLineDash([]);
+      for (const [mu, mv] of (T.sem.manobras || [])) { const [x, y] = this.toS(mu, mv); ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fillStyle = '#C0392B'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke(); }
       if (T.sem.ref === 'curva') { const m = semP().mestra; if (m) { const [x, y] = this.toS(m[0], m[1]); ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = C_PASS; ctx.stroke(); } }
     }
     this.scalebar(ctx);
@@ -1428,6 +1430,71 @@ class MapView {
 function mountMap(id, opts) { const host = document.getElementById(id); if (!host) return; T.map = new MapView(host, opts); requestAnimationFrame(() => T.map && T.map.resize()); }
 const redraw = () => { if (T.map && T.map.host.isConnected) { T.map.legend(); T.map.draw(); } };
 
+/* ---------- linhas até a divisa do talhão ----------
+   O MDT guardado é recortado pelo talhão (cotas só nas células com centro dentro), então as curvas paravam
+   até ~1 célula antes da divisa (30 m no SRTM). Para traçar, usamos uma cópia do MDT estendida algumas células
+   para fora por extrapolação linear do terreno, e depois cortamos cada linha exatamente no contorno do talhão. */
+function demTraco(dem) {
+  dem = dem || T.dem; if (!dem) return dem;
+  if (dem._x) return dem._x;
+  const { w, h } = dem, z = Float32Array.from(dem.z), n = Math.max(3, Math.ceil(6 / dem.cell));
+  const at = (i, j) => (i < 0 || j < 0 || i >= w || j >= h) ? NaN : z[j * w + i];
+  const V8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  for (let it = 0; it < n; it++) {
+    const novos = [];
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const k = j * w + i; if (z[k] === z[k]) continue;
+      let sm = 0, c = 0;
+      for (const [di, dj] of V8) { const a = at(i + di, j + dj); if (a !== a) continue; const b = at(i + 2 * di, j + 2 * dj); sm += b === b ? 2 * a - b : a; c++; }
+      if (c) novos.push(k, sm / c);
+    }
+    if (!novos.length) break;
+    for (let q = 0; q < novos.length; q += 2) z[novos[q]] = novos[q + 1];
+  }
+  Object.defineProperty(dem, '_x', { value: { ...dem, z }, enumerable: false, configurable: true });
+  return dem._x;
+}
+function dentroContorno(p, g) {
+  let c = false;
+  for (let a = 0, b = g.length - 1; a < g.length; b = a++) { const [xa, ya] = g[a], [xb, yb] = g[b]; if ((ya > p[1]) !== (yb > p[1]) && p[0] < xa + (p[1] - ya) * (xb - xa) / (yb - ya)) c = !c; }
+  return c;
+}
+// corta a polilinha (coordenadas do MDT) pelo contorno do talhão: devolve os trechos de dentro, com as
+// pontas exatamente sobre a divisa. Cada trecho guarda o intervalo de vértices de origem (k0..k1).
+function cortarNoContorno(pts, g, iniDentro) {
+  g = g || T.outline; if (!g || g.length < 4 || pts.length < 2) return [{ pts: pts.slice(), k0: 0, k1: pts.length - 1, fechado: false }];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of g) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const out = []; let cur = (iniDentro ?? dentroContorno(pts[0], g)) ? { pts: [pts[0]], k0: 0 } : null, cortou = false;
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1], b = pts[k], ts = [];
+    if (!(Math.max(a[0], b[0]) < x0 || Math.min(a[0], b[0]) > x1 || Math.max(a[1], b[1]) < y0 || Math.min(a[1], b[1]) > y1)) {
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      for (let e = 1; e < g.length; e++) {
+        const c = g[e - 1], d = g[e], ex = d[0] - c[0], ey = d[1] - c[1], den = dx * ey - dy * ex; if (!den) continue;
+        const t = ((c[0] - a[0]) * ey - (c[1] - a[1]) * ex) / den, u = ((c[0] - a[0]) * dy - (c[1] - a[1]) * dx) / den;
+        if (t > 1e-6 && t <= 1 && u >= 0 && u < 1) ts.push(t);
+      }
+      ts.sort((p, q) => p - q);
+    }
+    for (const t of ts) {
+      const P = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; cortou = true;
+      if (cur) { cur.pts.push(P); cur.k1 = k - 1; out.push(cur); cur = null; } else cur = { pts: [P], k0: k };
+    }
+    if (cur && !(ts.length && ts[ts.length - 1] > 1 - 1e-6)) cur.pts.push(b);
+  }
+  if (cur) { cur.k1 = pts.length - 1; out.push(cur); }
+  const a = pts[0], z = pts[pts.length - 1], fechado = !cortou && Math.hypot(a[0] - z[0], a[1] - z[1]) < 1e-6;
+  return out.filter(q => q.pts.length > 1).map(q => ({ ...q, fechado }));
+}
+// curvas de nível de uma cota, cortadas no contorno do talhão
+function curvasNoTalhao(cota, minLen) {
+  const dx = demTraco(), out = [];
+  for (const pc of TC.contour(dx, cota)) for (const q of cortarNoContorno(pc.pts)) {
+    const len = TC.lenM(T.dem, q.pts); if (len >= (minLen || 0)) out.push({ pts: q.pts, len, closed: q.fechado && pc.closed });
+  }
+  return out.sort((a, b) => b.len - a.len);
+}
+
 /* ---------- linhas ---------- */
 const sortedLines = () => L_().slice().sort((a, b) => b.cota - a.cota || a.id.localeCompare(b.id));
 const renumber = () => sortedLines().forEach((L, k) => L.n = k + 1);
@@ -1440,7 +1507,14 @@ function decideMisto(pc) {
 function shapeLine(L, pc) {
   const d = T.dem; L.err = null;
   if (L.tipo === 'nivel') { L.pts = TC.simplify(d, pc.pts, 0.15); L.crest = 0; L.reason = []; L.closed = pc.closed; return; }
-  const r = TC.traceFromPiece(d, pc, L.cota, L.grad, L.sentido, P().maxLen);
+  const r = TC.traceFromPiece(demTraco(d), pc, L.cota, L.grad, L.sentido, P().maxLen);
+  // o traçado segue além da divisa (MDT estendido): fica o trecho de dentro que contém o início (ou a crista)
+  { const ref = r.crest > 0 ? r.crest : 0, pcs = cortarNoContorno(r.pts, null, true), q = pcs.find(x => x.k0 <= ref && ref <= x.k1) || pcs[0];
+    if (q && pcs.length && (pcs.length > 1 || q.pts.length !== r.pts.length)) {
+      const off = q.k0 === 0 ? 0 : 1;   // o trecho que começa num corte tem um ponto a mais (o da divisa) antes de k0
+      r.crest = r.crest > 0 ? Math.max(0, Math.min(q.pts.length - 1, r.crest - q.k0 + off)) : 0; r.pts = q.pts;
+      r.reason = r.reason.map(x => x === 'sem_solucao' ? x : 'borda');
+    } }
   if (r.crest > 0) { const a = TC.simplify(d, r.pts.slice(0, r.crest + 1), 0.1), b = TC.simplify(d, r.pts.slice(r.crest), 0.1); L.pts = a.concat(b.slice(1)); L.crest = a.length - 1; }
   else { L.pts = TC.simplify(d, r.pts, 0.1); L.crest = 0; }
   L.reason = r.reason; L.closed = false;
@@ -1448,7 +1522,7 @@ function shapeLine(L, pc) {
 }
 function newLine(tipo, cota, pc, ev) { const p = P(); const L = { id: uid(), tipo, cota, grad: p.grad, sentido: p.sentido, seed: midPt(pc.pts), ev: ev || null, pts: [], crest: 0, reason: [] }; shapeLine(L, pc); return L; }
 function regen(L) {
-  const pcs = TC.contour(T.dem, L.cota).filter(q => q.len >= 10);
+  const pcs = curvasNoTalhao(L.cota, 10);
   if (!pcs.length) { L.pts = []; L.err = 'A cota está fora do terreno'; return; }
   let best = pcs[0];
   if (L.seed) { let bd = Infinity; for (const q of pcs) { const dd = TC.distPtPoly(T.dem, L.seed, q.pts); if (dd < bd) { bd = dd; best = q; } } }
@@ -1460,8 +1534,7 @@ function redo() { if (!T.redo.length) return; T.undo.push(JSON.stringify(L_()));
 function generateAll() {
   const d = T.dem, p = P(); pushUndo();
   const out = [];
-  for (const lv of TC.computeLevels(d, p)) for (const pc of TC.contour(d, lv.cota)) {
-    if (pc.len < p.minLen) continue;
+  for (const lv of TC.computeLevels(d, p)) for (const pc of curvasNoTalhao(lv.cota, p.minLen)) {
     out.push(newLine(T.proj.tipo === 'misto' ? decideMisto(pc) : T.proj.tipo, lv.cota, pc, lv.ev));
   }
   T.proj.estado = out; T.sel = null; afterLines();
@@ -1739,7 +1812,7 @@ function onMapClick(u, v, x, y) {
   if (T.step !== 'demarcacao') return;
   if (T.mode === 'add') {
     const z = TC.zAt(T.dem, u, v); if (z !== z) return toastT('Clique dentro do talhão');
-    const cota = Math.round(z * 100) / 100, pcs = TC.contour(T.dem, cota).filter(q => q.len >= 10);
+    const cota = Math.round(z * 100) / 100, pcs = curvasNoTalhao(cota, 10);
     if (!pcs.length) return toastT('Não há curva nessa cota');
     let best = pcs[0], bd = Infinity; for (const q of pcs) { const dd = TC.distPtPoly(T.dem, [u, v], q.pts); if (dd < bd) { bd = dd; best = q; } }
     pushUndo(); const L = newLine(T.proj.tipo === 'misto' ? decideMisto(best) : T.proj.tipo, cota, best, null);
@@ -1902,7 +1975,7 @@ window.addEventListener('beforeunload', e => {
    (usa o mesmo MDT dele) ou uma curva de nível mestra. As passadas da plantadeira são isolinhas do campo de distâncias
    euclidianas até a referência, a k × largura de trabalho — paralelas por construção, sem laços nem cruzamentos.
    A bordadura (cabeceira) é a isolinha da distância até a divisa do talhão. Trechos curtos viram "arremates". */
-const SEM_DEF = { linhas: 20, esp: 0.45, largura: 0, sobre: true, largTerr: 6, bordas: 2, minLen: 40, mestra: null };
+const SEM_DEF = { linhas: 20, esp: 0.45, largura: 0, sobre: true, largTerr: 6, bordas: 2, minLen: 40, raio: 8, mestra: null };
 const C_PASS = '#1E7B34', C_BORDA = '#8A5A2B', C_ARR = '#D9822B';
 const SN = { proj: null, refLinhas: [], refNome: '', terrs: [], msg: '', saveState: 'ok', saveT: null, pendRes: false };
 const semP = () => SN.proj.parametros;
@@ -1923,6 +1996,109 @@ function edt2(f, W, H) {
   const out = new Float32Array(W * H);
   for (let y = 0; y < H; y++) { for (let x = 0; x < W; x++) fl[x] = g[y * W + x]; linha(W); for (let x = 0; x < W; x++) out[y * W + x] = Math.sqrt(d[x]); }
   return out;
+}
+/* Suavização para a máquina conseguir seguir a linha: nenhuma curva com raio menor que o raio mínimo de giro.
+   A linha é reamostrada a cada ~R/6 m; onde o raio (círculo por três pontos a ~R/3 de distância) fica abaixo de R,
+   o trecho é suavizado (laplaciano local) até abrir a curva. Grampos que não abrem — a volta em torno da ponta de
+   um terraço com raio menor que R — são cortados: a linha vira duas passadas e o ponto entra como manobra. */
+function semRaio(a, b, c) { const ab = Math.hypot(b[0] - a[0], b[1] - a[1]), bc = Math.hypot(c[0] - b[0], c[1] - b[1]), ca = Math.hypot(a[0] - c[0], a[1] - c[1]);
+  const ar2 = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])); return ar2 < 1e-12 ? Infinity : ab * bc * ca / (2 * ar2); }
+function semReamostra(P, ds, fechado) {
+  const out = [P[0]]; let resto = 0;
+  for (let k = 1; k < P.length; k++) { const a = P[k - 1], b = P[k], L = Math.hypot(b[0] - a[0], b[1] - a[1]); let t = ds - resto;
+    while (t <= L) { out.push([a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L]); t += ds; } resto = L - (t - ds); }
+  const z = P[P.length - 1], u = out[out.length - 1];
+  if (fechado) { if (Math.hypot(z[0] - u[0], z[1] - u[1]) < ds * .5) out.pop(); }   // laço: sem repetir o primeiro ponto
+  else if (Math.hypot(z[0] - u[0], z[1] - u[1]) > 1e-9) out.push(z);
+  return out;
+}
+// eixo de um laço fino: pontas = par de pontos mais distantes; média das duas metades reamostradas
+function semEixoLente(P, largMax) {
+  const n = P.length; if (n < 8) return null;
+  const longe = i => { let b = i, bd = -1; for (let k = 0; k < n; k++) { const d = Math.hypot(P[k][0] - P[i][0], P[k][1] - P[i][1]); if (d > bd) { bd = d; b = k; } } return b; };
+  const a = longe(longe(0)), b = longe(a);
+  const ida = [], volta = []; for (let k = a; ; k = (k + 1) % n) { ida.push(P[k]); if (k === b) break; } for (let k = a; ; k = (k - 1 + n) % n) { volta.push(P[k]); if (k === b) break; }
+  const N = Math.max(ida.length, volta.length), rs = Q => { const L = [0]; for (let k = 1; k < Q.length; k++) L.push(L[k - 1] + Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]));
+    const out = []; for (let i = 0; i < N; i++) { const t = L[L.length - 1] * i / (N - 1); let k = 1; while (k < L.length - 1 && L[k] < t) k++; const f = (t - L[k - 1]) / ((L[k] - L[k - 1]) || 1); out.push([Q[k - 1][0] + (Q[k][0] - Q[k - 1][0]) * f, Q[k - 1][1] + (Q[k][1] - Q[k - 1][1]) * f]); } return out; };
+  const A = rs(ida), B = rs(volta);
+  let larg = 0; for (let i = 0; i < N; i++) larg = Math.max(larg, Math.hypot(A[i][0] - B[i][0], A[i][1] - B[i][1]));
+  const comp = Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]);
+  if (larg > comp * 0.5 || (largMax && larg > largMax)) return null;   // não é fino: é uma volta de verdade (ex.: em torno de um morro)
+  return A.map((p, i) => [(p[0] + B[i][0]) / 2, (p[1] + B[i][1]) / 2]);
+}
+// tira bicos (o traçado volta sobre si mesmo: giro > 120° num vértice) — artefato da isolinha, não curva real
+function semDespica(P, fechado) {
+  let Q = P.slice();
+  if (fechado && Q.length > 3) Q.pop();
+  for (let it = 0; it < 60; it++) {
+    const n = Q.length; if (n < 4) break;
+    const fora = new Uint8Array(n); let k = 0;
+    for (let i = fechado ? 0 : 1; i < (fechado ? n : n - 1); i++) {
+      const a = Q[(i - 1 + n) % n], b = Q[i], c = Q[(i + 1) % n], ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1];
+      const nu = Math.hypot(ux, uy), nv = Math.hypot(vx, vy);
+      if (nu < 1e-9 || nv < 1e-9 || (ux * vx + uy * vy) / (nu * nv) < -0.5) { if (!fora[(i - 1 + n) % n]) { fora[i] = 1; k++; } }
+    }
+    if (!k) break;
+    Q = Q.filter((_, i) => !fora[i]);
+  }
+  if (fechado) Q.push(Q[0]);
+  return Q;
+}
+function semSuavizaRaio(ptsG, R) {
+  const d = T.dem, sx = d.dxm, sy = d.dym, a0 = ptsG[0], z0 = ptsG[ptsG.length - 1];
+  const fechado = ptsG.length > 3 && Math.hypot((a0[0] - z0[0]) * sx, (a0[1] - z0[1]) * sy) < 1e-6;
+  const ds = Math.max(0.4, Math.min(3, R / 6));
+  if (R > 0 && fechado && !ptsG._eixo) {   // laço mais estreito que uma volta da máquina (2R): vira uma passada pelo eixo
+    const e = semEixoLente(semReamostra(ptsG.map(([u, v]) => [u * sx, v * sy]), Math.min(ds, 1), true), 2 * R);
+    if (e) { const g = e.map(([x, y]) => [x / sx, y / sy]); g._eixo = true; return semSuavizaRaio(g, R); }
+  }
+  let P = semDespica(semReamostra(semDespica(ptsG.map(([u, v]) => [u * sx, v * sy]), fechado), ds, fechado), fechado);
+  const n = P.length, m = Math.max(1, Math.round(R / (3 * ds)));
+  const volta = i => fechado ? (i + n) % n : i;
+  const raioEm = (Q, i) => { if (!fechado && (i - m < 0 || i + m >= n)) return Infinity; return semRaio(Q[volta(i - m)], Q[i], Q[volta(i + m)]); };
+  if (R <= 0) return { pecas: [ptsG], manobras: [] };
+  if (n < 2 * m + 3) {   // trecho curto demais para fazer curva com esse raio: vai reto, de ponta a ponta
+    if (fechado) return { pecas: [], manobras: [] };
+    const a = P[0], z = P[P.length - 1]; return { pecas: Math.hypot(z[0] - a[0], z[1] - a[1]) > 1 ? [[[a[0] / sx, a[1] / sy], [z[0] / sx, z[1] / sy]]] : [], manobras: [] };
+  }
+  const mk = new Uint8Array(n);
+  for (let it = 0; it < 400; it++) {
+    mk.fill(0); let algum = false;
+    for (let i = 0; i < n; i++) if (raioEm(P, i) < R * 0.98) { algum = true; for (let j = i - m; j <= i + m; j++) { const q = volta(j); if (q >= 0 && q < n) mk[q] = 1; } }
+    if (!algum) break;
+    const Q = P.map(p => p.slice());
+    for (let i = 0; i < n; i++) { if (!mk[i] || (!fechado && (i === 0 || i === n - 1))) continue;
+      const a = P[volta(i - 1)], b = P[volta(i + 1)]; Q[i][0] += .5 * ((a[0] + b[0]) / 2 - P[i][0]); Q[i][1] += .5 * ((a[1] + b[1]) / 2 - P[i][1]); }
+    P = Q;
+  }
+  // o que ficou abaixo do raio: grampos (> 100° de giro no trecho) são cortados; o resto fica, é curva suave
+  const ruim = new Uint8Array(n); for (let i = 0; i < n; i++) if (raioEm(P, i) < R * 0.9) ruim[i] = 1;
+  const cortes = [], manobras = [];
+  for (let i = 0; i < n; i++) {
+    if (!ruim[i] || ruim[volta(i - 1)] && (fechado || i > 0)) continue;
+    let j = i; while (j - i < n && ruim[volta(j + 1)] && (fechado || j + 1 < n)) j++;
+    const ia = Math.max(fechado ? i - m : 0, i - m), jb = fechado ? j + m : Math.min(n - 1, j + m);
+    const A = P[volta(ia)], A2 = P[volta(ia + 1)], B = P[volta(jb - 1)], B2 = P[volta(jb)];
+    let giro = Math.abs(Math.atan2(B2[1] - B[1], B2[0] - B[0]) - Math.atan2(A2[1] - A[1], A2[0] - A[0])); if (giro > Math.PI) giro = 2 * Math.PI - giro;
+    if (giro > 100 * Math.PI / 180) { cortes.push([ia, jb]); const c = P[volta((ia + jb) >> 1)]; manobras.push([c[0] / sx, c[1] / sy]); }
+    i = j;
+  }
+  const paraG = Q => Q.map(([x, y]) => [x / sx, y / sy]);
+  // laço estreito (lente no meio da faixa) que não dá para fazer como volta: vira uma passada só, pelo eixo da lente
+  if (fechado && cortes.length && !ptsG._eixo) {
+    const eixo = semEixoLente(P);
+    if (eixo) { const e = paraG(eixo); e._eixo = true; return semSuavizaRaio(e, R); }
+  }
+  if (!cortes.length) { const Q = fechado ? P.concat([P[0]]) : P; return { pecas: [paraG(Q)], manobras }; }
+  // monta as peças entre os cortes
+  const pecas = [];
+  if (fechado) {
+    for (let c = 0; c < cortes.length; c++) { const ini = cortes[c][1], fim = cortes[(c + 1) % cortes.length][0] + (c + 1 === cortes.length ? n : 0);
+      const Q = []; for (let i = ini; i <= fim; i++) Q.push(P[volta(i)]); if (Q.length > 1) pecas.push(paraG(Q)); }
+  } else {
+    let ini = 0; for (const [a, b] of cortes) { if (a > ini) pecas.push(paraG(P.slice(ini, a + 1))); ini = b; } if (ini < n - 1) pecas.push(paraG(P.slice(ini)));
+  }
+  return { pecas, manobras };
 }
 function semSuaviza(pts, it = 2){ let p = pts; for (let n = 0; n < it; n++) { if (p.length < 3) return p; const q = [p[0]];
   for (let k = 1; k < p.length - 1; k++) q.push([(p[k - 1][0] + 2 * p[k][0] + p[k + 1][0]) / 4, (p[k - 1][1] + 2 * p[k][1] + p[k + 1][1]) / 4]); q.push(p[p.length - 1]); p = q; } return p; }
@@ -1948,7 +2124,7 @@ function semGerar(){
     let cota = NaN, perto = s.mestra;
     if (perto) cota = TC.zAt(d, perto[0], perto[1]);
     if (!(cota === cota)) { let su = 0, sv = 0; const o = T.outline || [[d.w / 2, d.h / 2]]; o.forEach(([u, v]) => { su += u; sv += v; }); perto = [su / o.length, sv / o.length]; cota = TC.zAt(d, perto[0], perto[1]); if (!(cota === cota)) cota = (d.zmin + d.zmax) / 2; }
-    const pcs = TC.contour(d, Math.round(cota * 100) / 100).filter(q => q.len > 20);
+    const pcs = curvasNoTalhao(Math.round(cota * 100) / 100, 20);
     if (!pcs.length) throw new Error('Não foi possível traçar a curva de nível mestra nesse ponto.');
     let best = pcs[0], bd = Infinity; for (const q of pcs) { const dd = TC.distPtPoly(d, perto, q.pts); if (dd < bd) { bd = dd; best = q; } }
     refs = [TC.simplify(d, best.pts, 0.15)]; refCota = cota;
@@ -1967,14 +2143,15 @@ function semGerar(){
     const a = pts[0], z = pts[pts.length - 1];
     if (pts.length > 4 && Math.hypot(a[0] - z[0], a[1] - z[1]) < 1e-6) { const m = pts.length >> 1; return TC.simplify(d, pts.slice(0, m + 1), 0.12).concat(TC.simplify(d, pts.slice(m), 0.12).slice(1)); }
     return TC.simplify(d, pts, 0.12); };
-  const limpa = pts => simp(semSuaviza(paraDem(pts), 2));
+  const R = Math.max(0, +s.raio || 0), manobras = [];
+  const limpa = pts => { const q = semSuavizaRaio(paraDem(pts), R); manobras.push(...q.manobras); return q.pecas.map(x => simp(x)).filter(x => x.length > 1); };
   const out = [];
   const sobre = ref === 'curva' || s.sobre, off0 = sobre ? W : s.largTerr / 2 + W / 2;
   let maxF = 0; for (let k = 0; k < N; k++) if (F[k] > maxF) maxF = F[k];
   // passada sobre a própria referência (terraço de base larga ou curva mestra), recortada pela bordadura
   if (sobre) for (const pts of refs) {
     let run = [];
-    const fecha = () => { if (run.length > 1) out.push({ tipo: 'passada', nivel: 0, pts: TC.simplify(d, run, 0.12) }); run = []; };
+    const fecha = () => { if (run.length > 1) for (const q of limpa(run.map(([u, v]) => [u * fx, v * fy]))) out.push({ tipo: 'passada', nivel: 0, pts: q }); run = []; };
     for (let k = 0; k < pts.length; k++) {
       const seg = k ? pts[k - 1] : pts[0], n = k ? Math.max(1, Math.ceil(Math.hypot((pts[k][0] - seg[0]) * d.dxm, (pts[k][1] - seg[1]) * d.dym) / r)) : 1;
       for (let t = k ? 1 : 0; t <= n; t++) { const u = seg[0] + (pts[k][0] - seg[0]) * t / n, v = seg[1] + (pts[k][1] - seg[1]) * t / n, i = Math.round(u * fx), j = Math.round(v * fy), q = j * GW + i;
@@ -1982,9 +2159,9 @@ function semGerar(){
     }
     fecha();
   }
-  for (let lv = off0, nivel = 1; lv < maxF; lv += W, nivel++) for (const pc of TC.contour(pseudo(F), lv)) if (pc.pts.length > 2) out.push({ tipo: 'passada', nivel, dist: lv, pts: limpa(pc.pts) });
+  for (let lv = off0, nivel = 1; lv < maxF; lv += W, nivel++) for (const pc of TC.contour(pseudo(F), lv)) if (pc.pts.length > 2) for (const q of limpa(pc.pts)) out.push({ tipo: 'passada', nivel, dist: lv, pts: q });
   if (nb) { const G = new Float32Array(N); for (let k = 0; k < N; k++) G[k] = mask[k] ? DB[k] * r : NaN;
-    for (let b = 0; b < nb; b++) for (const pc of TC.contour(pseudo(G), (b + 0.5) * W)) if (pc.pts.length > 2) out.push({ tipo: 'bordadura', nivel: b + 1, dist: (b + 0.5) * W, pts: limpa(pc.pts) }); }
+    for (let b = 0; b < nb; b++) for (const pc of TC.contour(pseudo(G), (b + 0.5) * W)) if (pc.pts.length > 2) for (const q of limpa(pc.pts)) out.push({ tipo: 'bordadura', nivel: b + 1, dist: (b + 0.5) * W, pts: q }); }
   for (const L of out) { L.len = TC.lenM(d, L.pts); if (L.tipo === 'passada' && L.len < s.minLen) L.tipo = 'arremate'; }
   // sobras menores que ~1,5 largura não justificam uma passada (lentes no meio da faixa)
   const minimo = Math.max(1.5 * W, 15), lst = out.filter(L => L.pts.length > 1 && (L.tipo === 'bordadura' ? L.len > 1 : L.len >= minimo));
@@ -1992,7 +2169,8 @@ function semGerar(){
   const cont = { passada: 0, bordadura: 0, arremate: 0 }; lst.forEach(L => { L.n = ++cont[L.tipo]; L.nome = { passada: 'P', bordadura: 'B', arremate: 'A' }[L.tipo] + L.n; });
   const soma = t => lst.filter(L => L.tipo === t).reduce((a, L) => a + L.len, 0);
   let nm = 0; for (let k = 0; k < N; k++) nm += mask[k]; const areaTal = nm * r * r / 1e4;
-  T.sem = { W, r, ref, cota: refCota, linhas: lst, areaTal, comp: { passada: soma('passada'), bordadura: soma('bordadura'), arremate: soma('arremate') }, n: cont };
+  for (const L of lst) L.raioMin = semRaioMin(L.pts);
+  T.sem = { W, r, R, manobras, ref, cota: refCota, linhas: lst, areaTal, comp: { passada: soma('passada'), bordadura: soma('bordadura'), arremate: soma('arremate') }, n: cont };
 }
 
 /* ---------- salvar ---------- */
@@ -2075,10 +2253,19 @@ function renderSem(host) {
     <div class="field"><label>Largura de trabalho (m)</label><input type="number" id="s-largura" min="0" step="0.05" value="${s.largura || ''}" placeholder="${nf(s.linhas * s.esp, 2)} (calculada)"></div>
     <h3 style="margin-top:12px">Cabeceira e arremates</h3>
     <div class="row"><div class="field"><label>Voltas de bordadura</label><input type="number" id="s-bordas" min="0" max="6" step="1" value="${s.bordas}"></div><div class="field"><label>Arremate se menor que (m)</label><input type="number" id="s-minLen" min="0" step="5" value="${s.minLen}"></div></div>
+    <div class="field"><label>Raio mínimo de curva da máquina (m)</label><input type="number" id="s-raio" min="0" step="0.5" value="${s.raio}"></div>
+    <p class="hint" style="margin-top:-4px">Raio de giro do conjunto trator + plantadeira trabalhando. As linhas são suavizadas para não ter curva mais fechada que isso; 0 = sem suavização.</p>
     <button class="btn" data-a="sem-gerar" style="width:100%">Gerar linhas de semeadura</button></div>
     <div class="card" id="semRes">${G ? semResumo(G) : '<p class="hint" style="margin:0">Defina a plantadeira e gere as linhas.</p>'}</div></div></div>`;
   semSaveState(SN.saveState);
   mountMap('trMap', { lines: false, sem: true, onClick: semClique });
+}
+// menor raio de curva da linha (m), medido como na suavização
+function semRaioMin(pts) {
+  const d = T.dem, R = Math.max(1, +semP().raio || 8), ds = Math.max(0.4, Math.min(3, R / 6)), m = Math.max(1, Math.round(R / (3 * ds)));
+  const P = semReamostra(pts.map(([u, v]) => [u * d.dxm, v * d.dym]), ds, false); let mn = Infinity;
+  for (let i = m; i + m < P.length; i++) mn = Math.min(mn, semRaio(P[i - m], P[i], P[i + m]));
+  return mn;
 }
 function semResumo(G) {
   const tot = G.comp.passada + G.comp.bordadura + G.comp.arremate;
@@ -2086,9 +2273,10 @@ function semResumo(G) {
     <div class="tr-kpis sem-kpis"><div><b>${G.n.passada}</b><span>passadas</span></div><div><b>${nf(tot / 1000, 2)} km</b><span>de linhas guia</span></div>
       <div><b>${nf(G.W, 2)} m</b><span>largura de trabalho</span></div><div><b>${G.n.arremate}</b><span>arremates</span></div></div>
     <dl class="tr-kv"><dt>Passadas</dt><dd>${nf(G.comp.passada, 0)} m</dd><dt>Bordadura (${G.n.bordadura} volta${G.n.bordadura === 1 ? '' : 's'})</dt><dd>${nf(G.comp.bordadura, 0)} m</dd>
-      <dt>Arremates</dt><dd>${nf(G.comp.arremate, 0)} m</dd><dt>Área do talhão</dt><dd>${nf(G.areaTal, 1)} ha</dd>
+      <dt>Arremates</dt><dd>${nf(G.comp.arremate, 0)} m</dd><dt>Raio mínimo de curva</dt><dd>${G.R ? `${nf(G.R, 1)} m${G.manobras.length ? ` · ${G.manobras.length} ponto(s) de manobra` : ''}` : 'sem suavização'}</dd><dt>Área do talhão</dt><dd>${nf(G.areaTal, 1)} ha</dd>
       <dt>Referência</dt><dd>${G.ref === 'terracos' ? `${SN.refLinhas.length} terraço(s)` : `curva mestra, cota ${nf(G.cota, 2)} m`}</dd></dl>
-    <div class="sem-leg"><span><i style="background:${C_PASS}"></i>Passada</span><span><i style="background:${C_BORDA}"></i>Bordadura</span><span><i style="background:${C_ARR}"></i>Arremate</span>${G.ref === 'terracos' ? `<span><i style="background:${C_NIV}"></i>Terraço</span>` : ''}</div>
+    <div class="sem-leg"><span><i style="background:${C_PASS}"></i>Passada</span><span><i style="background:${C_BORDA}"></i>Bordadura</span><span><i style="background:${C_ARR}"></i>Arremate</span>${G.ref === 'terracos' ? `<span><i style="background:${C_NIV}"></i>Terraço</span>` : ''}${G.manobras && G.manobras.length ? '<span><i class="sem-man"></i>Manobra</span>' : ''}</div>
+    ${G.manobras && G.manobras.length ? `<p class="hint">Nos pontos de manobra a curva fechada não cabe no raio de ${nf(G.R, 1)} m (normalmente a volta na ponta de um terraço): a linha foi dividida em duas passadas e a máquina faz a manobra ali.</p>` : ''}
     <h3 style="margin-top:12px">Exportar para o piloto automático</h3>
     <p class="hint" style="margin-top:0">Linhas guia (curvas) em Shapefile (UTM ${exportCRS().zone}${exportCRS().south ? 'S' : 'N'}) e KML (WGS 84). A maioria dos monitores importa linhas guia em shapefile; confira o formato aceito pelo seu console.</p>
     <div class="tr-exp"><button class="btn" data-sx="tudo">Pacote (.zip)</button><button class="btn ghost" data-sx="shp">Shapefile</button><button class="btn ghost" data-sx="kml">KML</button><button class="btn ghost" data-sx="geojson">GeoJSON</button></div>`;
@@ -2147,10 +2335,10 @@ function semFeatures() {
   return G.linhas.map(L => {
     const zs = L.pts.map(q => { const z = TC.zAt(d, q[0], q[1]); return z === z ? z : 0; });
     return { nome: L.nome, tipo: L.tipo, xy: L.pts.map((q, k) => { const [E, N] = utmOf(q[0], q[1]); return [E, N, zs[k]]; }), ll: L.pts.map((q, k) => { const [lo, la] = lonlat(q[0], q[1]); return [lo, la, zs[k]]; }),
-      dbf: { NOME: L.nome, TIPO: L.tipo.toUpperCase(), NUM: L.n, DIST_M: Math.round((L.dist || 0) * 100) / 100, LARG_M: G.W, COMPR_M: Math.round(L.len * 10) / 10 } };
+      dbf: { NOME: L.nome, TIPO: L.tipo.toUpperCase(), NUM: L.n, DIST_M: Math.round((L.dist || 0) * 100) / 100, LARG_M: G.W, COMPR_M: Math.round(L.len * 10) / 10, RAIO_MIN: Number.isFinite(L.raioMin) ? Math.round(L.raioMin * 10) / 10 : 0 } };
   });
 }
-const SEM_FIELDS = [{ n: 'NOME', t: 'C', len: 8 }, { n: 'TIPO', t: 'C', len: 10 }, { n: 'NUM', t: 'N', len: 6 }, { n: 'DIST_M', t: 'N', len: 9, dec: 2 }, { n: 'LARG_M', t: 'N', len: 7, dec: 2 }, { n: 'COMPR_M', t: 'N', len: 10, dec: 1 }];
+const SEM_FIELDS = [{ n: 'NOME', t: 'C', len: 8 }, { n: 'TIPO', t: 'C', len: 10 }, { n: 'NUM', t: 'N', len: 6 }, { n: 'DIST_M', t: 'N', len: 9, dec: 2 }, { n: 'LARG_M', t: 'N', len: 7, dec: 2 }, { n: 'COMPR_M', t: 'N', len: 10, dec: 1 }, { n: 'RAIO_MIN', t: 'N', len: 9, dec: 1 }];
 function semGeo(f) { f = f || semFeatures(); return { type: 'FeatureCollection', features: f.map(x => ({ type: 'Feature', properties: x.dbf, geometry: { type: 'LineString', coordinates: x.ll.map(p => [Math.round(p[0] * 1e8) / 1e8, Math.round(p[1] * 1e8) / 1e8]) } })) }; }
 function semKml(f) {
   const xml = s => String(s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
