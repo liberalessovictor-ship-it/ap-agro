@@ -670,6 +670,20 @@
   .pl-add{ display:flex; gap:6px; margin-top:auto; padding-top:6px; }
   .pl-rodape{ margin-top:12px; } .pl-chks{ display:flex; flex-wrap:wrap; gap:4px 14px; max-height:220px; overflow:auto; }
   .tl-prv{ color:#2B5797; font-style:normal; font-weight:700; }
+  /* ---------- Monitoramento ---------- */
+  .hub-mo header svg{ color:#2B7A4B; }
+  .mo-graf{ width:100%; height:auto; display:block; margin:4px 0 2px; }
+  .mo-graf-leg{ display:flex; flex-wrap:wrap; gap:3px 12px; font-size:11px; margin-bottom:8px; } .mo-graf-leg span{ display:inline-flex; align-items:center; gap:4px; }
+  .mo-graf-leg i{ width:10px; height:10px; border-radius:50%; display:inline-block; } .mo-graf-leg i.vazio{ border:1.5px solid #1A9850; background:#fff; } .mo-graf-leg i.tr{ border-radius:0; width:2px; height:10px; background:#888; }
+  .mo-tab{ margin-top:8px; } .mo-tab tbody tr{ cursor:pointer; } .mo-tab tbody tr.on{ background:#EEF5E8; } .mo-tab tbody tr:hover{ background:#f6f4ec; }
+  .mo-sub{ margin:16px 0 6px; font-size:14px; padding-top:10px; border-top:1px solid var(--line, #e4e0d2); }
+  .mo-cenas{ display:flex; flex-direction:column; gap:2px; max-height:220px; overflow:auto; margin:8px 0; padding:6px 8px; border:1px solid var(--line, #e4e0d2); border-radius:8px; }
+  .mo-cenas .feita{ opacity:.6; }
+  .mo-previa{ border:1px solid var(--line, #e4e0d2); border-radius:10px; padding:10px; background:#FAFAF6; }
+  .mo-dl{ margin:8px 0 10px; }
+  .mo-dl{ display:grid; grid-template-columns:minmax(110px, 42%) 1fr; gap:3px 10px; font-size:12.5px; }
+  .mo-dl dt{ color:var(--ink-soft); } .mo-dl dd{ margin:0; text-align:left; word-break:break-word; }
+  #moNuv{ min-width:70px; }
 </style>
 </head>
 <body>
@@ -2065,6 +2079,9 @@ let state = {
 const ICONES = {
   comparar:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 2v20"/><path d="M8 10l-2 2 2 2M16 10l2 2-2 2"/>',
   relatorios:'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h6M10 9h2"/>',
+  monit:'<path d="M3 20h18"/><path d="M5 16l4-5 4 3 6-8"/><circle cx="19" cy="6" r="1.6"/>',
+  mo_ndvi:'<path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19l7-7"/><path d="M2 9c2-2 4-2 6 0M16 21c2-2 4-2 6 0"/>',
+  mo_colheita:'<path d="M3 15V9h7l2 4h6v2"/><circle cx="7" cy="17" r="2.5"/><circle cx="17" cy="17.5" r="1.8"/><path d="M10 9V5h4l2 4"/><path d="M18 11l3-3"/>',
   manejo:'<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M4 14.5V9h6l2.5 6H16l2-3h2v4"/><path d="M10 9V5h4v5"/>',
   op_semeadura:'<path d="M12 21v-9"/><path d="M12 12c0-4 3-6.5 7-6.5 0 4-3 6.5-7 6.5z"/><path d="M12 15c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/>',
   op_adubacao:'<path d="M6 10c0-2.5 2.7-4 6-4s6 1.5 6 4l1 8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M9 6L8 3h8l-1 3"/><circle cx="10" cy="14" r=".8"/><circle cx="14" cy="13" r=".8"/><circle cx="12" cy="16.5" r=".8"/>',
@@ -2125,6 +2142,8 @@ const MODULOS = [
   {id:'bs_carbono', g:'bs', t:'Carbono e matéria orgânica', d:'Matéria orgânica, carbono orgânico e estoque de carbono.'},
   {id:'bs_campo', g:'bs', t:'Indicadores de campo', d:'VESS, minhocas, cobertura e palhada lançados no campo.'},
   {id:'bs_dados', g:'bs', t:'Lançar dados', d:'Digitar os resultados de biologia do solo por ponto amostral.'},
+  {id:'mo_ndvi', g:'mo', t:'NDVI', d:'Imagens Sentinel-2 do talhão por período: mapa de NDVI, nuvens mascaradas e evolução ao longo da safra.'},
+  {id:'mo_colheita', g:'mo', t:'Mapas de colheita', d:'Upload dos arquivos da colheitadeira e mapa de produtividade gerado automaticamente.'},
   {id:'comparar', g:'top', t:'Comparar mapas', d:'Compare dois mapas do talhão (safras, atributos, física, biologia, relevo, prescrições) com cortina de swipe ou lado a lado.'},
   {id:'relatorios', g:'top', t:'Relatórios', d:'Monte um relatório escolhendo mapas e informações de cada menu, para imprimir ou salvar em PDF.'},
   {id:'terracos', g:'cs', t:'Terraceamento', d:'Terraços em nível, em gradiente ou misto, a partir do MDT do talhão.'},
@@ -2142,17 +2161,19 @@ const AP_GRUPOS = [
 ];
 const AP_IDS = AP_GRUPOS.flatMap(g => g[1]);
 const FS_GRUPOS = [['Física do solo', ['fs_compactacao', 'fs_textura', 'fs_densidade', 'fs_agua']], ['Dados', ['fs_dados']]];
+const MO_GRUPOS = [['Monitoramento', ['mo_ndvi', 'mo_colheita']]];
 const BS_GRUPOS = [['Biologia do solo', ['bs_bioas', 'bs_biomassa', 'bs_carbono', 'bs_campo']], ['Dados', ['bs_dados']]];
 const MENUS_DROP = { ap: ['tbAp', 'Agricultura de Precisão', 'Fertilidade, recomendações, prescrição em taxa variável, safras e cadastros.', 'mapa', AP_GRUPOS],
   fs: ['tbFs', 'Física do Solo', 'Compactação, textura, densidade e porosidade, água e infiltração.', 'fisica', FS_GRUPOS],
-  bs: ['tbBs', 'Biologia do Solo', 'BioAS, biomassa e respiração, carbono e matéria orgânica, indicadores de campo.', 'biologia', BS_GRUPOS] };
+  bs: ['tbBs', 'Biologia do Solo', 'BioAS, biomassa e respiração, carbono e matéria orgânica, indicadores de campo.', 'biologia', BS_GRUPOS],
+  mo: ['tbMo', 'Monitoramento', 'Resultado das intervenções: NDVI por satélite e mapas de colheita.', 'monit', MO_GRUPOS] };
 const MENU_DE = id => Object.keys(MENUS_DROP).find(k => MENUS_DROP[k][4].some(g => g[1].includes(id)));
 function toolbarHtml(){
   const apOn = AP_IDS.includes(state.tab);
   const item = id => { const m = MOD[id], ok = DATA || id === 'cadastros';
     return `<button role="menuitem" class="tb-item ${id===state.tab?'on':''}" data-tab="${id}" ${ok?'':'disabled'}>${ico(id)}<span><b>${escHtml(m.t)}</b><small>${escHtml(m.d)}</small></span></button>`; };
   return `<button class="tb-btn tb-top ${state.tab==='painel'?'on':''}" data-tab="painel" data-tip="Dashboard" data-tip-desc="${escHtml(MOD.painel.d)}" aria-label="Dashboard" ${painelDisponivel()?'':'disabled'}>${ico('painel')}</button>
-    ${['ap', 'fs', 'bs'].map(k => { const [id, tit, desc, icone, grupos] = MENUS_DROP[k], on = MENU_DE(state.tab) === k;
+    ${['ap', 'fs', 'bs', 'mo'].map(k => { const [id, tit, desc, icone, grupos] = MENUS_DROP[k], on = MENU_DE(state.tab) === k;
       return `<div class="tb-menuwrap">
       <button class="tb-btn tb-top ${on?'on':''}" id="${id}" data-menu="${k}" aria-haspopup="menu" aria-expanded="false" data-tip="${tit}" data-tip-desc="${desc}" aria-label="${tit}">${ico(icone)}<svg class="ico tb-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
       <div class="tb-drop" id="${id}Menu" role="menu" aria-label="${tit}" hidden>
@@ -2471,7 +2492,9 @@ function panelInicio(){
       <div class="hub-mods">${MODULOS.filter(m=>m.g==='fs').map(tile).join('')}</div></section>
     <section class="hub-box hub-bs"><header>${ico('biologia')}<div><h3>Biologia do Solo</h3><p>Enzimas (BioAS), biomassa e respiração, carbono e indicadores de campo.</p></div></header>
       <div class="hub-mods">${MODULOS.filter(m=>m.g==='bs').map(tile).join('')}</div></section></div></div>
-    <div class="hub-col"><section class="hub-box hub-mj"><header>${ico('manejo')}<div><h3>Manejo</h3><p>Semeadura, adubação, pulverização e colheita do talhão, com as informações técnicas.</p></div></header>
+    <div class="hub-col"><section class="hub-box hub-mo"><header>${ico('monit')}<div><h3>Monitoramento</h3><p>Resultado das intervenções: NDVI por satélite ao longo da safra e mapas de colheita.</p></div></header>
+      <div class="hub-mods">${MODULOS.filter(m=>m.g==='mo').map(tile).join('')}</div></section>
+    <section class="hub-box hub-mj"><header>${ico('manejo')}<div><h3>Manejo</h3><p>Semeadura, adubação, pulverização e colheita do talhão, com as informações técnicas.</p></div></header>
       <div class="hub-mods">${tile(MOD.manejo)}</div></section>
     <section class="hub-box hub-cs"><header>${ico('terracos')}<div><h3>Conservação do solo</h3><p>Projeto de terraços a partir do modelo digital do terreno do talhão.</p></div></header>
       <div class="hub-mods">${tile(MOD.terracos)}</div><div id="hubTerr" class="hint" style="margin-top:10px"></div></section>
@@ -5228,7 +5251,9 @@ async function cmpExtras(){
     cadReq('GET', `/talhoes/${CMP.talhao}/penetrometria`).catch(() => []),
     cadReq('GET', `/talhoes/${CMP.talhao}/indicadores-campo`).catch(() => []),
     cadReq('GET', `/talhoes/${CMP.talhao}/relevo`).catch(() => null),
-  ]).then(([presc, pen, ic, relevo]) => ({ presc, pen, ic, relevo: relevo && relevo.disponivel ? relevo : null, rv: null }));
+    cadReq('GET', `/talhoes/${CMP.talhao}/ndvi`).catch(() => []),
+    cadReq('GET', `/talhoes/${CMP.talhao}/colheita`).catch(() => []),
+  ]).then(([presc, pen, ic, relevo, ndvi, colh]) => ({ presc, pen, ic, relevo: relevo && relevo.disponivel ? relevo : null, rv: null, ndvi, colh, grades: {} }));
   return CMP.extras;
 }
 const cmpDaSafra = (lista, safra) => lista.filter(x => !x.safra_id || x.safra_id === safra);
@@ -5253,6 +5278,9 @@ function cmpOpcoes(d, ex, safra){
     const fis = solo('fs_', pen); if (fis.length) g.push(['Física do solo', fis]);
     const ic = cmpDaSafra(ex.ic, safra), icIt = IC_INDS.filter(([k]) => ic.some(r => r[k] !== null && r[k] !== undefined && r.lat !== null && r.lon !== null)).map(([k, nome]) => [`ic|${k}`, `${nome} · indicadores de campo`]);
     const bio = solo('bs_', icIt); if (bio.length) g.push(['Biologia do solo', bio]);
+    const mon = [...cmpDaSafra(ex.colh || [], safra).map(c => ['colh|' + c.id, `Colheita — ${c.nome} (${fmt(+c.media / 60, 1)} sc/ha)`]),
+      ...[...(ex.ndvi || [])].reverse().filter(x => x.media !== null).map(x => ['ndvi|' + x.id, `NDVI ${dataBRm(x.data)} (médio ${fmt(+x.media, 2)}${+x.cobertura < 90 ? `, ${fmt(100 - x.cobertura, 0)}% nuvem` : ''})`])];
+    if (mon.length) g.push(['Monitoramento', mon]);
     return g;
   });
 }
@@ -5303,6 +5331,17 @@ async function cmpSpec(lado){
       montar(mn, mx){ const gr = mn !== g0.mn || mx !== g0.mx ? cmpCom(d, () => fvGrade(a, [mn, mx])) : g0;
         return { svg: gr.interno('cfv' + (CMP.seq++)), leg: fvRampaHtml(gr.mn, gr.mx, dec, un), valor: (x, y) => { const v = gr.em(x, y); return v === null ? null : `${fmt(v, 2)} ${escHtml(un)} <small>interpolado</small>`; } }; } };
   });
+  if (tipo === 'ndvi' || tipo === 'colh') {
+    const lst = tipo === 'ndvi' ? ex.ndvi : ex.colh, x = (lst || []).find(i => i.id === a); if (!x) return null;
+    if (!ex.grades[a]) ex.grades[a] = await cadReq('GET', `/${tipo === 'ndvi' ? 'ndvi' : 'colheita'}/${a}`);
+    const gg = ex.grades[a], bts = moB64(gg.grade), w = gg.largura, h = gg.altura;
+    const val = tipo === 'ndvi' ? (k => bts[k] === 255 ? null : bts[k] / 127 - 1) : (() => { const u = new Uint16Array(bts.buffer, bts.byteOffset, bts.byteLength / 2); return k => u[k] === 65535 ? null : u[k] / 60; })();
+    const mn = tipo === 'ndvi' ? +gg.p10 : +gg.p05 / 60, mx = tipo === 'ndvi' ? +gg.p90 : +gg.p95 / 60, un = tipo === 'ndvi' ? '' : 'sc/ha', dec = tipo === 'ndvi' ? 2 : 1;
+    return { titulo: tipo === 'ndvi' ? `NDVI ${dataBRm(gg.data)}` : `Colheita — ${gg.nome}`, sub: tipo === 'ndvi' ? `Sentinel-2 · médio ${fmt(+gg.media, 2)}${+gg.cobertura < 99 ? ` · ${fmt(100 - gg.cobertura, 0)}% sem dado (nuvem)` : ''}` : `${gg.cultura || ''} · safra ${gg.safra_nome || sfNome} · média ${fmt(+gg.media / 60, 1)} sc/ha · CV ${fmt(+gg.cv, 0)}%`,
+      var: tipo, cont: true, un, dec, mn, mx,
+      montar(mn2, mx2){ const im = cmpCom(d, () => moImagem(gg.bbox, w, h, k => { const v = val(k); return v === null ? null : fvFaixa(v, mn2, mx2); }));
+        return { svg: im.interno, leg: fvRampaHtml(mn2, mx2, dec, un), valor: (px, py) => { const k = cmpCom(d, () => moEm(gg.bbox, w, h, px, py)), v = k < 0 ? null : val(k); return v === null ? (k < 0 ? null : 'sem dado') : `${fmt(v, dec)}${un ? ' ' + un : ''}`; } }; } };
+  }
   if (tipo === 'cal') return cmpCom(d, () => cmpZonas(d, { titulo: 'Calagem', sub: `t/ha de calcário · V2 ${state.calagem.v2}% · PRNT ${state.calagem.prnt}% · safra ${sfNome}`, var: 'cal', un: 't/ha', dec: 2,
     vals: DATA.samples.map(calagemDose), rampa: DG_RAMP, corDe: (v, mn, mx) => interpolarCor(DG_RAMP, mx > 0 ? Math.min(1, v / mx) : 0) }));
   if (tipo === 'diag') return cmpCom(d, () => { const attr = dgAtributo(a), alvo = dgAlvo(attr);
@@ -5841,6 +5880,264 @@ function planCopiar(){
     alert(`${n} operação(ões) planejada(s) copiada(s) para ${tals.length} talhão(ões).`);
   });
 }
+
+/* ================= MONITORAMENTO: NDVI (Sentinel-2) e MAPAS DE COLHEITA ================= */
+const MO = { talhao: null, ndvi: [], sel: null, grade: {}, modo: 'abs', cenas: null, busca: null, prog: '', erro: '',
+  col: [], colSel: null, colGrade: {}, colModo: 'var', previa: null, ops: null };
+const moHoje = () => planHoje();
+const moDias = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const moB64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+// grade em graus (bbox, largura × altura) → <image> no viewBox do talhão, recortada pelo polígono
+function moImagem(bbox, w, h, corDe){
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(w, h), cache = new Map();
+  for (let k = 0; k < w * h; k++) { const hex = corDe(k); if (!hex) continue; let c = cache.get(hex); if (!c) { c = hexRgb(hex); cache.set(hex, c); }
+    img.data[k * 4] = c[0]; img.data[k * 4 + 1] = c[1]; img.data[k * 4 + 2] = c[2]; img.data[k * 4 + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+  const [x0, y0] = penXY(bbox[3], bbox[0]), [x1, y1] = penXY(bbox[1], bbox[2]);
+  const fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z', uid = 'mo' + Math.random().toString(36).slice(2, 7);
+  const imagem = `<image href="${cv.toDataURL('image/png')}" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`;
+  return { imagem, interno: `<defs><clipPath id="${uid}"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#${uid})">${imagem}</g>` };
+}
+// valor da grade sob o cursor (coordenadas do viewBox)
+function moEm(bbox, w, h, x, y){ const [minx, miny, maxx, maxy] = GEO.bbox, W = GEO.viewBox[2], H = GEO.viewBox[3];
+  const lon = minx + x / W * (maxx - minx), lat = miny + (H - y) / H * (maxy - miny);
+  const c = Math.floor((lon - bbox[0]) / (bbox[2] - bbox[0]) * w), r = Math.floor((bbox[3] - lat) / (bbox[3] - bbox[1]) * h);
+  return c >= 0 && r >= 0 && c < w && r < h ? r * w + c : -1; }
+const MO_NDVI_CLS = [[0.2, '#A50026', '< 0,20'], [0.3, '#D73027', '0,20–0,30'], [0.4, '#F46D43', '0,30–0,40'], [0.5, '#FDAE61', '0,40–0,50'], [0.6, '#FEE08B'],
+  [0.7, '#D9EF8B', '0,60–0,70'], [0.8, '#91CF60', '0,70–0,80'], [0.9, '#1A9850', '0,80–0,90'], [9, '#006837', '> 0,90']].map(([a, c, t]) => [a, c, t || '0,50–0,60']);
+const moNdviCls = v => MO_NDVI_CLS.find(c => v < c[0]) || MO_NDVI_CLS[MO_NDVI_CLS.length - 1];
+
+async function moCarregar(forcar){
+  if (MO.talhao === CURRENT_TALHAO_ID && !forcar) return;
+  MO.talhao = CURRENT_TALHAO_ID; MO.erro = ''; MO.cenas = null; MO.previa = null; MO.grade = {}; MO.colGrade = {};
+  try { [MO.ndvi, MO.col, MO.ops] = await Promise.all([cadReq('GET', `/talhoes/${CURRENT_TALHAO_ID}/ndvi`), cadReq('GET', `/talhoes/${CURRENT_TALHAO_ID}/colheita`),
+    cadReq('GET', `/talhoes/${CURRENT_TALHAO_ID}/operacoes`).catch(() => [])]); }
+  catch (e) { MO.ndvi = []; MO.col = []; MO.ops = []; MO.erro = e.message; }
+  if (!MO.ndvi.some(x => x.id === MO.sel)) { const boas = MO.ndvi.filter(x => +x.cobertura >= 50); MO.sel = (boas[boas.length - 1] || MO.ndvi[MO.ndvi.length - 1] || {}).id || null; }
+  if (!MO.col.some(x => x.id === MO.colSel)) MO.colSel = MO.col[0] ? MO.col[0].id : null;
+}
+
+/* ---------------- NDVI ---------------- */
+function panelNdvi(){
+  const n = MO.ndvi.find(x => x.id === MO.sel);
+  return `<div class="grid map-layout"><div class="card"><h3><span>NDVI</span> <span class="tag">${n ? dataBRm(n.data) : 'sem imagem'}</span>
+      <span class="tabs-sub rl-abas"><button data-mo-modo="abs" class="${MO.modo === 'abs' ? 'active' : ''}">Escala fixa</button><button data-mo-modo="var" class="${MO.modo === 'var' ? 'active' : ''}">Variabilidade</button></span></h3>
+      <div id="moMap"></div><div id="moLeg"></div></div>
+    <div class="card" id="moSide"><div class="hint">Carregando…</div></div></div>`;
+}
+async function afterNdvi(){
+  const side = document.getElementById('moSide'); if (!side) return;
+  const novo = MO.talhao !== CURRENT_TALHAO_ID;
+  await moCarregar(); if (!document.getElementById('moSide')) return;
+  if (novo) return renderPanel();   // cabeçalho (data da imagem) depende dos dados carregados
+  const n = MO.ndvi.find(x => x.id === MO.sel), el = document.getElementById('moMap'), leg = document.getElementById('moLeg');
+  if (n && !MO.grade[n.id]) { try { MO.grade[n.id] = await cadReq('GET', `/ndvi/${n.id}`); } catch (e) { MO.erro = e.message; } if (!document.getElementById('moMap')) return; }
+  const g = n && MO.grade[n.id];
+  if (g && g.grade) {
+    const u = moB64(g.grade), w = g.largura, h = g.altura, val = k => u[k] === 255 ? null : u[k] / 127 - 1;
+    let mn = +g.p10, mx = +g.p90; if (!(mx > mn)) { mn = +g.minimo; mx = +g.maximo; }
+    const cor = k => { const v = val(k); if (v === null) return null; return MO.modo === 'abs' ? moNdviCls(v)[1] : fvFaixa(v, mn, mx); };
+    const im = moImagem(g.bbox, w, h, cor);
+    el.innerHTML = registrarMapaLeaflet({ svgInterno: im.interno, semPontos: true, rotuloCamada: 'NDVI', aoIniciar: (m, aj) => {
+      const tip = document.getElementById('zoneTooltip');
+      m.on('mousemove', e => { const [x, y] = aj.toVB(e.latlng), k = moEm(g.bbox, w, h, x, y); if (k < 0 || !pontoNoPoligono(x, y, GEO.field)) { tip.style.display = 'none'; return; }
+        const v = val(k); tip.style.display = 'block'; tip.style.left = (e.originalEvent.pageX + 14) + 'px'; tip.style.top = (e.originalEvent.pageY + 10) + 'px';
+        tip.innerHTML = v === null ? '<b>Sem dado</b><br><small>nuvem, sombra ou fora da cena</small>' : `<b>NDVI ${fmt(v, 2)}</b><br><small>${dataBRm(g.data)}</small>`; });
+      m.on('mouseout', () => { tip.style.display = 'none'; }); } });
+    leg.innerHTML = (MO.modo === 'abs' ? `<div class="sl-leg">${MO_NDVI_CLS.map(c => `<span><i style="background:${c[1]}"></i>${c[2]}</span>`).join('')}</div>`
+      : fvRampaHtml(mn, mx, 2, '') + `<p class="hint" style="margin:4px 0 0">Variabilidade dentro do talhão nesta data (do 10º ao 90º percentil), em ${FV_FAIXAS} faixas.</p>`)
+      + (+g.cobertura < 99 ? `<p class="hint" style="margin:4px 0 0">${fmt(100 - g.cobertura, 0)}% do talhão sem dado (nuvem/sombra) — áreas transparentes.</p>` : '');
+  } else {
+    el.innerHTML = renderFieldMap(() => '#C9C4AF');
+    leg.innerHTML = `<p class="hint" style="margin:0">${MO.ndvi.length ? 'Escolha uma imagem na lista.' : 'Nenhuma imagem baixada ainda. Busque imagens do período ao lado.'}</p>`;
+  }
+  side.innerHTML = moNdviLado(n);
+  moNdviLigar();
+}
+function moGrafico(lista, opsT, selId){
+  const pts = lista.filter(x => x.media !== null && x.media !== undefined);
+  if (!pts.length) return '';
+  const W = 360, H = 170, ml = 30, mr = 8, mt = 22, mb = 24, d0 = new Date(pts[0].data + 'T12:00:00'), d1 = new Date(pts[pts.length - 1].data + 'T12:00:00');
+  const ops = (opsT || []).filter(o => o.data_inicio >= moDias(pts[0].data, -20) && o.data_inicio <= moDias(pts[pts.length - 1].data, 20) && o.status === 'realizada');
+  const ts = [...pts.map(p => new Date(p.data + 'T12:00:00')), ...ops.map(o => new Date(o.data_inicio + 'T12:00:00'))];
+  const t0 = Math.min(...ts) - 864e5 * 3, t1 = Math.max(...ts, d1.getTime()) + 864e5 * 3;
+  const X = d => ml + (new Date(d + 'T12:00:00') - t0) / (t1 - t0) * (W - ml - mr), Y = v => mt + (1 - Math.max(0, Math.min(1, v))) * (H - mt - mb);
+  const boas = pts.filter(p => +p.cobertura >= 50);
+  const banda = boas.length > 1 ? `<path d="M ${boas.map(p => `${X(p.data).toFixed(1)},${Y(+p.p90).toFixed(1)}`).join(' L ')} L ${[...boas].reverse().map(p => `${X(p.data).toFixed(1)},${Y(+p.p10).toFixed(1)}`).join(' L ')} Z" fill="#1A9850" opacity=".15"/>` : '';
+  const linha = boas.length > 1 ? `<path d="M ${boas.map(p => `${X(p.data).toFixed(1)},${Y(+p.media).toFixed(1)}`).join(' L ')}" fill="none" stroke="#1A9850" stroke-width="2"/>` : '';
+  const grade = [0, .2, .4, .6, .8, 1].map(v => `<line x1="${ml}" x2="${W - mr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e4e0d2"/><text x="${ml - 4}" y="${Y(v) + 3}" text-anchor="end" font-size="9" fill="#7a7565">${fmt(v, 1)}</text>`).join('');
+  const meses = []; for (let t = new Date(t0); t <= t1; t.setMonth(t.getMonth() + 1, 1)) { const s = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-01`; if (new Date(s + 'T12:00:00') >= t0) meses.push(s); }
+  const eixo = meses.map(s => `<text x="${X(s)}" y="${H - 8}" text-anchor="middle" font-size="9" fill="#7a7565">${sucMes(s)}</text>`).join('');
+  const marcas = ops.map(o => { const [nome, , cor] = o.tipo === 'semeadura' ? [(o.dados || {}).cultura || 'Semeadura', 0, OP_TIPOS.semeadura.cor] : sucRotulo(o);
+    return `<g><line x1="${X(o.data_inicio)}" x2="${X(o.data_inicio)}" y1="${mt - 6}" y2="${H - mb}" stroke="${cor}" stroke-dasharray="3 3"/><title>${escHtml(nome)} · ${dataBRm(o.data_inicio)}</title>
+      <circle cx="${X(o.data_inicio)}" cy="${mt - 9}" r="4" fill="${cor}"/></g>`; }).join('');
+  const dots = pts.map(p => { const ok = +p.cobertura >= 50; return `<circle data-mo-sel="${p.id}" cx="${X(p.data)}" cy="${Y(+p.media)}" r="${p.id === selId ? 5.5 : 3.8}" fill="${ok ? '#1A9850' : '#fff'}" stroke="${p.id === selId ? '#1d1a14' : '#1A9850'}" stroke-width="${p.id === selId ? 2 : 1.5}" style="cursor:pointer"><title>${dataBRm(p.data)} · NDVI médio ${fmt(+p.media, 2)}${ok ? '' : ` · ${fmt(100 - p.cobertura, 0)}% sob nuvem`}</title></circle>`; }).join('');
+  return `<svg class="mo-graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="NDVI médio ao longo do tempo">${grade}${banda}${linha}${marcas}${dots}${eixo}</svg>
+    <div class="mo-graf-leg hint"><span><i style="background:#1A9850"></i>NDVI médio</span><span><i style="background:#1A9850;opacity:.25"></i>10º–90º percentil</span><span><i class="vazio"></i>sob nuvem</span>${ops.length ? '<span><i class="tr"></i>operações do Manejo</span>' : ''}</div>`;
+}
+function moNdviLado(n){
+  const hoje = moHoje(), b = MO.busca || { ini: moDias(hoje, -150), fim: hoje, nuvem: 60 };
+  const lista = MO.cenas && MO.cenas.length ? MO.cenas.map(c => `<label class="rel-chk ${c.processada ? 'feita' : ''}"><input type="checkbox" data-mo-cena="${escHtml(c.id)}" ${c.processada ? 'disabled' : c.nuvem <= 30 ? 'checked' : ''}> ${dataBRm(c.data)} <small class="hint">${fmt(c.nuvem, 0)}% nuvem na cena${c.processada ? ' · já baixada' : ''}${c.cobre ? '' : ' · cobre parte do talhão'}</small></label>`).join('') : '';
+  const cenas = !MO.cenas ? '' : lista ? `<div class="mo-cenas">${lista}</div><div class="row" style="align-items:center"><button class="btn" id="moBaixar" ${MO.prog ? 'disabled' : ''}>Baixar selecionadas</button><span class="hint" id="moProg">${escHtml(MO.prog)}</span></div>`
+    : '<p class="hint" style="margin:0">Nenhuma cena Sentinel-2 neste período com até essa nuvem.</p>';
+  return `<h3>NDVI — Sentinel-2</h3>${MO.erro ? `<div class="note">${escHtml(MO.erro)}</div>` : ''}
+    ${MO.ndvi.length ? moGrafico(MO.ndvi, MO.ops, MO.sel) : ''}
+    ${n ? `<div class="tr-kpis pn-kpis fv-kpis"><div><b>${n.media !== null ? fmt(+n.media, 2) : '—'}</b><span>NDVI médio</span></div><div><b>${n.p10 !== null ? fmt(+n.p10, 2) + '–' + fmt(+n.p90, 2) : '—'}</b><span>10º–90º perc.</span></div><div><b>${fmt(100 - n.cobertura, 0)}%</b><span>sob nuvem</span></div></div>` : ''}
+    ${MO.ndvi.length ? `<table class="mo-tab"><thead><tr><th>Data</th><th class="num">NDVI</th><th class="num">Nuvem</th><th></th></tr></thead><tbody>${[...MO.ndvi].reverse().map(x => `<tr class="${x.id === MO.sel ? 'on' : ''}" data-mo-sel="${x.id}"><td>${dataBRm(x.data)}</td><td class="num">${x.media !== null ? fmt(+x.media, 2) : '—'}</td><td class="num">${fmt(100 - x.cobertura, 0)}%</td><td><button class="btn ghost cad-mini tr-dan" data-mo-del="${x.id}" aria-label="Excluir imagem">×</button></td></tr>`).join('')}</tbody></table>` : ''}
+    <h4 class="mo-sub">Buscar imagens</h4>
+    <div class="row"><div class="field"><label>De</label><input type="date" id="moIni" value="${b.ini}"></div><div class="field"><label>Até</label><input type="date" id="moFim" value="${b.fim}"></div><div class="field" style="flex:0 0 96px"><label>Nuvem %</label><input type="number" id="moNuv" value="${b.nuvem}" min="0" max="100"></div></div>
+    <button class="btn ghost" id="moBuscar">Buscar cenas</button>${cenas}
+    <p class="hint" style="margin-top:10px">Imagens Sentinel-2 (10 m, a cada ~5 dias) do catálogo público Earth Search. Nuvens e sombras são mascaradas pela classificação da própria cena.</p>`;
+}
+function moNdviLigar(){
+  const side = document.getElementById('moSide');
+  document.querySelectorAll('[data-mo-modo]').forEach(b => b.onclick = () => { MO.modo = b.dataset.moModo; renderPanel(); });
+  side.onclick = async e => {
+    const s = e.target.closest('[data-mo-sel]'), del = e.target.closest('[data-mo-del]');
+    if (del) { e.stopPropagation(); if (!del.dataset.armed) { del.dataset.armed = 1; del.textContent = 'Excluir?'; return; }
+      try { await cadReq('DELETE', `/ndvi/${del.dataset.moDel}`); await moCarregar(true); renderPanel(); } catch (err) { alert(err.message); } return; }
+    if (s) { MO.sel = s.dataset.moSel; renderPanel(); return; }
+    if (e.target.id === 'moBuscar') {
+      MO.busca = { ini: document.getElementById('moIni').value, fim: document.getElementById('moFim').value, nuvem: +document.getElementById('moNuv').value || 60 };
+      e.target.disabled = true; e.target.textContent = 'Buscando…';
+      try { MO.cenas = await cadReq('GET', `/talhoes/${CURRENT_TALHAO_ID}/ndvi/cenas?inicio=${MO.busca.ini}&fim=${MO.busca.fim}&nuvem=${MO.busca.nuvem}`); MO.erro = ''; }
+      catch (err) { MO.erro = err.message; MO.cenas = null; }
+      renderPanel(); return;
+    }
+    if (e.target.id === 'moBaixar') {
+      const ids = [...side.querySelectorAll('[data-mo-cena]:checked')].map(x => x.dataset.moCena); if (!ids.length) return;
+      let ok = 0, falhas = [];
+      for (let i = 0; i < ids.length; i++) {
+        MO.prog = `Baixando ${i + 1} de ${ids.length}…`; const p = document.getElementById('moProg'); if (p) p.textContent = MO.prog;
+        try { const r = await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/ndvi`, { cena_id: ids[i] }); ok++; MO.sel = r.id; } catch (err) { falhas.push(err.message); }
+      }
+      MO.prog = ''; await moCarregar(true);
+      MO.cenas = null; MO.erro = falhas.length ? `${ok} imagem(ns) baixada(s); ${falhas.length} com erro: ${falhas[0]}` : '';
+      const boas = MO.ndvi.filter(x => +x.cobertura >= 50); if (boas.length) MO.sel = boas[boas.length - 1].id;
+      renderPanel();
+    }
+  };
+}
+
+/* ---------------- MAPAS DE COLHEITA ---------------- */
+const moSc = kg => kg / 60;
+function panelColheita(){
+  const c = MO.col.find(x => x.id === MO.colSel);
+  return `<div class="grid map-layout"><div class="card"><h3><span>Produtividade</span> <span class="tag">${c ? escHtml(c.nome) : 'sem mapa'}</span>
+      <span class="tabs-sub rl-abas"><button data-mo-cmodo="var" class="${MO.colModo === 'var' ? 'active' : ''}">Variabilidade</button><button data-mo-cmodo="media" class="${MO.colModo === 'media' ? 'active' : ''}">Em relação à média</button><button data-mo-cmodo="pontos" class="${MO.colModo === 'pontos' ? 'active' : ''}">Pontos</button></span></h3>
+      <div id="moMap"></div><div id="moLeg"></div></div>
+    <div class="card" id="moSide"><div class="hint">Carregando…</div></div></div>`;
+}
+const MO_REL = [[80, '#D73027', 'abaixo de 80%'], [90, '#FC8D59', '80–90%'], [110, '#E9C845', '90–110%'], [120, '#91CF60', '110–120%'], [1e9, '#1A9850', 'acima de 120%']];
+async function afterColheita(){
+  const side = document.getElementById('moSide'); if (!side) return;
+  const novo = MO.talhao !== CURRENT_TALHAO_ID;
+  await Promise.all([moCarregar(), CAD.carregado ? null : cadCarregar()]); if (!document.getElementById('moSide')) return;
+  if (novo) return renderPanel();
+  const c = MO.col.find(x => x.id === MO.colSel), el = document.getElementById('moMap'), leg = document.getElementById('moLeg');
+  if (c && !MO.colGrade[c.id]) { try { MO.colGrade[c.id] = await cadReq('GET', `/colheita/${c.id}`); } catch (e) { MO.erro = e.message; } if (!document.getElementById('moMap')) return; }
+  const g = c && MO.colGrade[c.id];
+  if (g && g.grade) {
+    const b = moB64(g.grade), u = new Uint16Array(b.buffer, b.byteOffset, b.byteLength / 2), w = g.largura, h = g.altura, val = k => u[k] === 65535 ? null : u[k];
+    const mn = +g.p05, mx = +g.p95, med = +g.media;
+    const cor = k => { const v = val(k); if (v === null) return null; return MO.colModo === 'media' ? MO_REL.find(r => 100 * v / med < r[0])[1] : fvFaixa(v, mn, mx); };
+    const im = MO.colModo === 'pontos' ? { interno: '' } : moImagem(g.bbox, w, h, cor);
+    el.innerHTML = registrarMapaLeaflet({ svgInterno: im.interno, semPontos: true, rotuloCamada: 'Produtividade', aoIniciar: (m, aj) => {
+      if (MO.colModo === 'pontos') (g.pontos || []).forEach(([lo, la, kg]) => window.L.circleMarker([la, lo], { radius: 2.6, stroke: false, fillColor: fvFaixa(kg, mn, mx), fillOpacity: .95, interactive: false }).addTo(m));
+      const tip = document.getElementById('zoneTooltip');
+      m.on('mousemove', e => { const [x, y] = aj.toVB(e.latlng), k = moEm(g.bbox, w, h, x, y); if (k < 0 || !pontoNoPoligono(x, y, GEO.field)) { tip.style.display = 'none'; return; }
+        const v = val(k); tip.style.display = 'block'; tip.style.left = (e.originalEvent.pageX + 14) + 'px'; tip.style.top = (e.originalEvent.pageY + 10) + 'px';
+        tip.innerHTML = v === null ? '<b>Sem dado</b>' : `<b>${fmt(moSc(v), 1)} sc/ha</b> · ${fmt(v / 1000, 2)} t/ha<br><small>${fmt(100 * v / med, 0)}% da média</small>`; });
+      m.on('mouseout', () => { tip.style.display = 'none'; }); } });
+    leg.innerHTML = MO.colModo === 'media' ? `<div class="sl-leg">${MO_REL.map(r => `<span><i style="background:${r[1]}"></i>${r[2]}</span>`).join('')}</div><p class="hint" style="margin:4px 0 0">Média do talhão: ${fmt(moSc(med), 1)} sc/ha.</p>`
+      : fvRampaHtml(moSc(mn), moSc(mx), 1, 'sc/ha') + `<p class="hint" style="margin:4px 0 0">Do 5º ao 95º percentil, em ${FV_FAIXAS} faixas${MO.colModo === 'pontos' ? ` · ${(g.pontos || []).length} pontos limpos (amostra)` : ' · grade de 10 m'}.</p>`;
+  } else {
+    el.innerHTML = renderFieldMap(() => '#C9C4AF');
+    leg.innerHTML = `<p class="hint" style="margin:0">${MO.col.length ? 'Escolha um mapa na lista.' : 'Nenhum mapa de colheita ainda. Envie o arquivo da colheitadeira ao lado.'}</p>`;
+  }
+  side.innerHTML = moColLado(c, g);
+  moColLigar();
+}
+function moColLado(c, g){
+  const inf = (g && g.info) || (c && c.info) || {};
+  const pv = MO.previa;
+  const campos = pv ? pv.campos.map(x => [x.campo, `${x.campo} (mediana ${x.mediana !== null ? fmt(x.mediana, 2) : '—'})`]) : [];
+  const opt = (lst, sel, vazio) => (vazio ? `<option value="">${vazio}</option>` : '') + lst.map(([v, t]) => `<option value="${escHtml(v)}" ${v === sel ? 'selected' : ''}>${escHtml(t)}</option>`).join('');
+  const safAtual = SAFRAS_LIST.find(s => s.id === CURRENT_SAFRA_ID), cadAtual = safAtual && (CAD.safras.find(x => x.id === safAtual.cad_safra_id) || CAD.safras.find(x => x.nome === safAtual.nome));
+  return `<h3>Mapas de colheita</h3>${MO.erro ? `<div class="note">${escHtml(MO.erro)}</div>` : ''}
+    ${MO.col.length ? `<table class="mo-tab"><thead><tr><th>Mapa</th><th>Safra</th><th class="num">sc/ha</th><th></th></tr></thead><tbody>${MO.col.map(x => `<tr class="${x.id === MO.colSel ? 'on' : ''}" data-mo-csel="${x.id}"><td>${escHtml(x.nome)}${x.cultura ? `<br><small class="hint">${escHtml(x.cultura)}</small>` : ''}</td><td>${escHtml(x.safra_nome || '—')}</td><td class="num">${fmt(moSc(+x.media), 1)}</td><td><button class="btn ghost cad-mini tr-dan" data-mo-cdel="${x.id}" aria-label="Excluir mapa">×</button></td></tr>`).join('')}</tbody></table>` : ''}
+    ${c ? `<div class="tr-kpis pn-kpis fv-kpis"><div><b>${fmt(moSc(+c.media), 1)}</b><span>sc/ha médio</span></div><div><b>${fmt(+c.media / 1000, 2)}</b><span>t/ha</span></div><div><b>${fmt(+c.cv, 0)}%</b><span>C.V.</span></div></div>
+      <dl class="mj-dl mo-dl"><dt>Faixa (5º–95º)</dt><dd>${fmt(moSc(+c.p05), 1)} a ${fmt(moSc(+c.p95), 1)} sc/ha</dd>${c.umidade !== null ? `<dt>Umidade média</dt><dd>${fmt(+c.umidade, 1)}%</dd>` : ''}
+        <dt>Área com dado</dt><dd>${fmt(+c.area_colhida, 1)} ha${inf.area_talhao ? ` de ${fmt(inf.area_talhao, 1)} ha` : ''}</dd>
+        <dt>Pontos</dt><dd>${inf.pontos_validos || '—'} válidos de ${inf.pontos_lidos || '—'} lidos</dd>
+        ${(inf.filtros || []).filter(f => f[1]).map(f => `<dt>Removidos: ${escHtml(f[0])}</dt><dd>${f[1]}</dd>`).join('')}
+        <dt>Arquivo</dt><dd>${escHtml(c.arquivo || '')} · campo ${escHtml(inf.campo_prod || '')} (${escHtml(inf.unidade_arquivo || '')}) · ${escHtml(inf.sistema || '')}</dd></dl>
+      ${c.safra_id ? `<button class="btn ghost" id="moManejo">Registrar ${fmt(moSc(+c.media), 1)} sc/ha na colheita do Manejo</button>` : ''}` : ''}
+    <h4 class="mo-sub">Enviar arquivo da colheitadeira</h4>
+    ${pv ? `<div class="mo-previa"><p class="hint" style="margin:0 0 8px">${escHtml(pv.arquivo)}: ${pv.pontos} pontos, ${pv.dentro} dentro do talhão · ${escHtml(pv.sistema)}.</p>
+        <div class="row"><div class="field"><label>Campo de produtividade</label><select id="moCProd">${opt(campos, pv.campo_prod)}</select></div><div class="field" style="max-width:120px"><label>Unidade</label><select id="moCUn">${opt(Object.keys({ 'kg/ha': 1, 't/ha': 1, 'sc/ha': 1, 'bu/ac': 1, 'lb/ac': 1 }).map(u => [u, u]), pv.unidade)}</select></div></div>
+        <div class="row"><div class="field"><label>Umidade</label><select id="moCUm">${opt(campos, pv.campo_umid, '— não usar —')}</select></div><div class="field"><label>Velocidade (filtro)</label><select id="moCVel">${opt(campos, pv.campo_vel, '— não usar —')}</select></div></div>
+        <div class="row"><div class="field"><label>Safra</label><select id="moCSaf">${opt(CAD.safras.map(s => [s.id, s.nome]), cadAtual ? cadAtual.id : '', 'Selecione…')}</select></div>
+          <div class="field"><label>Cultura</label><select id="moCCul">${opt(CAD.culturas.map(x => [x.nome, x.nome]), pv.cultura || '', '—')}</select></div></div>
+        <div class="row"><div class="field" style="flex:2"><label>Nome</label><input type="text" id="moCNome" value="${escHtml(pv.nome)}"></div><div class="field"><label>Data da colheita</label><input type="date" id="moCData"></div></div>
+        <div class="row" style="align-items:center"><button class="btn" id="moCGerar">Gerar mapa</button><button class="btn ghost" id="moCCancelar">Cancelar</button><span class="hint" id="moCProg"></span></div></div>`
+      : `<div class="row" style="align-items:center"><input type="file" id="moCArq" accept=".zip,.csv,.txt,.geojson,.json"><button class="btn ghost" id="moCLer">Ler arquivo</button><span class="hint" id="moCProg"></span></div>
+        <p class="hint">Shapefile da colheitadeira compactado em .zip (John Deere, Case, New Holland, AGCO, Trimble etc. exportados em shapefile), CSV/TXT com latitude/longitude ou X/Y, ou GeoJSON. Coordenadas em qualquer sistema. Os dados passam por limpeza automática (zeros, fora do talhão, paradas/manobras e valores extremos).</p>`}`;
+}
+function moColLigar(){
+  const side = document.getElementById('moSide');
+  document.querySelectorAll('[data-mo-cmodo]').forEach(b => b.onclick = () => { MO.colModo = b.dataset.moCmodo; renderPanel(); });
+  side.onclick = async e => {
+    const s = e.target.closest('[data-mo-csel]'), del = e.target.closest('[data-mo-cdel]'), prog = document.getElementById('moCProg');
+    if (del) { e.stopPropagation(); if (!del.dataset.armed) { del.dataset.armed = 1; del.textContent = 'Excluir?'; return; }
+      try { await cadReq('DELETE', `/colheita/${del.dataset.moCdel}`); await moCarregar(true); renderPanel(); } catch (err) { alert(err.message); } return; }
+    if (s) { MO.colSel = s.dataset.moCsel; renderPanel(); return; }
+    if (e.target.id === 'moCLer') {
+      const a = document.getElementById('moCArq').files[0]; if (!a) { prog.textContent = 'Escolha o arquivo.'; return; }
+      e.target.disabled = true; prog.textContent = 'Lendo o arquivo…';
+      try { const fd = new FormData(); fd.append('arquivo', a);
+        const r = await fetch(`${API_BASE}/talhoes/${CURRENT_TALHAO_ID}/colheita/previa`, { method: 'POST', body: fd }), j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : (r.status === 409 ? MO_DICA : `Erro ${r.status}`));
+        const sem = (MO.ops || []).filter(o => o.tipo === 'semeadura' && o.safra_id === CURRENT_SAFRA_ID)[0];
+        MO.previa = { ...j, arquivo: a.name, file: a, nome: a.name.replace(/\.[^.]+$/, ''), cultura: sem ? (sem.dados || {}).cultura : '' }; MO.erro = ''; renderPanel();
+      } catch (err) { prog.textContent = err.message; e.target.disabled = false; }
+      return;
+    }
+    if (e.target.id === 'moCCancelar') { MO.previa = null; renderPanel(); return; }
+    if (e.target.id === 'moCGerar') {
+      const pv = MO.previa, g = id => document.getElementById(id).value;
+      if (!g('moCSaf')) { prog.textContent = 'Selecione a safra.'; return; }
+      e.target.disabled = true; prog.textContent = 'Gerando o mapa (limpeza e interpolação)…';
+      try { const fd = new FormData(); fd.append('arquivo', pv.file);
+        Object.entries({ campo_prod: g('moCProd'), unidade: g('moCUn'), campo_umid: g('moCUm'), campo_vel: g('moCVel'), cad_safra_id: g('moCSaf'), cultura: g('moCCul'), nome: g('moCNome'), data: g('moCData') }).forEach(([k, v]) => fd.append(k, v || ''));
+        const r = await fetch(`${API_BASE}/talhoes/${CURRENT_TALHAO_ID}/colheita`, { method: 'POST', body: fd }), j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : `Erro ${r.status}`);
+        MO.previa = null; await Promise.all([moCarregar(true), loadSafrasList(CURRENT_TALHAO_ID)]); MO.colSel = j.id; renderContext(); renderPanel();
+      } catch (err) { prog.textContent = err.message; e.target.disabled = false; }
+      return;
+    }
+    if (e.target.id === 'moManejo') moRegistrarManejo();
+  };
+}
+const MO_DICA = 'As tabelas de Monitoramento ainda não existem. Rode migracoes/008_monitoramento.sql no SQL Editor do Supabase.';
+// leva a produtividade média do mapa para a operação de colheita da safra (cria uma, se não houver)
+async function moRegistrarManejo(){
+  const c = MO.col.find(x => x.id === MO.colSel); if (!c || !c.safra_id) return;
+  const sc = Math.round(moSc(+c.media) * 10) / 10, col = (MO.ops || []).filter(o => o.tipo === 'colheita' && o.safra_id === c.safra_id && o.status === 'realizada'
+    && (!c.cultura || !(o.dados || {}).cultura || cultChave(o.dados.cultura) === cultChave(c.cultura)))[0];
+  const s = SAFRAS_LIST.find(x => x.id === c.safra_id);
+  const msg = col ? `Atualizar a colheita de ${dataBRm(col.data_inicio)} (safra ${s ? s.nome : ''}) com ${fmt(sc, 1)} sc/ha?` : `Não há colheita realizada lançada na safra ${s ? s.nome : ''}. Criar uma com ${fmt(sc, 1)} sc/ha?`;
+  if (!confirm(msg)) return;
+  try {
+    const dados = { ...((col && col.dados) || {}), cultura: c.cultura || ((col && col.dados) || {}).cultura || '', produtividade: sc, unidade: 'sc', umidade: c.umidade !== null ? Math.round(+c.umidade * 10) / 10 : ((col && col.dados) || {}).umidade, fonte_mapa: c.id };
+    const base = col || { tipo: 'colheita', status: 'realizada', data_inicio: c.data || moHoje(), area_ha: c.area_colhida, responsavel: '', operador: '', maquina: '', custo_ha: null, observacoes: '' };
+    await cadReq(col ? 'PUT' : 'POST', col ? `/operacoes/${col.id}` : `/talhoes/${CURRENT_TALHAO_ID}/operacoes`, { tipo: 'colheita', status: 'realizada', data_inicio: base.data_inicio, data_fim: base.data_fim || null,
+      safra_id: c.safra_id, cad_safra_id: null, area_ha: base.area_ha, responsavel: base.responsavel || '', operador: base.operador || '', maquina: base.maquina || '', custo_ha: base.custo_ha, observacoes: base.observacoes || `Produtividade do mapa de colheita “${c.nome}”.`, dados });
+    MO.ops = await cadReq('GET', `/talhoes/${CURRENT_TALHAO_ID}/operacoes`); MANEJO.talhao = null; alert('Produtividade registrada no Manejo.');
+  } catch (e) { alert(e.message); }
+}
+const MO_PANELS = { mo_ndvi: { render: panelNdvi, after: afterNdvi }, mo_colheita: { render: panelColheita, after: afterColheita } };
 
 /* ================= HELPERS ================= */
 function fmt(n, d=1){ return (n===null||n===undefined||isNaN(n)) ? '—' : n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}); }
@@ -7076,6 +7373,7 @@ const PANEL_FN = {
   relatorios: {render:panelRelatorios, after:afterRelatorios},
   comparar: {render:panelComparar, after:afterComparar},
   ...SOLO_PANELS,
+  ...MO_PANELS,
   dashboard: {render:panelDashboard, after:afterDashboard},
   mapa: {render:panelMapaFV, after:afterMapaFV},
   relevo: {render:panelRelevoLf, after:afterRelevoLf},
