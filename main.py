@@ -4252,6 +4252,43 @@ def foliar_excluir(fid: str, usuario_id: str = Depends(get_usuario_atual)):
     return {"excluido": True}
 
 
+# ============================================================
+# Configurações: equações de cálculo (calagem, diagnóstico de P e K) — uma por usuário
+# Tabela: migracoes/011_config_equacoes.sql. As equações são avaliadas no app (expressões simples).
+# ============================================================
+CFG_DICA_SQL = "A tabela de configurações ainda não existe no banco. Rode no SQL Editor do Supabase o conteúdo de migracoes/011_config_equacoes.sql."
+
+
+@app.get("/config/equacoes")
+def config_equacoes_obter(usuario_id: str = Depends(get_usuario_atual)):
+    try:
+        with get_cursor() as cur:
+            cur.execute("SELECT equacoes, atualizado_em FROM config_usuario WHERE usuario_id = %s;", (usuario_id,))
+            r = cur.fetchone()
+    except psycopg2.errors.UndefinedTable:
+        raise HTTPException(409, CFG_DICA_SQL)
+    return {"equacoes": (r or {}).get("equacoes") or {}, "atualizado_em": (r or {}).get("atualizado_em")}
+
+
+class EquacoesBody(BaseModel):
+    equacoes: dict
+
+
+@app.put("/config/equacoes")
+def config_equacoes_salvar(body: EquacoesBody, usuario_id: str = Depends(get_usuario_atual)):
+    texto = _json_mod.dumps(body.equacoes)
+    if len(texto) > 60000:
+        raise HTTPException(413, "Configuração grande demais.")
+    try:
+        with get_cursor() as cur:
+            cur.execute("""INSERT INTO config_usuario (usuario_id, equacoes, atualizado_em) VALUES (%s, %s, now())
+                           ON CONFLICT (usuario_id) DO UPDATE SET equacoes = EXCLUDED.equacoes, atualizado_em = now();""",
+                        (usuario_id, Json(body.equacoes)))
+    except psycopg2.errors.UndefinedTable:
+        raise HTTPException(409, CFG_DICA_SQL)
+    return {"salvo": True}
+
+
 # ---- Processamento em lote, em segundo plano ----
 # O processamento de uma cena pode passar de 1 minuto numa instância pequena, e o proxy do Render corta
 # requisições longas (o navegador só vê "Failed to fetch"). Por isso o app cria uma tarefa e consulta o andamento.
