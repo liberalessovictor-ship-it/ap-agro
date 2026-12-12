@@ -753,6 +753,7 @@
   @media print{ .fol-regua, .fol-dbar, .fol-ibar, .fol-pe, .fol-card h4, .fol-dris b, .fol-mlado, .fol-sinal{ -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
   #folSide .row:has(#folArq){ flex-direction:column; align-items:stretch !important; } #folSide #folArq{ max-width:100%; }
   #folMain textarea{ width:100%; } .fol-dris-grade label{ text-transform:none; }
+  .dg-cqfs{ width:100%; font-size:12px; margin:4px 0 8px; } .dg-cqfs td, .dg-cqfs th{ padding:2px 6px; }
 </style>
 </head>
 <body>
@@ -4219,7 +4220,17 @@ function atualizarPerfilRelevoLf(R,mpu){
 // Prescrição: modelo de intervenção = correção (fracionada em N safras) + reposição da extração total da cultura.
 const DG = {
   nut: 'P', prof: 20, efP: 30, efK: 80, alvo: {},          // alvo: atributo -> valor digitado (substitui o da tabela)
+  metK: 'cqfs',                                              // potássio: 'cqfs' = teor crítico da CQFS-RS/SC pela CTC de cada zona; 'tabela' = início do Alto na tabela
 };
+try { const m = localStorage.getItem('terranexo_dg_metK'); if (m === 'cqfs' || m === 'tabela') DG.metK = m; } catch (_) {}
+// CQFS-RS/SC (2016) — potássio (Mehlich-1, mg/dm³) por classe de CTC pH 7 (cmolc/dm³): limites superiores de
+// Muito baixo / Baixo / Médio. O limite superior do Médio é o teor crítico: a partir dele o teor é Alto.
+const DG_K_CQFS = [
+  { ctc: 7.5, rot: '≤ 7,5', mb: 20, b: 40, m: 60 },
+  { ctc: 15, rot: '7,6 a 15', mb: 30, b: 60, m: 90 },
+  { ctc: 30, rot: '15,1 a 30', mb: 40, b: 80, m: 120 },
+  { ctc: Infinity, rot: '> 30', mb: 45, b: 90, m: 135 },
+];
 const PR = {
   nut: 'P', modelo: 'correcao_reposicao', safras: 1, cultura: null, prod: null, extr: {},
 };
@@ -4246,6 +4257,43 @@ function dgAlvoTabela(attr){
   return a && a.inf !== null ? a.inf : null;
 }
 function dgAlvo(attr){ const v = DG.alvo[attr]; return v !== undefined && v !== null && v !== '' ? +v : dgAlvoTabela(attr); }
+const dgManual = attr => DG.alvo[attr] !== undefined && DG.alvo[attr] !== null && DG.alvo[attr] !== '';
+// CTC pH 7 do laudo (não a CTC efetiva), em cmolc/dm³
+function dgAtributoCTC(){
+  const l = Object.keys((DATA && DATA.elements_meta) || {}).filter(a => {
+    const n = dgChave(a);
+    if (/efetiv/.test(n) || /^t\b/.test(a.trim()) && !/^T\b/.test(a.trim())) return false;     // 't' minúsculo = CTC efetiva
+    return /\bctc\b|capacidade de troca/.test(n) || /^T(\s|\(|$)/.test(a.trim());
+  });
+  return l.find(a => /ph ?7/i.test(a)) || l.find(a => /\bctc\b/i.test(a)) || l[0] || null;
+}
+function dgCTC(s){
+  const a = dgAtributoCTC(); if (!a) return null;
+  let v = sampleValue(s, a); if (v === null || v === undefined || !Number.isFinite(+v)) return null; v = +v;
+  const u = dgChave(dgUnidade(a));
+  if (/mmolc/.test(u) || (!/cmolc|meq/.test(u) && v > 60)) v /= 10;     // mmolc/dm³ → cmolc/dm³
+  return v;
+}
+// CTC usada nas zonas sem CTC no laudo: mediana do talhão
+function dgCTCMediana(){ const v = DATA.samples.map(dgCTC).filter(x => x !== null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; }
+const dgFaixaCTC = ctc => DG_K_CQFS.find(f => ctc <= f.ctc);
+const dgPorMgK = attr => { const u = dgChave(dgUnidade(attr)).replace(/\s/g, ''); return /mmolc/.test(u) ? 39.098 : /cmolc|meq/.test(u) ? 390.98 : 1; };
+const dgUsaCQFS = (nut, attr) => nut === 'K' && DG.metK === 'cqfs' && !dgManual(attr) && !!dgAtributoCTC();
+// teor-alvo da amostra (na unidade do laudo) e a origem dele
+function dgAlvoAmostra(s, nut, attr){
+  if (dgUsaCQFS(nut, attr)) {
+    let ctc = dgCTC(s), est = false; if (ctc === null) { ctc = dgCTCMediana(); est = true; }
+    if (ctc !== null) { const f = dgFaixaCTC(ctc); return { alvo: f.m / dgPorMgK(attr), ctc, est, faixa: f, fonte: 'cqfs' }; }
+  }
+  return { alvo: dgAlvo(attr), fonte: dgManual(attr) ? 'manual' : 'tabela' };
+}
+// classe CQFS-RS/SC do potássio (teor em mg/dm³)
+function dgClasseCQFS(kmg, f){ return kmg <= f.mb ? 'Muito Baixo' : kmg <= f.b ? 'Baixo' : kmg <= f.m ? 'Médio' : kmg <= 2 * f.m ? 'Alto' : 'Muito Alto'; }
+// texto curto do alvo usado (relatórios, comparação de mapas)
+function dgAlvoTexto(nut, attr){
+  if (dgUsaCQFS(nut, attr)) return 'teor crítico CQFS-RS/SC pela CTC de cada zona, 60 a 135 mg/dm³';
+  const a = dgAlvo(attr); return a === null ? 'sem alvo' : `${fmt(a, 1)} ${dgUnidade(attr)}`;
+}
 // kg de óxido por hectare para subir 1 unidade do teor (camada de prof cm; 1 mg/dm³ em 20 cm = 2 kg/ha do elemento)
 function dgFator(nut, attr){
   const u = dgChave(dgUnidade(attr)).replace(/\s/g, '');
@@ -4258,7 +4306,7 @@ function dgFator(nut, attr){
 // necessidade de correção (kg/ha de óxido) da amostra
 function dgNecessidade(s, nut){
   const attr = dgAtributo(nut); if (!attr) return null;
-  const v = sampleValue(s, attr), alvo = dgAlvo(attr);
+  const v = sampleValue(s, attr), alvo = dgAlvoAmostra(s, nut, attr).alvo;
   if (v === null || v === undefined || alvo === null) return null;
   return Math.max(0, alvo - v) * dgFator(nut, attr);
 }
@@ -4288,27 +4336,36 @@ function afterDiagnostico(){
   const nec = DATA.samples.map(s => dgNecessidade(s, nut)), max = Math.max(1, ...nec.filter(v => v !== null));
   const el = document.getElementById('dgMap');
   el.innerHTML = renderFieldMap((s, i) => dgCor(nec[i], max));
-  attachMapEvents(el, s => { const i = DATA.samples.indexOf(s), v = sampleValue(s, attr);
-    return `<b>Zona ${escHtml(String(s.id))}</b><br>${escHtml(attr)}: ${v === null ? '—' : fmt(v, 1)} ${escHtml(un)} (${escHtml(sampleClass(s, attr) || 'sem classe')})<br>${nec[i] === null ? 'Sem dado' : nec[i] > 0 ? `Correção: <b>${fmt(nec[i], 0)} kg/ha de ${ox}</b>` : 'Já está na classe Alto'}`; });
+  const cq = dgUsaCQFS(nut, attr), alvos = DATA.samples.map(s => dgAlvoAmostra(s, nut, attr)), pm = dgPorMgK(attr);
+  const classe = (s, i) => { if (!cq || !alvos[i].faixa) return sampleClass(s, attr); const v = sampleValue(s, attr); return v === null || v === undefined ? null : dgClasseCQFS(+v * pm, alvos[i].faixa); };
+  attachMapEvents(el, s => { const i = DATA.samples.indexOf(s), v = sampleValue(s, attr), A = alvos[i];
+    return `<b>Zona ${escHtml(String(s.id))}</b><br>${escHtml(attr)}: ${v === null ? '—' : fmt(v, 1)} ${escHtml(un)} (${escHtml(classe(s, i) || 'sem classe')})${A.fonte === 'cqfs' ? `<br>CTC ${fmt(A.ctc, 1)} cmolc/dm³${A.est ? ' (mediana do talhão)' : ''} · teor crítico ${fmt(A.alvo, 1)} ${escHtml(un)}` : ''}<br>${nec[i] === null ? 'Sem dado' : nec[i] > 0 ? `Correção: <b>${fmt(nec[i], 0)} kg/ha de ${ox}</b>` : 'Já atingiu o teor-alvo'}`; });
   document.getElementById('dgLeg').innerHTML = alvo === null ? '' : dgLegenda(max, `kg/ha de ${ox}`);
   let aTot = 0, aNec = 0, kg = 0;
   DATA.samples.forEach((s, i) => { const a = s.area_ha || 0; aTot += a; if (nec[i] > 0) { aNec += a; kg += nec[i] * a; } });
   side.innerHTML = `<h3>Diagnóstico de ${nut === 'P' ? 'fósforo' : 'potássio'}</h3>
-    <p class="hint" style="margin-top:0">Quanto de ${ox} falta em cada zona para o teor chegar à classe <b>Alto</b>. Não considera expectativa de produtividade — a reposição da cultura entra na <b>Prescrição</b>.</p>
-    ${alvo === null ? `<div class="note">A tabela de classificação não tem a classe "Alto" para ${escHtml(attr)}. Informe o teor-alvo abaixo.</div>` : ''}
+    <p class="hint" style="margin-top:0">Quanto de ${ox} falta em cada zona para o teor chegar ao teor-alvo (início da classe <b>Alto</b>). Não considera expectativa de produtividade — a reposição da cultura entra na <b>Prescrição</b>.</p>
+    ${nut === 'K' ? `<div class="rel-modo" style="margin:4px 0 8px">Teor-alvo: <span class="tabs-sub" style="display:inline-flex"><button data-dg-met="cqfs" class="${DG.metK === 'cqfs' ? 'active' : ''}" ${dgAtributoCTC() ? '' : 'disabled'}>CQFS-RS/SC pela CTC</button><button data-dg-met="tabela" class="${DG.metK === 'tabela' ? 'active' : ''}">Tabela de classificação</button></span></div>
+      ${DG.metK === 'cqfs' && !dgAtributoCTC() ? `<div class="note">O laudo deste talhão não tem a CTC pH 7, então o teor-alvo vem da tabela de classificação. Importe a CTC (T) com o laudo para usar o critério da CQFS-RS/SC.</div>` : ''}
+      ${cq ? `<p class="hint" style="margin-top:0">Cada zona usa o <b>teor crítico</b> de potássio da CQFS-RS/SC (2016) para a sua CTC pH 7 — o limite superior da classe Médio; acima dele o teor é Alto. ${dgManual(attr) ? '' : ''}</p>
+        <table class="dg-cqfs"><thead><tr><th>CTC pH 7 (cmolc/dm³)</th><th class="num">Teor crítico (mg/dm³)</th><th class="num">Zonas</th></tr></thead><tbody>${DG_K_CQFS.map(f => `<tr><td>${f.rot}</td><td class="num">${f.m}</td><td class="num">${alvos.filter(a => a.faixa === f).length || '—'}</td></tr>`).join('')}</tbody></table>
+        ${alvos.some(a => a.est) ? `<p class="hint">${alvos.filter(a => a.est).length} zona(s) sem CTC no laudo usam a mediana do talhão (${fmt(dgCTCMediana(), 1)} cmolc/dm³).</p>` : ''}` : ''}` : ''}
+    ${!cq && alvo === null ? `<div class="note">A tabela de classificação não tem a classe "Alto" para ${escHtml(attr)}. Informe o teor-alvo abaixo.</div>` : ''}
     <div class="row">
-      <div class="field"><label>Teor-alvo (${escHtml(un)})</label><input type="number" step="any" id="dgAlvo" value="${alvo ?? ''}" placeholder="início do Alto"></div>
+      <div class="field"><label>Teor-alvo${cq ? ' fixo, opcional' : ''} (${escHtml(un)})</label><input type="number" step="any" id="dgAlvo" value="${dgManual(attr) || !cq ? (alvo ?? '') : ''}" placeholder="${cq ? 'pela CTC' : 'início do Alto'}"></div>
       <div class="field"><label>Profundidade (cm)</label><input type="number" id="dgProf" value="${DG.prof}" min="5" max="60"></div>
       <div class="field"><label>Eficiência (%)</label><input type="number" id="dgEf" value="${nut === 'P' ? DG.efP : DG.efK}" min="5" max="100"></div>
     </div>
-    <p class="hint">${alvoTab !== null ? `Início da classe Alto na tabela: ${fmt(alvoTab, 1)} ${escHtml(un)}${DG.alvo[attr] !== undefined && DG.alvo[attr] !== '' ? ` · <a href="#" id="dgAlvoReset">voltar ao da tabela</a>` : ''}. ` : ''}Fator: <b>${fmt(fator, 1)} kg de ${ox}/ha</b> para subir 1 ${escHtml(un)} (1 mg/dm³ em 20 cm = 2 kg/ha do elemento, dividido pela eficiência). Ajuste a eficiência pelo manual da sua região.</p>
-    <div class="tr-kpis pn-kpis" style="margin:10px 0"><div><b>${fmt(aNec, 1)} ha</b><span>abaixo do Alto (${fmt(aTot ? 100 * aNec / aTot : 0, 0)}%)</span></div>
+    <p class="hint">${cq ? 'Um teor-alvo fixo digitado substitui o critério pela CTC em todas as zonas. ' : ''}${alvoTab !== null && !cq ? `Início da classe Alto na tabela: ${fmt(alvoTab, 1)} ${escHtml(un)}${DG.alvo[attr] !== undefined && DG.alvo[attr] !== '' ? ` · <a href="#" id="dgAlvoReset">voltar ao da tabela</a>` : ''}. ` : ''}Fator: <b>${fmt(fator, 1)} kg de ${ox}/ha</b> para subir 1 ${escHtml(un)} (1 mg/dm³ em 20 cm = 2 kg/ha do elemento, dividido pela eficiência). Ajuste a eficiência pelo manual da sua região.</p>
+    <div class="tr-kpis pn-kpis" style="margin:10px 0"><div><b>${fmt(aNec, 1)} ha</b><span>abaixo do teor-alvo (${fmt(aTot ? 100 * aNec / aTot : 0, 0)}%)</span></div>
       <div><b>${fmt(aTot ? kg / aTot : 0, 0)}</b><span>kg/ha de ${ox} (média do talhão)</span></div>
       <div><b>${fmt(kg, 0)} kg</b><span>de ${ox} no talhão</span></div>
       <div><b>${fmt(Math.max(0, ...nec.filter(v => v !== null)), 0)}</b><span>kg/ha na zona mais carente</span></div></div>
-    <table><thead><tr><th>Zona</th><th class="num">Teor</th><th>Classe</th><th class="num">${ox} (kg/ha)</th></tr></thead>
-      <tbody>${orderIdx().map(i => { const s = DATA.samples[i], v = sampleValue(s, attr), c = sampleClass(s, attr);
-        return `<tr><td>#${escHtml(String(s.id))}</td><td class="num">${v === null ? '—' : fmt(v, 1)}</td><td>${c ? `<span class="badge ${badgeClass(c)}">${escHtml(c)}</span>` : '—'}</td><td class="num">${nec[i] === null ? '—' : fmt(nec[i], 0)}</td></tr>`; }).join('')}</tbody></table>`;
+    <table><thead><tr><th>Zona</th><th class="num">Teor</th>${cq ? '<th class="num">CTC</th><th class="num">Alvo</th>' : ''}<th>Classe${cq ? ' (CQFS)' : ''}</th><th class="num">${ox} (kg/ha)</th></tr></thead>
+      <tbody>${orderIdx().map(i => { const s = DATA.samples[i], v = sampleValue(s, attr), c = classe(s, i), A = alvos[i];
+        return `<tr><td>#${escHtml(String(s.id))}</td><td class="num">${v === null ? '—' : fmt(v, 1)}</td>${cq ? `<td class="num">${A.ctc !== undefined ? fmt(A.ctc, 1) + (A.est ? '*' : '') : '—'}</td><td class="num">${A.alvo !== null ? fmt(A.alvo, A.alvo < 5 ? 2 : 0) : '—'}</td>` : ''}<td>${c ? `<span class="badge ${badgeClass(c)}">${escHtml(c)}</span>` : '—'}</td><td class="num">${nec[i] === null ? '—' : fmt(nec[i], 0)}</td></tr>`; }).join('')}</tbody></table>
+    ${cq && alvos.some(a => a.est) ? '<p class="hint">* CTC estimada pela mediana do talhão.</p>' : ''}`;
+  side.querySelectorAll('[data-dg-met]').forEach(b => b.onclick = () => { if (b.disabled) return; DG.metK = b.dataset.dgMet; try { localStorage.setItem('terranexo_dg_metK', DG.metK); } catch (_) {} renderPanel(); });
   const num = (id, fn) => { const e = document.getElementById(id); if (e) e.onchange = () => { fn(e.value); renderPanel(); }; };
   num('dgAlvo', v => { DG.alvo[attr] = v === '' ? '' : +v; });
   num('dgProf', v => { DG.prof = Math.min(60, Math.max(5, +v || 20)); });
@@ -4448,7 +4505,7 @@ function prescAtual(){
   return { tipo: cal ? 'calcario' : PR.nut, produto: cal ? 'Calcário' : (f ? f.nome : ''), cultura: cal ? '' : (PR.cultura || ''),
     parametros: cal ? { min: state.tv.min, max: state.tv.max, step: state.tv.step } : {
       modelo: PR.modelo, safras: PR.safras, produtividade: PR.prod, extracao: prExtracao(PR.nut), garantia: f ? (PR.nut === 'P' ? f.P2O5 : f.K2O) : null,
-      atributo: attr, alvo: attr ? dgAlvo(attr) : null, profundidade: DG.prof, eficiencia: PR.nut === 'P' ? DG.efP : DG.efK,
+      atributo: attr, alvo: attr && !dgUsaCQFS(PR.nut, attr) ? dgAlvo(attr) : null, alvo_metodo: attr && dgUsaCQFS(PR.nut, attr) ? 'cqfs_ctc' : (attr && dgManual(attr) ? 'manual' : 'tabela'), profundidade: DG.prof, eficiencia: PR.nut === 'P' ? DG.efP : DG.efK,
       min: state.tv.min, max: state.tv.max, step: state.tv.step },
     zonas, totais: { area_ha: +area.toFixed(3), total_kg: +kg.toFixed(1), dose_media: area ? +(kg / area).toFixed(1) : 0,
       nutriente_medio: cal ? null : +(zonas.reduce((a, z) => a + z.nutriente * (z.area_ha || 0), 0) / (area || 1)).toFixed(1) } };
@@ -4524,7 +4581,8 @@ function prescAbrir(x){
     PR.modelo = p.modelo || PR.modelo; PR.safras = p.safras || 1; PR.cultura = x.cultura || PR.cultura; PR.prod = p.produtividade ?? null;
     if (p.profundidade) DG.prof = p.profundidade;
     if (p.eficiencia) { if (x.tipo === 'P') DG.efP = p.eficiencia; else DG.efK = p.eficiencia; }
-    if (p.atributo && p.alvo !== null && p.alvo !== undefined && p.alvo !== dgAlvoTabela(p.atributo)) DG.alvo[p.atributo] = p.alvo;
+    if (x.tipo === 'K' && p.alvo_metodo) DG.metK = p.alvo_metodo === 'cqfs_ctc' ? 'cqfs' : 'tabela';
+    if (p.atributo && p.alvo !== null && p.alvo !== undefined && (p.alvo_metodo === 'manual' || (!p.alvo_metodo && p.alvo !== dgAlvoTabela(p.atributo)))) DG.alvo[p.atributo] = p.alvo;
     const k = dgChave(PR.cultura), ref = PR_EXTRACAO[k];
     if (p.extracao !== null && p.extracao !== undefined && (!ref || ref[x.tipo] !== p.extracao)) { PR.extr[k] = { ...(PR.extr[k] || {}), [x.tipo]: p.extracao }; prSalvarExtr(); }
     if (x.produto) { if (x.tipo === 'P') state.fertP = x.produto; else state.fertK = x.produto; }
@@ -5129,7 +5187,7 @@ async function relMontar(){
           DATA.samples.forEach((s, i) => { ar += s.area_ha || 0; if (nec[i] > 0) { kg += nec[i] * (s.area_ha || 0); an += s.area_ha || 0; } });
           const attr = dgAtributo(n), alvo = dgAlvo(attr);
           cx.diag += `<div class="rel-bloco rel-meia"><h3>Diagnóstico — ${n === 'P' ? 'fósforo' : 'potássio'} <small>kg/ha de ${PR_OXIDO[n]}</small></h3>${relMapaZonas((s, i) => dgCor(nec[i], mx))}${relRampa(DG_RAMP, '0', fmt(mx, 0) + ' kg/ha')}
-            <p class="hint">Correção até a classe Alto (${alvo === null ? 'sem alvo' : fmt(alvo, 1) + ' ' + escHtml(dgUnidade(attr))}) · ${fmt(an, 1)} ha abaixo do Alto · média ${fmt(ar ? kg / ar : 0, 0)} kg/ha · total ${fmt(kg, 0)} kg</p></div>`;
+            <p class="hint">Correção até o teor-alvo (${escHtml(dgAlvoTexto(n, attr))}) · ${fmt(an, 1)} ha abaixo do alvo · média ${fmt(ar ? kg / ar : 0, 0)} kg/ha · total ${fmt(kg, 0)} kg</p></div>`;
         }
         if (REL.sec.ap_presc) for (const x of REL.prescLista.filter(x => x.talhao_id === t.id && REL.prescSel && REL.prescSel.has(x.id))) {
           const full = (await cadReq('GET', `/talhoes/${t.id}/prescricoes`)).find(y => y.id === x.id); if (!full) continue;
@@ -6034,7 +6092,7 @@ async function cmpSpec(lado){
   if (tipo === 'cal') return cmpCom(d, () => cmpZonas(d, { titulo: 'Calagem', sub: `t/ha de calcário · V2 ${state.calagem.v2}% · PRNT ${state.calagem.prnt}% · safra ${sfNome}`, var: 'cal', un: 't/ha', dec: 2,
     vals: DATA.samples.map(calagemDose), rampa: DG_RAMP, corDe: (v, mn, mx) => interpolarCor(DG_RAMP, mx > 0 ? Math.min(1, v / mx) : 0) }));
   if (tipo === 'diag') return cmpCom(d, () => { const attr = dgAtributo(a), alvo = dgAlvo(attr);
-    const sp = cmpZonas(d, { titulo: `Diagnóstico — ${a === 'P' ? 'fósforo' : 'potássio'}`, sub: `kg/ha de ${PR_OXIDO[a]} até a classe Alto${alvo === null ? '' : ` (${fmt(alvo, 1)} ${dgUnidade(attr)})`} · safra ${sfNome}`,
+    const sp = cmpZonas(d, { titulo: `Diagnóstico — ${a === 'P' ? 'fósforo' : 'potássio'}`, sub: `kg/ha de ${PR_OXIDO[a]} até o teor-alvo (${dgAlvoTexto(a, attr)}) · safra ${sfNome}`,
       var: 'diag|' + a, un: 'kg/ha', dec: 0, vals: DATA.samples.map(s => dgNecessidade(s, a)), rampa: DG_RAMP, corDe: (v, mn, mx) => dgCor(v, mx) });
     sp.mn = 0; return sp; });
   if (tipo === 'presc') {
