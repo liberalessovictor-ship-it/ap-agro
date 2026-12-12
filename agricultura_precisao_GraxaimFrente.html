@@ -645,6 +645,31 @@
   .tl-vazio{ font-size:10.5px; color:rgba(255,255,255,.75); text-align:center; } .tl-ceu .tl-vazio{ color:var(--ink-soft); }
   .tl-leg{ display:flex; flex-wrap:wrap; gap:4px 14px; font-size:11.5px; } .tl-leg span{ display:inline-flex; align-items:center; gap:5px; } .tl-leg i{ width:12px; height:12px; border-radius:3px; }
   .tl-leg-plan i{ background:repeating-linear-gradient(135deg, #888 0 3px, #ddd 3px 6px); }
+  .tl-cult.pend .tl-barra{ background:repeating-linear-gradient(135deg, var(--c) 0 6px, #fff 6px 12px); outline:2px dashed #C0392B; outline-offset:2px; }
+  .tl-cult small em, .tl-op small em{ color:#C0392B; font-style:normal; font-weight:700; }
+  .tl-op.pend{ background:rgba(255,240,236,.92); outline:2px dashed #C0392B; }
+  .tl-leg-pend i{ background:repeating-linear-gradient(135deg, #C0392B 0 3px, #fff 3px 6px); }
+  .tl-sit{ margin:0 0 8px; } .tl-pendtx{ color:#C0392B; }
+  .tl-st{ display:inline-block; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:700; background:#E2F0DA; color:#24561a; }
+  .tl-st.prevista{ background:#E6EEF7; color:#2B5797; } .tl-st.pendente{ background:#FBE3DE; color:#A93226; }
+  /* ---------- Manejo › Planejamento ---------- */
+  .mj-head-d{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .pl-resumo{ margin:0 0 12px; } .pl-prevtx{ color:#2B5797; } .pl-pendtx{ color:#A93226; }
+  .pl-quadro{ display:grid; grid-auto-flow:column; grid-auto-columns:minmax(260px, 1fr); gap:12px; overflow-x:auto; padding-bottom:8px; }
+  .pl-col{ background:var(--paper, #fff); border:1px solid var(--line, #e4e0d2); border-radius:12px; padding:10px 10px 12px; display:flex; flex-direction:column; gap:7px; min-width:0; }
+  .pl-col h4{ margin:0 0 2px; font-size:16px; padding-bottom:6px; border-bottom:3px solid #b9d9a9; } .pl-col h4 small{ font-weight:400; color:var(--ink-soft); font-size:11px; }
+  .pl-sec{ font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-soft); margin-top:4px; }
+  .pl-vazio{ margin:0; font-size:12px; }
+  .pl-card{ display:grid; grid-template-columns:auto 1fr auto; gap:4px 8px; align-items:center; border:1px solid var(--line, #e4e0d2); border-left:4px solid var(--c); border-radius:9px; padding:6px 8px; background:#fff; }
+  .pl-card.prev{ background:#F5F8FC; border-style:dashed; border-left-style:solid; } .pl-card.pend{ background:#FDF1EE; border-color:#E6B0A6; }
+  .pl-txt{ min-width:0; } .pl-txt b{ display:block; font-size:13px; } .pl-txt small{ display:block; font-size:11px; color:var(--ink-soft); line-height:1.3; } .pl-txt .pl-prev{ color:#2B5797; }
+  .pl-st{ font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:9px; background:#E2F0DA; color:#24561a; white-space:nowrap; }
+  .pl-st.prev{ background:#E6EEF7; color:#2B5797; } .pl-st.pend{ background:#FBE3DE; color:#A93226; }
+  .pl-acoes{ grid-column:1 / -1; display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+  .pl-card:not(:hover) .pl-acoes .btn.ghost{ opacity:.55; }
+  .pl-add{ display:flex; gap:6px; margin-top:auto; padding-top:6px; }
+  .pl-rodape{ margin-top:12px; } .pl-chks{ display:flex; flex-wrap:wrap; gap:4px 14px; max-height:220px; overflow:auto; }
+  .tl-prv{ color:#2B5797; font-style:normal; font-weight:700; }
 </style>
 </head>
 <body>
@@ -3127,9 +3152,11 @@ function panelManejo(){
   const sem = real.filter(o => o.tipo === 'semeadura').sort((a, b) => a.data_inicio < b.data_inicio ? -1 : 1)[0];
   const col = real.filter(o => o.tipo === 'colheita')[0];
   const custo = real.reduce((s, o) => s + (num(o.custo_ha) || 0), 0);
+  const visao = `<div class="tabs-sub mj-escopo mj-visao"><button data-mj-visao="lista" class="${PLAN.visao === 'lista' ? 'active' : ''}">Operações</button><button data-mj-visao="plano" class="${PLAN.visao === 'plano' ? 'active' : ''}">Planejamento</button></div>`;
+  if (PLAN.visao === 'plano') return `<div class="mj-head"><div><h2>Planejamento de safras</h2><p class="hint">${escHtml(DATA.talhao.nome)} · sucessão de culturas e operações previstas</p></div>${visao}</div>${planPainel()}`;
   const prodCol = col ? (() => { const d = col.dados || {}, p = num(d.produtividade); if (!p) return null; return d.unidade === 'kg' ? p / 60 : d.unidade === 't' ? p * 1000 / 60 : p; })() : null;
   return `<div class="mj-head"><div><h2>Manejo do talhão</h2><p class="hint">${escHtml(DATA.talhao.nome)} · ${MANEJO.todasSafras ? 'todas as safras' : saf ? 'safra ' + escHtml(saf.nome) : 'sem safra selecionada'}</p></div>
-    <div class="tabs-sub mj-escopo"><button data-mj-safra="1" class="${MANEJO.todasSafras ? '' : 'active'}" ${saf ? '' : 'disabled'}>Esta safra</button><button data-mj-safra="0" class="${MANEJO.todasSafras ? 'active' : ''}">Todas as safras</button></div></div>
+ <div class="mj-head-d">${visao}<div class="tabs-sub mj-escopo"><button data-mj-safra="1" class="${MANEJO.todasSafras ? '' : 'active'}" ${saf ? '' : 'disabled'}>Esta safra</button><button data-mj-safra="0" class="${MANEJO.todasSafras ? 'active' : ''}">Todas as safras</button></div></div></div>
   <div class="mj-novas">${Object.entries(OP_TIPOS).map(([k, v]) => `<button class="mj-nova" data-mj-nova="${k}" style="--c:${v.cor}">${ico(v.ico)}<span><b>${v.t}</b><small>Registrar</small></span></button>`).join('')}</div>
   <div class="tr-kpis" style="margin-top:16px"><div><b>${real.length}${plan.length ? ` <small>+ ${plan.length} planejada(s)</small>` : ''}</b><span>operações realizadas</span></div>
     <div><b>${sem ? dataBRm(sem.data_inicio) : '—'}</b><span>semeadura${sem && sem.dados && sem.dados.cultivar ? ' · ' + escHtml(sem.dados.cultivar) : ''}</span></div>
@@ -3147,9 +3174,15 @@ function panelManejo(){
 async function afterManejo(){
   const root = document.querySelector('#panels .panel'); if (!root) return;
   if (MANEJO.talhao !== CURRENT_TALHAO_ID && !MANEJO.carregando) { await manejoCarregar(); if (state.tab === 'manejo') renderPanel(); return; }
+  if (PLAN.visao === 'plano' && !CAD.carregado) { await cadCarregar(); if (state.tab === 'manejo') renderPanel(); return; }
   root.onclick = async e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     if (b.dataset.mjSafra) { MANEJO.todasSafras = b.dataset.mjSafra === '0'; return renderPanel(); }
+    if (b.dataset.mjVisao) { PLAN.visao = b.dataset.mjVisao; return renderPanel(); }
+    if (b.dataset.plCult) return planNovo(b.dataset.plCult, true);
+    if (b.dataset.plOp) return planNovo(b.dataset.plOp, false);
+    if (b.id === 'plCopiar') return planCopiar();
+    if (b.dataset.plReal) { const o = MANEJO.ops.find(x => x.id === b.dataset.plReal); if (o) formOperacao(o.tipo, { ...o, status: 'realizada', data_inicio: planHoje() }); return; }
     if (b.dataset.mjFiltro) { MANEJO.filtro = b.dataset.mjFiltro; return renderPanel(); }
     if (b.dataset.mjNova) return formOperacao(b.dataset.mjNova, null);
     if (b.dataset.mjEdit) { const o = MANEJO.ops.find(x => x.id === b.dataset.mjEdit); if (o) formOperacao(o.tipo, o); return; }
@@ -3223,7 +3256,7 @@ function mjLerDados(f, tipo){
 }
 async function formOperacao(tipo, o){
   if (!CAD.carregado || CAD.erro) await cadCarregar();
-  const t = OP_TIPOS[tipo], d = (o && o.dados) || {}, hoje = new Date().toISOString().slice(0, 10);
+  const t = OP_TIPOS[tipo], d = (o && o.dados) || {}, hoje = planHoje();
   // safra: lista dos cadastros básicos; a da operação (ou a atual do talhão) é achada pelo vínculo ou pelo nome
   const safTal = SAFRAS_LIST.find(x => x.id === (o ? o.safra_id : CURRENT_SAFRA_ID));
   const cadSaf = safTal && (CAD.safras.find(x => x.id === safTal.cad_safra_id) || CAD.safras.find(x => x.nome === safTal.nome));
@@ -3948,7 +3981,7 @@ const REL = {
   sec: { dash_culturas: true, dash_cultivares: true, dash_quadro: true, ap_resumo: true, ap_fert: true, ap_calagem: false, ap_diag: true,
          ap_presc: true, ap_relevo: false, mj_ops: true, tr_proj: false,
          mj_suc: false, fs_comp: false, fs_textura: false, fs_densidade: false, fs_agua: false, bs_bioas: false, bs_biomassa: false, bs_carbono: false, bs_campo: false },
-  sucSafras: null, sucTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true }, sucTab: true, sucResumo: false, sucVazias: false,
+  sucSafras: null, sucTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true }, sucTab: true, sucResumo: false, sucVazias: false, sucPrev: true, sucPend: true,
   soloInds: {}, penCams: new Set([0, 1, 2, 3]), penTab: true, penFixa: false, icInds: new Set(['vess', 'minhocas', 'cobertura', 'palhada']), icTab: true,
   fertAttrs: null, fertModo: 'classe', diagNut: { P: true, K: true }, mjTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true },
   relModos: { superficie: true, declividade: true, classificacao: true }, mjDetalhes: true, paginas: true, terrSel: null, terrLista: null, terrChave: '', trLinhas: true, prescSel: null, prescLista: [], carregando: false, html: '', erro: '',
@@ -4015,6 +4048,10 @@ function panelRelatorios(){
     if (k === 'mj_suc') { const lista = [...safras].sort(), sel = REL.sucSafras || new Set(lista);
       return `<div class="rel-sub"><div class="rel-modo">Safras: ${todos('mj_suc', lista.length, lista.filter(x => sel.has(x)).length)}</div>${lista.map(n => `<label class="rel-chk"><input type="checkbox" data-rel-ssafra="${escHtml(n)}" ${sel.has(n) ? 'checked' : ''}> ${escHtml(n)}</label>`).join('')}
         <div class="rel-modo" style="margin-top:6px">Operações:</div>${Object.entries(OP_TIPOS).map(([tp, v]) => `<label class="rel-chk"><input type="checkbox" data-rel-stipo="${tp}" ${REL.sucTipos[tp] ? 'checked' : ''}> ${v.t === 'Semeadura' ? 'Semeadura (culturas)' : v.t}</label>`).join('')}
+        <div class="rel-modo" style="margin-top:6px">Planejamento:</div>
+        <label class="rel-chk"><input type="checkbox" data-rel-sprev ${REL.sucPrev ? 'checked' : ''}> Previstas (ainda por fazer)</label>
+        <label class="rel-chk"><input type="checkbox" data-rel-spend ${REL.sucPend ? 'checked' : ''}> Pendentes (data passou sem lançamento)</label>
+        <span class="hint">Previstas que já foram lançadas no Manejo aparecem como realizadas.</span>
         <label class="rel-chk"><input type="checkbox" data-rel-sres ${REL.sucResumo ? 'checked' : ''}> Resumo técnico nas operações da linha do tempo</label>
         <label class="rel-chk"><input type="checkbox" data-rel-stab ${REL.sucTab ? 'checked' : ''}> Tabela das operações por safra</label>
         <label class="rel-chk"><input type="checkbox" data-rel-svaz ${REL.sucVazias ? 'checked' : ''}> Mostrar safras sem operações</label></div>`; }
@@ -4080,6 +4117,8 @@ async function afterRelatorios(){
     else if ('relStab' in d) REL.sucTab = e.target.checked;
     else if ('relSres' in d) REL.sucResumo = e.target.checked;
     else if ('relSvaz' in d) REL.sucVazias = e.target.checked;
+    else if ('relSprev' in d) REL.sucPrev = e.target.checked;
+    else if ('relSpend' in d) REL.sucPend = e.target.checked;
     else if ('relPag' in d) REL.paginas = e.target.checked;
     else if (d.relTerr) e.target.checked ? REL.terrSel.add(d.relTerr) : REL.terrSel.delete(d.relTerr);
     else if ('relTrlin' in d) REL.trLinhas = e.target.checked;
@@ -5626,7 +5665,11 @@ const sucSvg = (paths, cor) => `<i class="tl-ico" style="background:${cor}"><svg
 const sucMes = d => { if (!d) return ''; const [a, m] = String(d).slice(0, 10).split('-'); return `${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+m - 1]}/${a.slice(2)}`; };
 
 // t: talhão; ops: operações do talhão (todas as safras); safrasTal: safras do talhão [{id, nome}]; nomes: safras escolhidas (nomes, em ordem)
-function relSucessao(t, ops, safrasTal, nomes){
+function relSucessao(t, opsBrutas, safrasTal, nomes){
+  // planejado × realizado: previstas já lançadas saem (vale a realizada); atrasadas ficam como pendentes
+  const hoje = planHoje(), conc = planConciliar(opsBrutas, hoje);
+  const ops = conc.filter(o => o.situ === 'realizada' || (o.situ === 'prevista' && REL.sucPrev) || (o.situ === 'pendente' && REL.sucPend));
+  const sc = (o) => o.situ === 'pendente' ? 'pend' : o.situ === 'prevista' ? 'plan' : '';
   const porNome = new Map(safrasTal.map(s => [s.id, s.nome]));
   const cols = nomes.map(n => ({ nome: n, ops: ops.filter(o => porNome.get(o.safra_id) === n).sort((a, b) => a.data_inicio < b.data_inicio ? -1 : a.data_inicio > b.data_inicio ? 1 : 0) }))
     .filter(c => c.ops.length || REL.sucVazias);
@@ -5637,26 +5680,166 @@ function relSucessao(t, ops, safrasTal, nomes){
     const pec = c.ops.filter(o => o.tipo === 'outra' && SUC_PECUARIA.test((o.dados || {}).descricao || ''));
     const solo = c.ops.filter(o => REL.sucTipos[o.tipo] && o.tipo !== 'semeadura' && !(o.tipo === 'outra' && SUC_PECUARIA.test((o.dados || {}).descricao || '')));
     const barras = sem.map(o => { const d = o.dados, cor = corCultura(d.cultura, extras); culturas.set(d.cultura, cor);
-      const colh = c.ops.find(x => x.tipo === 'colheita' && x.data_inicio >= o.data_inicio && (!(x.dados || {}).cultura || cultChave(x.dados.cultura) === cultChave(d.cultura)) && (x.dados || {}).produtividade);
+      const colh = c.ops.find(x => x.tipo === 'colheita' && x.situ === 'realizada' && x.data_inicio >= o.data_inicio && (!(x.dados || {}).cultura || cultChave(x.dados.cultura) === cultChave(d.cultura)) && (x.dados || {}).produtividade);
       const u = colh ? (OP_UN_PROD.find(x => x[0] === colh.dados.unidade) || OP_UN_PROD[0])[1].split(' ')[0] : '';
-      return `<div class="tl-cult ${o.status === 'planejada' ? 'plan' : ''}" title="${escHtml(d.cultura)}${d.cultivar ? ' · ' + escHtml(d.cultivar) : ''} · semeadura ${dataBRm(o.data_inicio)}">
+      return `<div class="tl-cult ${sc(o)}" title="${escHtml(d.cultura)}${d.cultivar ? ' · ' + escHtml(d.cultivar) : ''} · semeadura ${dataBRm(o.data_inicio)}">
         <div class="tl-barra" style="--c:${cor}"><span>${escHtml(d.cultura)}</span></div>
-        <small>${d.cultivar ? escHtml(d.cultivar) + '<br>' : ''}${sucMes(o.data_inicio)}${colh ? `<br><b>${f1(colh.dados.produtividade)} ${u}</b>` : ''}</small></div>`; }).join('');
+        <small>${d.cultivar ? escHtml(d.cultivar) + '<br>' : ''}${sucMes(o.data_inicio)}${o.situ === 'pendente' ? '<br><em>não lançada</em>' : o.situ === 'prevista' ? '<br><i class="tl-prv">prevista</i>' : ''}${colh ? `<br><b>${f1(colh.dados.produtividade)} ${u}</b>` : ''}</small></div>`; }).join('');
     const chips = solo.map(o => { const [nome, paths, cor] = sucRotulo(o), r = opResumo(o);
-      return `<div class="tl-op ${o.status === 'planejada' ? 'plan' : ''}">${sucSvg(paths, cor)}<span><b>${escHtml(nome)}</b><small>${dataBRm(o.data_inicio)}${o.status === 'planejada' ? ' · planejada' : ''}${REL.sucResumo && r ? '<br>' + escHtml(r.length > 60 ? r.slice(0, 58) + '…' : r) : ''}</small></span></div>`; }).join('');
+      return `<div class="tl-op ${sc(o)}">${sucSvg(paths, cor)}<span><b>${escHtml(nome)}</b><small>${dataBRm(o.data_inicio)}${o.situ === 'prevista' ? ' · prevista' : o.situ === 'pendente' ? ' · <em>não lançada</em>' : o.plano ? ` · prev. ${dataBRm(o.plano.data_inicio)}` : ''}${REL.sucResumo && r ? '<br>' + escHtml(r.length > 60 ? r.slice(0, 58) + '…' : r) : ''}</small></span></div>`; }).join('');
     return `<div class="tl-col"><div class="tl-ceu">${pec.length && REL.sucTipos.outra ? `<div class="tl-pec" title="${escHtml(pec.map(o => (o.dados || {}).descricao).join(' · '))}">${sucSvg(SUC_ICO.gado, '#8A5A3A')}<small>${escHtml(pec.map(o => sucMes(o.data_inicio)).join(', '))}</small></div>` : ''}
         <div class="tl-cults">${REL.sucTipos.semeadura ? (barras || '<span class="tl-vazio">sem semeadura lançada</span>') : ''}</div></div>
       <div class="tl-solo">${chips || '<span class="tl-vazio">—</span>'}</div><div class="tl-safra">${escHtml(c.nome)}</div></div>`;
   };
   // até 5 safras por faixa, para caber na página
   const faixas = []; for (let i = 0; i < cols.length; i += 5) faixas.push(cols.slice(i, i + 5));
-  let h = `<div class="rel-bloco tl">${faixas.map(f => `<div class="tl-grid" style="grid-template-columns:repeat(${f.length}, minmax(0, 1fr))">${f.map(colHtml).join('')}</div>`).join('')}
-    ${culturas.size ? `<div class="tl-leg">${[...culturas].map(([n, c]) => `<span><i style="background:${c}"></i>${escHtml(n)}</span>`).join('')}<span class="tl-leg-plan"><i></i>planejada</span></div>` : ''}</div>`;
+  const n = k => conc.filter(o => o.situ === k).length;
+  let h = `<div class="rel-bloco tl"><p class="hint tl-sit">Situação em ${dataBRm(hoje)}: ${n('realizada')} operação(ões) realizada(s)${n('cumprida') ? ` (${n('cumprida')} conforme o planejado)` : ''} · ${n('prevista')} prevista(s)${n('pendente') ? ` · <b class="tl-pendtx">${n('pendente')} pendente(s)</b> — data prevista já passou sem lançamento no Manejo` : ''}.</p>${faixas.map(f => `<div class="tl-grid" style="grid-template-columns:repeat(${f.length}, minmax(0, 1fr))">${f.map(colHtml).join('')}</div>`).join('')}
+    ${culturas.size ? `<div class="tl-leg">${[...culturas].map(([n, c]) => `<span><i style="background:${c}"></i>${escHtml(n)}</span>`).join('')}<span class="tl-leg-plan"><i></i>prevista</span>${n('pendente') && REL.sucPend ? '<span class="tl-leg-pend"><i></i>pendente (não lançada)</span>' : ''}</div>` : ''}</div>`;
   if (REL.sucTab) {
-    const linhas = cols.flatMap(c => c.ops.filter(o => REL.sucTipos[o.tipo]).map(o => [escHtml(c.nome), dataBRm(o.data_inicio), escHtml(sucRotulo(o)[0]), o.status === 'planejada' ? 'Planejada' : 'Realizada', escHtml(opResumo(o)), o.custo_ha !== null && o.custo_ha !== undefined ? fmt(+o.custo_ha, 2) : '—']));
-    if (linhas.length) h += `<div class="rel-bloco"><h3>Operações por safra</h3>${relTab(['Safra', 'Data', 'Operação', 'Situação', 'Resumo técnico', 'R$/ha'], linhas, [5])}</div>`;
+    const linhas = cols.flatMap(c => c.ops.filter(o => REL.sucTipos[o.tipo]).map(o => [escHtml(c.nome), dataBRm(o.data_inicio), escHtml(o.tipo === 'semeadura' ? 'Semeadura' : sucRotulo(o)[0]),
+      `<span class="tl-st ${o.situ}">${PLAN_SITU[o.situ][0]}</span>`, o.plano ? dataBRm(o.plano.data_inicio) : o.situ !== 'realizada' ? dataBRm(o.data_inicio) : '—', escHtml(opResumo(o)), o.custo_ha !== null && o.custo_ha !== undefined ? fmt(+o.custo_ha, 2) : '—']));
+    if (linhas.length) h += `<div class="rel-bloco"><h3>Operações por safra</h3>${relTab(['Safra', 'Data', 'Operação', 'Situação', 'Previsto', 'Resumo técnico', 'R$/ha'], linhas, [6])}</div>`;
   }
   return h;
+}
+
+/* ================= PLANEJAMENTO DE SAFRAS (sucessão de culturas e operações previstas) ================= */
+// O planejamento usa as próprias operações do Manejo com situação "Planejada". A conciliação compara cada operação
+// prevista com as lançadas: se foi lançada, vale a realizada; se a data passou sem lançamento, fica "pendente";
+// se ainda vai acontecer, fica "prevista". Lançar uma prevista como realizada (pelo cartão) atualiza a própria operação.
+const PLAN_MODELOS = [
+  ['escarificacao', 'Escarificação', 'outra', { descricao: 'Escarificação' }],
+  ['subsolagem', 'Subsolagem', 'outra', { descricao: 'Subsolagem' }],
+  ['calagem', 'Calagem', 'adubacao', { produto: 'Calcário', momento: 'Correção do solo', modo: 'A lanço' }],
+  ['gessagem', 'Gessagem', 'adubacao', { produto: 'Gesso agrícola', momento: 'Correção do solo', modo: 'A lanço' }],
+  ['correcao', 'Correção de P/K', 'adubacao', { momento: 'Correção do solo', modo: 'Taxa variável' }],
+  ['base', 'Adubação de base', 'adubacao', { momento: 'Base / plantio', modo: 'Na linha' }],
+  ['cobertura', 'Adubação de cobertura', 'adubacao', { momento: 'Cobertura', modo: 'A lanço' }],
+  ['dessecacao', 'Dessecação', 'pulverizacao', { finalidade: 'Dessecação' }],
+  ['herbicida', 'Herbicida', 'pulverizacao', { finalidade: 'Herbicida' }],
+  ['fungicida', 'Fungicida', 'pulverizacao', { finalidade: 'Fungicida' }],
+  ['inseticida', 'Inseticida', 'pulverizacao', { finalidade: 'Inseticida' }],
+  ['colheita', 'Colheita', 'colheita', {}],
+  ['pastejo', 'Pastejo', 'outra', { descricao: 'Pastejo' }],
+  ['outra', 'Outra operação', 'outra', {}],
+];
+const PLAN = { visao: 'lista', copiar: null };
+const planHoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };   // data local
+
+// a operação realizada r cumpre a prevista p?
+function planCompativel(p, r){
+  if (p.safra_id !== r.safra_id || p.tipo !== r.tipo) return false;
+  const dp = p.dados || {}, dr = r.dados || {};
+  if (p.tipo === 'semeadura') return cultChave(dp.cultura) === cultChave(dr.cultura);
+  if (p.tipo === 'pulverizacao') return !dp.finalidade || dp.finalidade === 'Outros' || dp.finalidade === dr.finalidade;
+  if (p.tipo === 'colheita') return !dp.cultura || !dr.cultura || cultChave(dp.cultura) === cultChave(dr.cultura);
+  return cultChave(sucRotulo(p)[0]) === cultChave(sucRotulo(r)[0]);
+}
+// devolve as operações com .situ: realizada | prevista | pendente | cumprida (prevista já lançada); realizadas ganham .plano
+function planConciliar(ops, hoje = planHoje()){
+  const out = ops.map(o => ({ ...o })), real = out.filter(o => o.status === 'realizada'), plan = out.filter(o => o.status === 'planejada');
+  real.forEach(o => { o.situ = 'realizada'; });
+  const usadas = new Set(), dist = (a, b) => Math.abs(new Date(a.data_inicio) - new Date(b.data_inicio));
+  [...plan].sort((a, b) => a.data_inicio < b.data_inicio ? -1 : 1).forEach(p => {
+    const cand = real.filter(r => !usadas.has(r.id) && planCompativel(p, r)).sort((a, b) => dist(a, p) - dist(b, p))[0];
+    if (cand) { usadas.add(cand.id); p.situ = 'cumprida'; cand.plano = p; }
+    else p.situ = p.data_inicio < hoje ? 'pendente' : 'prevista';
+  });
+  return out;
+}
+const PLAN_SITU = { realizada: ['Realizada', 'ok'], prevista: ['Prevista', 'prev'], pendente: ['Pendente', 'pend'], cumprida: ['Cumprida', 'ok'] };
+
+/* ---------- quadro de planejamento (Manejo › Planejamento) ---------- */
+function planSafrasQuadro(){
+  // safras dos cadastros básicos + as do talhão, em ordem; mostra as que têm operações e as próximas
+  const nomes = [...new Set([...CAD.safras.map(s => s.nome), ...SAFRAS_LIST.map(s => s.nome)])].sort();
+  return nomes.map(n => ({ nome: n, cad: CAD.safras.find(s => s.nome === n) || null, tal: SAFRAS_LIST.find(s => s.nome === n) || null }));
+}
+function planPainel(){
+  if (!CAD.carregado) return `<div class="hint" style="padding:30px 0;text-align:center">Carregando cadastros…</div>`;
+  const hoje = planHoje(), ops = planConciliar(MANEJO.ops, hoje), cols = planSafrasQuadro();
+  if (!cols.length) return `<div class="card"><p class="hint" style="margin:0">Cadastre as safras em Cadastros básicos para planejar.</p></div>`;
+  const extras = new Map(), cont = { prevista: 0, pendente: 0, cumprida: 0 };
+  ops.forEach(o => { if (cont[o.situ] !== undefined) cont[o.situ]++; });
+  const cartao = o => {
+    const [nome, paths, cor] = o.tipo === 'semeadura' ? [(o.dados || {}).cultura || 'Semeadura', ICONES.op_semeadura, corCultura((o.dados || {}).cultura, extras)] : sucRotulo(o);
+    const [st, cls] = PLAN_SITU[o.situ], d = o.dados || {};
+    const sub = o.tipo === 'semeadura' ? [d.cultivar, dataBRm(o.data_inicio)].filter(Boolean).join(' · ') : dataBRm(o.data_inicio) + (opResumo(o) && o.tipo !== 'outra' ? ' · ' + opResumo(o) : '');
+    return `<div class="pl-card ${cls} ${o.tipo === 'semeadura' ? 'cult' : ''}" style="--c:${cor}">${sucSvg(paths, cor)}
+      <div class="pl-txt"><b>${escHtml(nome)}</b><small>${escHtml(sub.length > 70 ? sub.slice(0, 68) + '…' : sub)}</small>
+        ${o.plano ? `<small class="pl-prev">previsto ${dataBRm(o.plano.data_inicio)}</small>` : ''}</div>
+      <span class="pl-st ${cls}">${st}</span>
+      <div class="pl-acoes">${o.status === 'planejada' ? `<button class="btn cad-mini" data-pl-real="${o.id}">Lançar realizada</button>` : ''}<button class="btn ghost cad-mini" data-mj-edit="${o.id}">Editar</button><button class="btn ghost cad-mini tr-dan" data-mj-del="${o.id}">Excluir</button></div></div>`;
+  };
+  return `<div class="pl-resumo hint">Hoje (${dataBRm(hoje)}): ${ops.filter(o => o.situ === 'realizada').length} realizada(s)${cont.cumprida ? ` · ${cont.cumprida} prevista(s) já lançada(s)` : ''} · <b class="pl-prevtx">${cont.prevista} prevista(s)</b> · <b class="pl-pendtx">${cont.pendente} pendente(s)</b> (data passou sem lançamento). Planeje as culturas e operações de cada safra; ao executar, use “Lançar realizada”.</div>
+    <div class="pl-quadro">${cols.map(c => {
+      const os = c.tal ? ops.filter(o => o.safra_id === c.tal.id && o.situ !== 'cumprida').sort((a, b) => a.data_inicio < b.data_inicio ? -1 : a.data_inicio > b.data_inicio ? 1 : 0) : [];
+      const cult = os.filter(o => o.tipo === 'semeadura'), opr = os.filter(o => o.tipo !== 'semeadura');
+      return `<section class="pl-col"><h4>${escHtml(c.nome)}${c.cad ? '' : ' <small>(fora dos cadastros)</small>'}</h4>
+        <div class="pl-sec">Culturas</div>${cult.map(cartao).join('') || '<p class="hint pl-vazio">Nenhuma cultura.</p>'}
+        <div class="pl-sec">Operações</div>${opr.map(cartao).join('') || '<p class="hint pl-vazio">Nenhuma operação.</p>'}
+        ${c.cad ? `<div class="pl-add"><button class="btn ghost cad-mini" data-pl-cult="${c.cad.id}">+ Cultura</button><button class="btn ghost cad-mini" data-pl-op="${c.cad.id}">+ Operação</button></div>` : ''}</section>`; }).join('')}</div>
+    <div class="pl-rodape"><button class="btn ghost" id="plCopiar">Copiar planejamento para outros talhões…</button></div>`;
+}
+async function planNovo(cadSafraId, cultura){
+  const cs = CAD.safras.find(s => s.id === cadSafraId); if (!cs) return;
+  const ano = parseInt(String(cs.nome).slice(0, 4), 10) || new Date().getFullYear();
+  const padrao = cs.data_inicio || `${ano}-${cultura ? '10' : '09'}-15`;
+  const culOpts = CAD.culturas.map(c => `<option value="${c.id}">${escHtml(c.nome)}</option>`).join('');
+  abrirDialogo(`<h3>${cultura ? 'Planejar cultura' : 'Planejar operação'} — safra ${escHtml(cs.nome)}</h3>
+    ${cultura ? `<div class="row"><div class="field"><label>Cultura</label><select name="cultura_id" required><option value="">Selecione…</option>${culOpts}</select></div><div class="field"><label>Cultivar (opcional)</label><select name="cultivar_id"><option value="">—</option></select></div></div>`
+      : `<div class="row"><div class="field"><label>Operação</label><select name="modelo">${PLAN_MODELOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
+         <div class="field"><label>Produto / descrição (opcional)</label><input type="text" name="produto" placeholder="Ex.: Calcário dolomítico, KCl, Glifosato"></div><div class="field"><label>Dose (opcional)</label><input type="text" name="dose" placeholder="kg/ha ou L/ha"></div></div>`}
+    <div class="row"><div class="field"><label>Data prevista</label><input type="date" name="data" value="${padrao}" required></div><div class="field" style="flex:2"><label>Observações</label><input type="text" name="obs"></div></div>
+    <p class="hint">Fica como operação <b>planejada</b> no Manejo. Quando for executada, use “Lançar realizada” para completar os dados técnicos.</p>`,
+  async f => {
+    const g = n => (f.elements[n] ? f.elements[n].value.trim() : '');
+    let tipo, dados;
+    if (cultura) { const c = CAD.culturas.find(x => x.id === g('cultura_id')); if (!c) throw new Error('Selecione a cultura.');
+      const cv = (c.cultivares || []).find(x => x.id === g('cultivar_id'));
+      tipo = 'semeadura'; dados = { cultura: c.nome, cultura_id: c.id, cultivar: cv ? cv.nome : '', cultivar_id: cv ? cv.id : '' }; }
+    else { const m = PLAN_MODELOS.find(x => x[0] === g('modelo')); tipo = m[2]; dados = { ...m[3] };
+      const prod = g('produto'), dose = num(g('dose'));
+      if (prod) { if (tipo === 'adubacao') dados.produto = prod; else if (tipo === 'pulverizacao') dados.produtos = [{ nome: prod, dose, unidade: 'L/ha' }]; else dados.descricao = [dados.descricao, prod].filter(Boolean).join(' — '); }
+      if (dose && tipo === 'adubacao') dados.dose_kg_ha = dose; }
+    if (!g('data')) throw new Error('Informe a data prevista.');
+    await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/operacoes`, { tipo, status: 'planejada', data_inicio: g('data'), cad_safra_id: cadSafraId, safra_id: null,
+      area_ha: DATA.talhao.area_ha ? Math.round(DATA.talhao.area_ha * 100) / 100 : null, responsavel: '', operador: '', maquina: '', custo_ha: null, observacoes: g('obs'), dados });
+    await Promise.all([manejoCarregar(), loadSafrasList(CURRENT_TALHAO_ID)]); renderContext(); renderPanel();
+  });
+  const f = document.querySelector('#nvDlg form');
+  if (cultura) f.elements.cultura_id.onchange = e => { const c = CAD.culturas.find(x => x.id === e.target.value); f.elements.cultivar_id.innerHTML = '<option value="">—</option>' + ((c && c.cultivares) || []).map(v => `<option value="${v.id}">${escHtml(v.nome)}</option>`).join(''); };
+}
+// copia as operações planejadas (das safras escolhidas) deste talhão para outros talhões
+function planCopiar(){
+  const outros = relFazendas().flatMap(fz => fz.talhoes.map(t => ({ ...t, faz: fz.nome }))).filter(t => t.id !== CURRENT_TALHAO_ID);
+  const plan = MANEJO.ops.filter(o => o.status === 'planejada'), porSafra = new Map();
+  plan.forEach(o => { const s = SAFRAS_LIST.find(x => x.id === o.safra_id); if (s) porSafra.set(s.nome, (porSafra.get(s.nome) || 0) + 1); });
+  if (!plan.length) return alert('Este talhão não tem operações planejadas para copiar.');
+  if (!outros.length) return alert('Não há outros talhões neste produtor.');
+  abrirDialogo(`<h3>Copiar planejamento</h3>
+    <p class="hint">Copia as culturas e operações <b>previstas</b> de ${escHtml(DATA.talhao.nome)} (com as mesmas datas e dados) para os talhões escolhidos. Operações realizadas não são copiadas.</p>
+    <div class="field"><label>Safras</label><div class="pl-chks">${[...porSafra].sort().map(([n, q]) => `<label class="rel-chk"><input type="checkbox" name="sf" value="${escHtml(n)}" checked> ${escHtml(n)} <small class="hint">(${q})</small></label>`).join('')}</div></div>
+    <label class="rel-chk"><input type="checkbox" name="passadas"> Incluir previstas com data já passada (no outro talhão ficam como pendentes)</label>
+    <div class="field"><label>Talhões de destino</label><div class="pl-chks">${outros.map(t => `<label class="rel-chk"><input type="checkbox" name="tal" value="${t.id}"> ${escHtml(t.nome)} <small class="hint">${escHtml(t.faz)}</small></label>`).join('')}</div></div>`,
+  async f => {
+    const sfs = new Set([...f.querySelectorAll('[name=sf]:checked')].map(x => x.value)), tals = [...f.querySelectorAll('[name=tal]:checked')].map(x => x.value);
+    if (!tals.length) throw new Error('Escolha pelo menos um talhão.');
+    const passadas = f.elements.passadas.checked, hoje = planHoje();
+    const ops = plan.filter(o => { const s = SAFRAS_LIST.find(x => x.id === o.safra_id); return s && sfs.has(s.nome) && (passadas || o.data_inicio >= hoje); });
+    if (!ops.length) throw new Error('Nenhuma operação prevista a partir de hoje nas safras escolhidas.');
+    let n = 0;
+    for (const tid of tals) for (const o of ops) {
+      const s = SAFRAS_LIST.find(x => x.id === o.safra_id), cs = CAD.safras.find(c => c.id === s.cad_safra_id) || CAD.safras.find(c => c.nome === s.nome);
+      if (!cs) continue;
+      const t = outros.find(x => x.id === tid);
+      await cadReq('POST', `/talhoes/${tid}/operacoes`, { tipo: o.tipo, status: 'planejada', data_inicio: o.data_inicio, data_fim: o.data_fim, cad_safra_id: cs.id, safra_id: null,
+        area_ha: t && t.area_ha ? Math.round(+t.area_ha * 100) / 100 : null, responsavel: o.responsavel || '', operador: '', maquina: o.maquina || '', custo_ha: o.custo_ha, observacoes: o.observacoes || '', dados: o.dados || {} });
+      n++;
+    }
+    alert(`${n} operação(ões) planejada(s) copiada(s) para ${tals.length} talhão(ões).`);
+  });
 }
 
 /* ================= HELPERS ================= */
