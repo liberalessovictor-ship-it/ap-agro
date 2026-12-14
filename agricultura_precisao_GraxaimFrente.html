@@ -764,6 +764,26 @@
   #eqRoot > .card{ margin-bottom:14px; } .dg-eq{ margin:4px 0 0 18px; padding:0; font-size:12px; } .dg-eq code{ font-size:11.5px; }
   .eq-classes .eq-tab{ table-layout:fixed; } .eq-classes .eq-tab input{ width:100%; max-width:130px; }
   .eq-par{ display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:4px 12px; }
+/* taxa variável de sementes */
+.tvs-side h4.tvs-h{ margin:16px 0 6px; font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted, #6b6656); }
+.tvs-grid2{ display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; }
+.tvs-grid4{ display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:4px 12px; }
+.tvs-fat{ width:100%; font-size:13px; }
+.tvs-fat td{ vertical-align:top; padding:5px 4px; }
+.tvs-fat input[type=number]{ width:64px; text-align:right; }
+.tvs-fat select{ min-width:78px; }
+.tvs-sem{ color:#B5651D; }
+.tvs-add{ align-items:center; gap:8px; margin:6px 0; flex-wrap:wrap; }
+.tvs-ids{ margin-top:4px; font-size:12px; }
+.tvs-ids label{ display:block; }
+.tvs-un{ display:inline-flex; }
+.tvs-zonas{ width:100%; font-size:13px; margin-top:8px; }
+.tvs-zonas input{ width:90px; text-align:right; }
+.tvs-conf{ margin-top:8px; font-size:13px; }
+.tvs-acoes{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:14px; position:sticky; bottom:0; background:var(--card, #fff); padding:8px 0; }
+.tvs-ver{ flex-wrap:wrap; }
+.tvs-kpis{ margin:8px 0; }
+.tvs-cfg input[type=number]{ width:70px; text-align:right; }
 </style>
 </head>
 <body>
@@ -2683,6 +2703,7 @@ const ICONES = {
   safras:'<path d="M4 20h16"/><path d="M7 17V9M12 17V5M17 17v-6"/>',
   propriedade:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
   cadastro:'<path d="M9 3h6"/><path d="M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 15h9"/>',
+  sementes:'<path d="M12 21c0-5 0-8-4-11"/><path d="M12 14c0-3 1.5-5 5-6"/><path d="M8 10c-3 0-5-2-5-5 3 0 5 2 5 5z"/><path d="M17 8c0-3 2-5 4-5 0 3-1 5-4 5z"/><path d="M4 21h16"/>',
   equacoes:'<path d="M4 5h7M7.5 1.5v7"/><path d="M4 17h7"/><path d="M14 4l6 6M20 4l-6 6"/><path d="M14 16h6M14 20h6"/>',
   cadastros:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M9 10h6M9 14h6M9 18h3"/>',
   cs_semeadura:'<path d="M3 7c3-2 6 2 9 0s6-2 9 0"/><path d="M3 12c3-2 6 2 9 0s6-2 9 0" stroke-dasharray="2 2.2"/><path d="M3 17c3-2 6 2 9 0s6-2 9 0" stroke-dasharray="2 2.2"/><circle cx="6" cy="20.5" r=".6"/><circle cx="12" cy="20.5" r=".6"/><circle cx="18" cy="20.5" r=".6"/>',
@@ -2709,13 +2730,14 @@ const MODULOS = [
   {id:'npk', g:'ap', t:'Diagnóstico', d:'Necessidade de correção de P e K para o teor chegar à classe Alto, zona a zona.'},
   {id:'fertilizantes', g:'ap', t:'Conversão p/ Fertilizante', d:'Necessidade de nutriente em kg/ha de produto comercial.'},
   {id:'taxavariavel', g:'ap', t:'Prescrição', d:'Modelo de intervenção: correção fracionada + reposição da extração da cultura, em taxa variável.'},
+  {id:'sementes', g:'ap', t:'Taxa variável de sementes', d:'Zonas de manejo pela sobreposição ponderada de colheitas, relevo, argila e fertilidade, com a taxa de sementes por zona.'},
   {id:'economico', g:'ap', t:'Simulação Econômica', d:'Aplicação uniforme × taxa variável.'},
   {id:'exportacao', g:'ap', t:'Exportação', d:'Arquivos de prescrição (CSV, GeoJSON, Shapefile).'},
   {id:'safras', g:'ap', t:'Comparar Safras', d:'Evolução de um atributo entre duas safras do talhão.'},
   {id:'propriedade', g:'ap', t:'Mapa dos Talhões', d:'Todos os talhões do produtor juntos, na posição real.'},
   {id:'cadastro', g:'ap', t:'Safras e Amostras', d:'Cadastro de safras e importação das análises de solo do talhão.'},
   {id:'cadastros', g:'base', t:'Cadastros básicos', d:'Safras, culturas e cultivares, fertilizantes e corretivos: cadastre uma vez e só selecione.'},
-  {id:'equacoes', g:'base', t:'Equações de cálculo', d:'As contas da calagem e do diagnóstico de fósforo e potássio, com a possibilidade de alterá-las.'},
+  {id:'equacoes', g:'base', t:'Equações de cálculo', d:'As contas da calagem e dos diagnósticos (P, K, S e B) e os pesos dos fatores da taxa variável de sementes, com a possibilidade de alterá-los.'},
   {id:'manejo', g:'top', t:'Manejo', d:'Operações do talhão: semeadura, adubação, pulverização e colheita, com as informações técnicas.'},
   {id:'fs_compactacao', g:'fs', t:'Compactação', d:'Penetrometria: resistência à penetração por camada, camada crítica e indicação de manejo.'},
   {id:'fs_textura', g:'fs', t:'Textura', d:'Argila, silte e areia, classe textural e classe de argila (RS/SC).'},
@@ -2742,7 +2764,7 @@ const TITLES = Object.fromEntries(MODULOS.map(m=>[m.id,[m.t,m.d]]));
 const AP_GRUPOS = [
   ['Fertilidade', ['dashboard', 'mapa', 'relevo']],
   ['Recomendações', ['calagem', 'npk', 'fertilizantes']],
-  ['Prescrição', ['taxavariavel', 'economico', 'exportacao']],
+  ['Prescrição', ['taxavariavel', 'sementes', 'economico', 'exportacao']],
   ['Talhões e safras', ['safras', 'propriedade', 'cadastro']],
   ['Configuração', ['cadastros', 'equacoes']],
 ];
@@ -4701,7 +4723,7 @@ const ehElevacao = a => /altitude|eleva[cç][aã]o|altimetr|^cota\b|^z$/i.test(S
 const REL = {
   etapa: 'selecao', fazenda: '', talhoes: null, safra: '', titulo: 'Relatório técnico', responsavel: '', obs: '',
   sec: { dash_culturas: true, dash_cultivares: true, dash_quadro: true, ap_resumo: true, ap_fert: true, ap_calagem: false, ap_diag: true,
-         ap_presc: true, ap_relevo: false, mj_ops: true, tr_proj: false,
+         ap_presc: true, ap_sem: true, ap_relevo: false, mj_ops: true, tr_proj: false,
          mj_suc: false, fs_comp: false, fs_textura: false, fs_densidade: false, fs_agua: false, bs_bioas: false, bs_biomassa: false, bs_carbono: false, bs_campo: false, mo_ndvi: false, mo_col: false, mo_fol: false },
   folh: { escopo: 'safra', dris: true },
   ndvi: { ini: '', fim: '', cob: 80, mapas: 'todas', escala: 'abs', graf: true, tab: true }, colh: { escopo: 'safra', var: true, media: true, resumo: true, comp: true },
@@ -4713,7 +4735,7 @@ const REL = {
 const REL_GRUPOS = [
   ['Dashboard', 'painel', [['dash_culturas', 'Mapa de culturas'], ['dash_cultivares', 'Mapa de cultivares'], ['dash_quadro', 'Quadro de talhões (área, cultura e cultivar)']]],
   ['Agricultura de Precisão', 'mapa', [['ap_resumo', 'Resumo da amostragem de solo'], ['ap_fert', 'Mapas de fertilidade'], ['ap_calagem', 'Calagem'],
-    ['ap_diag', 'Diagnóstico (necessidade de correção)'], ['ap_presc', 'Prescrições salvas'], ['ap_relevo', 'Relevo']]],
+    ['ap_diag', 'Diagnóstico (necessidade de correção)'], ['ap_presc', 'Prescrições salvas'], ['ap_sem', 'Taxa variável de sementes'], ['ap_relevo', 'Relevo']]],
   ['Física do Solo', 'fisica', [['fs_comp', 'Compactação (penetrometria)'], ['fs_textura', 'Textura'], ['fs_densidade', 'Densidade e porosidade'], ['fs_agua', 'Água e infiltração']]],
   ['Biologia do Solo', 'biologia', [['bs_bioas', 'BioAS (enzimas)'], ['bs_biomassa', 'Biomassa e respiração'], ['bs_carbono', 'Carbono e matéria orgânica'], ['bs_campo', 'Indicadores de campo']]],
   ['Manejo', 'manejo', [['mj_ops', 'Operações da safra'], ['mj_suc', 'Sucessão de culturas e manejo (linha do tempo)']]],
@@ -5211,7 +5233,7 @@ async function relMontar(){
 
   // ---- por talhão ----
   const SOLO_LAB = ['fs_textura', 'fs_densidade', 'fs_agua', 'bs_bioas', 'bs_biomassa', 'bs_carbono'];
-  const precisaApp = REL.sec.mo_ndvi || REL.sec.mo_col || REL.sec.mo_fol || REL.sec.ap_resumo || REL.sec.ap_fert || REL.sec.ap_calagem || REL.sec.ap_diag || REL.sec.ap_relevo || REL.sec.ap_presc || REL.sec.fs_comp || REL.sec.bs_campo || SOLO_LAB.some(k => REL.sec[k]);
+  const precisaApp = REL.sec.mo_ndvi || REL.sec.mo_col || REL.sec.mo_fol || REL.sec.ap_resumo || REL.sec.ap_fert || REL.sec.ap_calagem || REL.sec.ap_diag || REL.sec.ap_relevo || REL.sec.ap_presc || REL.sec.ap_sem || REL.sec.fs_comp || REL.sec.bs_campo || SOLO_LAB.some(k => REL.sec[k]);
   const algoTalhao = precisaApp || REL.sec.mj_ops || REL.sec.mj_suc || REL.sec.tr_proj;
   const salvo = { DATA, GEO };
   try {
@@ -5262,6 +5284,16 @@ async function relMontar(){
           const dz = new Map(full.zonas.map(z => [String(z.numero_ponto), z])), dd = full.zonas.map(z => z.dose), mn = Math.min(...dd), mx = Math.max(...dd), pr = full.parametros || {};
           cx.presc += `<div class="rel-bloco rel-meia"><h3>Prescrição — ${escHtml(full.nome)} <small>kg/ha de ${escHtml(full.produto)}</small></h3>${relMapaZonas(s => { const z = dz.get(String(s.id)); return z ? interpolarCor(DG_RAMP, mx > mn ? (z.dose - mn) / (mx - mn) : .5) : '#C9C4AF'; })}${relRampa(DG_RAMP, fmt(mn, 0), fmt(mx, 0) + ' kg/ha')}
             <p class="hint">${escHtml(prescTipoNome(full.tipo))}${full.cultura ? ' · ' + escHtml(full.cultura) : ''}${full.tipo !== 'calcario' ? ` · ${escHtml(prModeloNome(pr.modelo))}${pr.safras > 1 ? `, correção em ${pr.safras} safras` : ''}${pr.produtividade ? ` · ${fmt(pr.produtividade, 1)} t/ha × ${fmt(pr.extracao, 1)} kg/t` : ''}` : ''} · média ${fmt(full.totais.dose_media, 0)} kg/ha · total ${fmt(full.totais.total_kg / 1000, 2)} t</p></div>`;
+        }
+        if (REL.sec.ap_sem) {
+          const lt = await cadReq('GET', `/talhoes/${t.id}/sementes`).catch(() => []);
+          for (const x of lt.filter(x => x.geojson && (!REL.safra || !x.safra_nome || x.safra_nome === REL.safra))) {
+            const pr = x.parametros || {}, tt = x.totais || {}, nz = (x.zonas || []).length, pe = pr.pesosEfetivos || {};
+            cx.presc += `<div class="rel-bloco rel-meia"><h3>Taxa variável de sementes — ${escHtml(x.nome)} <small>${escHtml([x.cultura, x.cultivar].filter(Boolean).join(' · '))}</small></h3>${tvsSvgRelatorio(x)}
+              ${relLegenda((x.zonas || []).map(o => [tvsCorZona(o.zona, nz), 'Zona ' + o.zona, `${fmt(o.taxa_ha / 1000, 1)} mil/ha · ${fmt(o.taxa_m, 2)} sem/m`]))}
+              ${relTab(['Zona', 'ha', '%', 'sementes/ha', 'sementes/m'], (x.zonas || []).map(o => [`<i class="rel-cor" style="background:${tvsCorZona(o.zona, nz)}"></i>Zona ${o.zona}`, fmt(o.area_ha, 2), fmt(100 * o.area_ha / (tt.area_ha || 1), 0), fmt(o.taxa_ha, 0), fmt(o.taxa_m, 2)]), [1, 2, 3, 4])}
+              <p class="hint">${nz} zonas (${pr.metodo === 'kmeans' ? 'k-médias' : 'áreas iguais'}) · média ${fmt((tt.media_ha || 0) / 1000, 1)} mil sementes/ha (${fmt(tt.media_m || 0, 2)} sem/m, espaçamento ${fmt(+pr.espac || 0, 2)} m) · ${fmt((tt.total_sem || 0) / 1e6, 2)} milhões de sementes${tt.kg_total ? ` · ${fmt(tt.kg_total, 0)} kg` : ''}${x.safra_nome ? ' · safra ' + escHtml(x.safra_nome) : ''}<br>Pesos: ${(Array.isArray(pe) ? pe : Object.entries(pe)).map(([n, v]) => `${escHtml(n)} ${fmt(v, 0)}%`).join(' · ') || '—'}</p></div>`;
+          }
         }
         if (REL.sec.ap_relevo) {
           const R = await cadReq('GET', `/talhoes/${t.id}/relevo`).catch(() => null);
@@ -6067,7 +6099,8 @@ async function cmpExtras(){
     cadReq('GET', `/talhoes/${CMP.talhao}/relevo`).catch(() => null),
     cadReq('GET', `/talhoes/${CMP.talhao}/ndvi`).catch(() => []),
     cadReq('GET', `/talhoes/${CMP.talhao}/colheita`).catch(() => []),
-  ]).then(([presc, pen, ic, relevo, ndvi, colh]) => ({ presc, pen, ic, relevo: relevo && relevo.disponivel ? relevo : null, rv: null, ndvi, colh, grades: {} }));
+    cadReq('GET', `/talhoes/${CMP.talhao}/sementes`).catch(() => []),
+  ]).then(([presc, pen, ic, relevo, ndvi, colh, tvs]) => ({ presc, pen, ic, tvs: (tvs || []).filter(x => x.geojson), relevo: relevo && relevo.disponivel ? relevo : null, rv: null, ndvi, colh, grades: {} }));
   return CMP.extras;
 }
 const cmpDaSafra = (lista, safra) => lista.filter(x => !x.safra_id || x.safra_id === safra);
@@ -6083,7 +6116,8 @@ function cmpOpcoes(d, ex, safra){
     ['P', 'K', 'S', 'B'].forEach(n => { if (dgAtributo(n) && tem(DATA.samples.map(s => dgNecessidade(s, n)))) diag.push(['diag|' + n, `Diagnóstico — ${DG_NOME[n]} (${PR_OXIDO[n]})`]); });
     if (diag.length) g.push(['Diagnóstico', diag]);
     const pr = cmpDaSafra(ex.presc, safra);
-    if (pr.length) g.push(['Prescrições salvas', pr.map(x => ['presc|' + x.id, `${x.nome} — ${x.produto || prescTipoNome(x.tipo)}`])]);
+    const tv = cmpDaSafra(ex.tvs || [], safra);
+    if (pr.length || tv.length) g.push(['Prescrições salvas', [...pr.map(x => ['presc|' + x.id, `${x.nome} — ${x.produto || prescTipoNome(x.tipo)}`]), ...tv.map(x => ['tvs|' + x.id, `${x.nome} — taxa variável de sementes`])]]);
     if (ex.relevo) g.push(['Relevo', [['rel|superficie', 'Superfície de elevação'], ['rel|declividade', 'Declividade'], ['rel|classificacao', 'Classes de relevo']]]);
     const solo = (pref, extra) => { const it = [];
       Object.entries(SOLO_MENUS).filter(([k]) => k.startsWith(pref)).forEach(([tab, M]) => M.inds.forEach(x => { if (tem(DATA.samples.map(s => { const v = x.v(s); return typeof v === 'number' && !Number.isFinite(v) ? null : v; }))) it.push([`solo|${tab}|${x.k}`, `${x.nome} · ${M.titulo}`]); }));
@@ -6168,6 +6202,15 @@ async function cmpSpec(lado){
     const dz = new Map((x.zonas || []).map(z => [String(z.numero_ponto), z]));
     return cmpZonas(dd, { titulo: x.nome, sub: `Prescrição · ${prescTipoNome(x.tipo)}${x.cultura ? ' · ' + x.cultura : ''} · safra ${x.safra_nome || sfNome}`, var: 'presc|' + (x.produto || x.tipo),
       un: 'kg/ha', dec: 0, vals: dd.samples.map(s => { const z = dz.get(String(s.id)); return z ? +z.dose : null; }), rampa: DG_RAMP });
+  }
+  if (tipo === 'tvs') {
+    const x = (ex.tvs || []).find(y => y.id === a); if (!x) return null;
+    const nz = (x.zonas || []).length;
+    return { titulo: x.nome, sub: `Taxa variável de sementes${x.cultura ? ' · ' + x.cultura : ''}${x.cultivar ? ' · ' + x.cultivar : ''} · média ${fmt(((x.totais || {}).media_ha || 0) / 1000, 1)} mil sementes/ha`, var: 'tvs', cont: false,
+      montar(){ const paths = cmpCom(d, () => tvsPathsGeo(x.geojson));
+        return { svg: paths.map(p => `<path d="${p.d}" fill="${tvsCorZona(p.props.zona, nz)}" fill-rule="evenodd" stroke="rgba(255,255,255,.6)" stroke-width="1"/>`).join(''),
+          leg: cmpCats((x.zonas || []).map(o => [tvsCorZona(o.zona, nz), 'Zona ' + o.zona, `${fmt(o.taxa_ha / 1000, 1)} mil/ha · ${fmt(o.area_ha, 1)} ha`])),
+          valor: (px, py) => { const z = tvsZonaEm(paths, px, py); return z ? `Zona ${z.zona} · ${fmt(z.taxa_ha, 0)} sementes/ha · ${fmt(z.taxa_m, 2)} sementes/m` : null; } }; } };
   }
   if (tipo === 'rel') {
     if (!ex.rv) { const salvoSat = SAT_ON; SAT_ON = false; try { ex.rv = cmpCom(d, () => relRelevo(ex.relevo)); } finally { SAT_ON = salvoSat; } }
@@ -7212,6 +7255,12 @@ const EQ_PADRAO = {
   ],
   // parâmetros de enxofre e boro (CQFS-RS/SC 2016)
   par: { ScritDemais: 5, ScritExig: 10, doseS: 20, Blim1: 0.1, Blim2: 0.3, doseBbaixo: 2, doseBmedio: 1 },
+  // taxa variável de sementes: fatores e pesos (%) na criação das zonas; sentido 1 = maior valor, maior potencial
+  tvs: { fatores: [
+    { tipo: 'colheita', peso: 35, sentido: 1 }, { tipo: 'elevacao', peso: 10, sentido: -1 }, { tipo: 'declividade', peso: 10, sentido: -1 },
+    { tipo: 'argila', peso: 15, sentido: 1 }, { tipo: 'fert', chave: 'mo', peso: 10, sentido: 1 }, { tipo: 'fert', chave: 'ctc', peso: 10, sentido: 1 },
+    { tipo: 'fert', chave: 'p', peso: 5, sentido: 1 }, { tipo: 'fert', chave: 'k', peso: 5, sentido: 1 }, { tipo: 'ndvi', peso: 0, sentido: 1 },
+  ], nZonas: 3, metodo: 'quantil', estrategia: 'mais', amp: 10 },
 };
 const EQ_VARS = {
   calagem: [['V1', 'saturação por bases atual da zona (%)'], ['V2', 'saturação por bases desejada (%) — tela Calagem'], ['CTC', 'CTC pH 7 da zona (cmolc/dm³)'], ['PRNT', 'PRNT do calcário (%)'], ['prof', 'profundidade de incorporação (cm)']],
@@ -7294,6 +7343,14 @@ function eqAplicar(dados) {
   if (Array.isArray(d.kClasses) && d.kClasses.length) c.kClasses = d.kClasses;
   if (Number.isFinite(+d.metaKCTC) && d.metaKCTC !== '') c.metaKCTC = +d.metaKCTC;
   // equações inválidas não entram: volta ao padrão daquele cálculo
+  if (d.tvs && typeof d.tvs === 'object') {
+    const t = d.tvs, fs = Array.isArray(t.fatores) ? t.fatores.filter(f => f && TVS_TIPOS[f.tipo] && (f.tipo !== 'fert' || f.chave || f.attr)).map(f => ({ tipo: f.tipo, ...(f.chave ? { chave: String(f.chave) } : {}), ...(f.attr ? { attr: String(f.attr) } : {}), peso: Math.max(0, +f.peso || 0), sentido: +f.sentido < 0 ? -1 : 1 })) : null;
+    if (fs && fs.length) c.tvs.fatores = fs;
+    if ([2, 3, 4, 5, 6, 7].includes(+t.nZonas)) c.tvs.nZonas = +t.nZonas;
+    if (['quantil', 'kmeans'].includes(t.metodo)) c.tvs.metodo = t.metodo;
+    if (['mais', 'menos', 'fixa', 'manual'].includes(t.estrategia)) c.tvs.estrategia = t.estrategia;
+    if (Number.isFinite(+t.amp) && t.amp !== '') c.tvs.amp = Math.max(0, Math.min(60, +t.amp));
+  }
   if (d.par && typeof d.par === 'object') for (const [k, v] of Object.entries(d.par)) if (k in c.par && Number.isFinite(+v) && v !== '') c.par[k] = +v;
   for (const k of EQ_NOMES) { try { c[k].forEach(([, e]) => eqCompilar(e)); } catch (_) { c[k] = EQ_PADRAO[k]; } }
   EQ.cfg = c; EQ.cache.clear();
@@ -7352,7 +7409,7 @@ async function afterEquacoes() {
   el.innerHTML = `<div class="card eq-intro"><h3>Equações de cálculo</h3>
       <p class="hint" style="margin:0">As contas da Calagem e do Diagnóstico de fósforo, potássio, enxofre e boro (que também alimentam Prescrição, Conversão para fertilizante, Comparar mapas e Relatórios). Cada passo cria uma variável que os passos seguintes podem usar; o último passo é o resultado. Operadores: + − * / ^ ( ); funções max, min, abs, round, sqrt, se(condição; valor se sim; valor se não). Use ponto como separador decimal.</p>
       ${EQ.erro ? `<div class="note" style="margin-top:8px">${escHtml(EQ.erro)} — as alterações ficam só neste navegador até a tabela existir.</div>` : ''}</div>
-    ${bloco('calagem')}${bloco('p')}${bloco('k')}${bloco('s')}${bloco('b')}
+    ${bloco('calagem')}${bloco('p')}${bloco('k')}${bloco('s')}${bloco('b')}${eqBlocoTvs(R)}
     <div class="card eq-acoes"><button class="btn" data-eq-acao="salvar">Salvar equações</button><button class="btn ghost" data-eq-acao="descartar">Descartar alterações</button><span class="hint" id="eqMsg">${escHtml(EQ.msg)}</span></div>`;
   EQ.msg = '';
   el.oninput = e => {
@@ -7361,11 +7418,18 @@ async function afterEquacoes() {
     else if (d.eqk) { const [i, f] = d.eqk.split('|'); R.kClasses[+i][f] = e.target.value === '' ? '' : +e.target.value; }
     else if ('eqmeta' in d) R.metaKCTC = e.target.value === '' ? '' : +e.target.value;
     else if (d.eqpar) R.par[d.eqpar] = e.target.value === '' ? '' : +e.target.value;
+    else if (d.eqtvs) { const [i, c] = d.eqtvs.split('|'); R.tvs.fatores[+i][c] = c === 'sentido' ? +e.target.value : (e.target.value === '' ? '' : +e.target.value); }
+    else if (d.eqtvsg) R.tvs[d.eqtvsg] = ['nZonas', 'amp'].includes(d.eqtvsg) ? (e.target.value === '' ? '' : +e.target.value) : e.target.value;
   };
-  el.onchange = e => { if (e.target.dataset.eq || e.target.dataset.eqk || e.target.dataset.eqpar || 'eqmeta' in e.target.dataset) { const y = window.scrollY; setTimeout(() => { if (state.tab === 'equacoes') { renderPanel(); requestAnimationFrame(() => window.scrollTo(0, y)); } }, 0); } };
+  el.addEventListener('change', e => { if (e.target.id === 'eqTvsAdd' && e.target.value) { const v = e.target.value; R.tvs.fatores.push(v.startsWith('k:') ? { tipo: 'fert', chave: v.slice(2), peso: 10, sentido: v.slice(2) === 'al' ? -1 : 1 } : { tipo: 'fert', attr: v.slice(2), peso: 10, sentido: 1 }); renderPanel(); } });
+  el.onchange = e => { if (e.target.dataset.eqtvs || e.target.dataset.eqtvsg) { const y = window.scrollY; setTimeout(() => { if (state.tab === 'equacoes') { renderPanel(); requestAnimationFrame(() => window.scrollTo(0, y)); } }, 0); return; }
+    if (e.target.dataset.eq || e.target.dataset.eqk || e.target.dataset.eqpar || 'eqmeta' in e.target.dataset) { const y = window.scrollY; setTimeout(() => { if (state.tab === 'equacoes') { renderPanel(); requestAnimationFrame(() => window.scrollTo(0, y)); } }, 0); } };
   el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.eqPad) { R[d.eqPad] = JSON.parse(JSON.stringify(EQ_PADRAO[d.eqPad])); if (d.eqPad === 's' || d.eqPad === 'b') { const ks = d.eqPad === 's' ? ['ScritDemais', 'ScritExig', 'doseS'] : ['Blim1', 'Blim2', 'doseBbaixo', 'doseBmedio']; ks.forEach(k => R.par[k] = EQ_PADRAO.par[k]); } if (d.eqPad === 'k') { R.kClasses = JSON.parse(JSON.stringify(EQ_PADRAO.kClasses)); R.metaKCTC = EQ_PADRAO.metaKCTC; } return renderPanel(); }
+    if (d.eqTvsDel) { R.tvs.fatores.splice(+d.eqTvsDel, 1); return renderPanel(); }
+    if (d.eqTvsPad) { R.tvs = JSON.parse(JSON.stringify(EQ_PADRAO.tvs)); return renderPanel(); }
+    if (d.eqTvsAttr) { const n = prompt('Nome do atributo como aparece no laudo (ex.: Cálcio, Zinco, Saturação por bases):'); if (n && n.trim()) { R.tvs.fatores.push({ tipo: 'fert', attr: n.trim(), peso: 10, sentido: 1 }); renderPanel(); } return; }
     if (d.eqAdd) { const n = R[d.eqAdd], ult = n[n.length - 1][0]; n.push([`passo${n.length + 1}`, ult, '']); return renderPanel(); }
     if (d.eqDel) { const [n, i] = d.eqDel.split('|'); R[n].splice(+i, 1); return renderPanel(); }
     if (d.eqAcao === 'descartar') { EQ.rasc = null; return renderPanel(); }
@@ -7384,6 +7448,7 @@ async function afterEquacoes() {
       const cls = R.kClasses; for (let i = 0; i < cls.length; i++) { const c = cls[i];
         if (![c.mb, c.b, c.m].every(x => Number.isFinite(+x) && x !== '') || !(+c.mb < +c.b && +c.b < +c.m) || (i < cls.length - 1 && !(Number.isFinite(+c.ctc) && (i === 0 || +c.ctc > +cls[i - 1].ctc)))) { msg.textContent = 'Classes de potássio: confira os limites (crescentes em cada linha e CTC crescente entre as linhas).'; return; } }
       if (Object.values(R.par).some(v => v === '' || !Number.isFinite(+v)) || !(+R.par.Blim1 < +R.par.Blim2)) { msg.textContent = 'Enxofre e boro: confira os parâmetros (números; Baixo até < Médio até).'; return; }
+      if (!R.tvs.fatores.length || R.tvs.fatores.some(f => f.peso === '' || !(+f.peso >= 0)) || !R.tvs.fatores.some(f => +f.peso > 0)) { msg.textContent = 'Taxa variável de sementes: os pesos devem ser números ≥ 0 e ao menos um maior que zero.'; return; }
       b.disabled = true; msg.textContent = 'Salvando…';
       try { await eqSalvar(JSON.parse(JSON.stringify(R))); EQ.rasc = null; EQ.msg = 'Equações salvas. Os cálculos já usam a versão nova.'; }
       catch (err) { eqAplicar(JSON.parse(JSON.stringify(R))); EQ.rasc = null; EQ.msg = `Salvas só neste navegador (${err.message}).`; }
@@ -7391,6 +7456,528 @@ async function afterEquacoes() {
     }
   };
 }
+
+// bloco das ponderações da taxa variável de sementes (Configurações › Equações de cálculo)
+function eqBlocoTvs(R){
+  const T = R.tvs, soma = T.fatores.reduce((a, f) => a + (+f.peso || 0), 0), igual = JSON.stringify(T) === JSON.stringify(EQ_PADRAO.tvs);
+  return `<section class="card eq-bloco"><div class="eq-cab"><h3>Taxa variável de sementes — ponderação dos fatores</h3>${igual ? '<span class="tag">padrão</span>' : '<span class="tag eq-alt">alterada</span><button class="btn ghost cad-mini" data-eq-tvs-pad="1">Voltar ao padrão</button>'}</div>
+    <p class="hint" style="margin-top:0">Peso de cada camada na criação das zonas de manejo. Cada camada vira uma nota de 0 a 1 pela posição do valor dentro do talhão; o índice de potencial é a média das notas ponderada por estes pesos. Na tela da taxa variável os pesos podem ser ajustados para cada prescrição.</p>
+    <table class="eq-tab tvs-cfg"><thead><tr><th>Fator</th><th class="num">Peso (%)</th><th class="num">Participação</th><th>Maior potencial onde o valor é</th><th></th></tr></thead><tbody>
+      ${T.fatores.map((f, i) => `<tr><td><b>${escHtml(tvsNomeFator(f))}</b>${TVS_TIPOS[f.tipo] ? ` <small class="hint">${escHtml(TVS_TIPOS[f.tipo][1])}</small>` : ''}</td>
+        <td class="num"><input type="number" min="0" max="100" step="1" data-eqtvs="${i}|peso" value="${f.peso}"></td><td class="num">${soma ? fmt(100 * (+f.peso || 0) / soma, 0) + '%' : '—'}</td>
+        <td><select data-eqtvs="${i}|sentido"><option value="1" ${f.sentido >= 0 ? 'selected' : ''}>maior</option><option value="-1" ${f.sentido < 0 ? 'selected' : ''}>menor</option></select></td>
+        <td>${f.tipo === 'fert' ? `<button class="btn ghost cad-mini" data-eq-tvs-del="${i}" title="Remover">×</button>` : ''}</td></tr>`).join('')}</tbody></table>
+    <div class="row" style="align-items:center;margin-top:6px"><select id="eqTvsAdd"><option value="">+ Elemento da fertilidade…</option>${Object.entries(TVS_FERT).filter(([k]) => !T.fatores.some(f => f.chave === k)).map(([k, [n]]) => `<option value="k:${k}">${escHtml(n)}</option>`).join('')}</select>
+      <button class="btn ghost cad-mini" data-eq-tvs-attr="1">+ Outro atributo pelo nome</button><span class="hint">Soma: <b>${fmt(soma, 0)}%</b> — os pesos são proporcionais.</span></div>
+    <div class="eq-par" style="margin-top:10px">
+      <div class="field"><label>Número de zonas (padrão)</label><select data-eqtvsg="nZonas">${[2, 3, 4, 5, 6, 7].map(n => `<option ${+T.nZonas === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div class="field"><label>Divisão do índice</label><select data-eqtvsg="metodo"><option value="quantil" ${T.metodo === 'quantil' ? 'selected' : ''}>Áreas iguais (quantis)</option><option value="kmeans" ${T.metodo === 'kmeans' ? 'selected' : ''}>Agrupamento (k-médias)</option></select></div>
+      <div class="field"><label>Distribuição das sementes</label><select data-eqtvsg="estrategia"><option value="mais" ${T.estrategia === 'mais' ? 'selected' : ''}>Mais sementes no maior potencial</option><option value="menos" ${T.estrategia === 'menos' ? 'selected' : ''}>Menos sementes no maior potencial</option><option value="fixa" ${T.estrategia === 'fixa' ? 'selected' : ''}>Mesma taxa em todas</option></select></div>
+      <div class="field"><label>Variação entre a zona 1 e a última (± %)</label><input type="number" min="0" max="60" step="1" data-eqtvsg="amp" value="${T.amp}"></div>
+    </div>
+    <p class="hint">Sentido padrão: produtividade, argila, matéria orgânica, CTC, P e K maiores = maior potencial; altitude e declividade menores = maior potencial (baixadas acumulam água e solo). Ajuste à realidade da região.</p></section>`;
+}
+
+/* ================= TAXA VARIÁVEL DE SEMENTES =================
+   Zonas de manejo por sobreposição ponderada de camadas, numa grade comum sobre o talhão:
+   - cada camada (colheitas, relevo, argila, elementos da fertilidade, NDVI) é passada para a grade;
+   - cada uma vira uma nota de 0 a 1 pela posição do valor dentro do talhão (percentil), invertida
+     quando o sentido é "menor valor = maior potencial";
+   - o índice de potencial é a média ponderada das notas (pesos em % — padrão em Configurações);
+   - o índice é dividido em N zonas (áreas iguais ou agrupamento k-médias), com suavização e
+     junção de manchas pequenas; a zona 1 é a de menor potencial;
+   - a taxa média do híbrido/cultivar é distribuída entre as zonas (mais ou menos sementes no maior
+     potencial, com amplitude ±%) mantendo a média ponderada pela área, ou digitada zona a zona. */
+const TVS = { lista: [], talhao: null, safra: null, sel: null, p: null, sujo: false, msg: '', cache: null, res: null, ver: 'zonas', carregando: false, erroLista: '' };
+
+// elementos da fertilidade com detecção pelo nome do atributo no laudo
+const TVS_FERT = {
+  mo: ['Matéria orgânica', () => tvsAttrRe(/mat[ée]ria\s*org|^m\.?\s?o\.?(\s|$|\()/i)],
+  ctc: ['CTC pH 7', () => (typeof dgAtributoCTC === 'function' ? dgAtributoCTC() : null)],
+  p: ['Fósforo', () => dgAtributo('P')],
+  k: ['Potássio', () => dgAtributo('K')],
+  v: ['Saturação por bases (V%)', () => tvsAttrRe(/satura[çc][ãa]o\s*(por|de)\s*bases|^v\s*%|^v(\s|$|\()/i)],
+  ph: ['pH', () => tvsAttrRe(/^ph\b/i)],
+  ca: ['Cálcio', () => tvsAttrRe(/^c[áa]lcio|^ca(\s|$|\()/i)],
+  mg: ['Magnésio', () => tvsAttrRe(/^magn[ée]sio|^mg(\s|$|\()/i)],
+  s: ['Enxofre', () => dgAtributo('S')],
+  b: ['Boro', () => dgAtributo('B')],
+  zn: ['Zinco', () => tvsAttrRe(/^zinco|^zn(\s|$|\()/i)],
+  al: ['Saturação por alumínio (m%)', () => tvsAttrRe(/satura[çc][ãa]o\s*(por|de)\s*al|^m\s*%/i)],
+};
+const TVS_TIPOS = {
+  colheita: ['Mapas de colheita', 'produtividade relativa (cada colheita dividida pela sua média; média das colheitas)'],
+  elevacao: ['Relevo — altitude', 'modelo de elevação do talhão'],
+  declividade: ['Relevo — declividade', 'calculada do modelo de elevação'],
+  argila: ['Argila', 'teor de argila das amostras, interpolado'],
+  ndvi: ['NDVI', 'média relativa das imagens com ≥ 80% do talhão sem nuvem'],
+  fert: ['Fertilidade', 'atributo das amostras da safra aberta, interpolado'],
+};
+const TVS_CORES = ['#C0392B', '#E67E22', '#F1C40F', '#A3CB38', '#27AE60', '#1E8449', '#145A32'];
+const tvsCorZona = (z, n) => n <= 1 ? TVS_CORES[4] : interpolarCor(['#D73027', '#FC8D59', '#FEE08B', '#91CF60', '#1A9850'], (z - 1) / (n - 1));
+const tvsAttrRe = re => Object.keys((DATA && DATA.elements_meta) || {}).find(a => re.test(a.trim())) || null;
+const tvsArgila = () => Object.keys((DATA && DATA.elements_meta) || {}).find(a => /argila/i.test(a) && !/dispers|natural|flocul|silte|areia/i.test(a)) || null;
+function tvsNomeFator(f){
+  if (f.tipo === 'fert') return f.chave && TVS_FERT[f.chave] ? TVS_FERT[f.chave][0] : (f.attr || 'Elemento');
+  return (TVS_TIPOS[f.tipo] || [f.tipo])[0];
+}
+const tvsIdFator = f => f.tipo === 'fert' ? 'fert:' + (f.chave || 'attr:' + (f.attr || '')) : f.tipo;
+function tvsAttrFert(f){
+  if (f.chave && TVS_FERT[f.chave]) return TVS_FERT[f.chave][1]();
+  const alvo = String(f.attr || '').trim().toLowerCase(); if (!alvo) return null;
+  const ks = Object.keys((DATA && DATA.elements_meta) || {});
+  return ks.find(a => a.trim().toLowerCase() === alvo) || ks.find(a => a.toLowerCase().includes(alvo)) || null;
+}
+const tvsPadraoCfg = () => JSON.parse(JSON.stringify((EQ.cfg && EQ.cfg.tvs) || EQ_PADRAO.tvs));
+function tvsNovoP(){
+  const c = tvsPadraoCfg(), sf = SAFRAS_LIST.find(s => s.id === CURRENT_SAFRA_ID);
+  return { fatores: c.fatores.map(f => ({ ...f, ativo: f.peso > 0 })), nZonas: c.nZonas, metodo: c.metodo, suav: 2, areaMin: 0.3, celula: 0,
+    taxaMedia: '', unidade: 'ha', espac: 0.5, estrategia: c.estrategia, amp: c.amp, manual: {}, pms: '', embalagem: '',
+    nome: '', safra_id: CURRENT_SAFRA_ID || null, cultura: (sf && sf.cultura) || '', cultivar: '' };
+}
+
+/* ---------- dados do talhão (relevo, colheitas, NDVI) ---------- */
+async function tvsCarregarDados(){
+  const tid = CURRENT_TALHAO_ID;
+  if (TVS.cache && TVS.cache.tid === tid) return TVS.cache;
+  const [relevo, colh, ndvi] = await Promise.all([
+    (typeof RELEVO_CACHE !== 'undefined' && RELEVO_CACHE[tid]) ? Promise.resolve(RELEVO_CACHE[tid]) : cadReq('GET', `/talhoes/${tid}/relevo`).catch(() => null),
+    cadReq('GET', `/talhoes/${tid}/colheita`).catch(() => []),
+    cadReq('GET', `/talhoes/${tid}/ndvi`).catch(() => []),
+  ]);
+  TVS.cache = { tid, relevo: relevo && relevo.disponivel ? relevo : null, colh: colh || [], ndvi: (ndvi || []).filter(x => x.media !== null && +x.cobertura >= 80), grades: {}, camadas: {} };
+  return TVS.cache;
+}
+async function tvsGradeImg(tipo, id){
+  const C = TVS.cache; if (C.grades[id]) return C.grades[id];
+  const gg = await cadReq('GET', `/${tipo === 'ndvi' ? 'ndvi' : 'colheita'}/${id}`), bts = moB64(gg.grade);
+  let val;
+  if (tipo === 'ndvi') val = k => bts[k] === 255 ? null : bts[k] / 127 - 1;
+  else { const u = new Uint16Array(bts.buffer, bts.byteOffset, bts.byteLength / 2); val = k => u[k] === 65535 || u[k] === 0 ? null : u[k]; }
+  C.grades[id] = { bbox: gg.bbox, w: gg.largura, h: gg.altura, val, media: +gg.media || null, nome: gg.nome || gg.data };
+  return C.grades[id];
+}
+
+/* ---------- grade comum ---------- */
+function tvsGrade(p){
+  const W = GEO.viewBox[2], H = GEO.viewBox[3], mpu = penMetrosPorUnidade();
+  const areaHa = (DATA.talhao && +DATA.talhao.area_ha) || 10;
+  const cel = +p.celula > 0 ? Math.max(2, Math.min(50, +p.celula)) : Math.max(5, Math.min(20, Math.round(Math.sqrt(areaHa * 1e4 / 25000))));
+  const passo = cel / mpu, cols = Math.ceil(W / passo), rows = Math.ceil(H / passo), N = cols * rows;
+  const xs = new Float32Array(N), ys = new Float32Array(N), dentro = new Uint8Array(N);
+  let nd = 0;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const k = r * cols + c, x = (c + .5) * passo, y = (r + .5) * passo; xs[k] = x; ys[k] = y; if (pontoNoPoligono(x, y, GEO.field)) { dentro[k] = 1; nd++; } }
+  const celHa = cel * cel / 1e4, fA = nd ? areaHa / (nd * celHa) : 1;
+  return { chave: `${CURRENT_TALHAO_ID}|${CURRENT_SAFRA_ID}|${cel}`, cel, passo, cols, rows, N, xs, ys, dentro, nd, celHa: celHa * fA, mpu };
+}
+// valores brutos da camada na grade (NaN = sem dado); devolve { v, info } ou { erro }
+async function tvsCamada(G, f){
+  const C = TVS.cache, chave = G.chave + '|' + tvsIdFator(f) + '|' + (f.tipo === 'colheita' || f.tipo === 'ndvi' ? (f.ids || []).join(',') : '');
+  if (C.camadas[chave]) return C.camadas[chave];
+  const v = new Float32Array(G.N).fill(NaN); let info = '', out;
+  if (f.tipo === 'elevacao' || f.tipo === 'declividade') {
+    const R = C.relevo; if (!R) return { erro: 'o talhão não tem modelo de elevação (Relevo)' };
+    const z = new Float32Array(G.N); for (let k = 0; k < G.N; k++) z[k] = amostrarRelevo(R, G.xs[k], G.ys[k]);
+    if (f.tipo === 'elevacao') { v.set(z); info = R.fonte || 'modelo de elevação'; }
+    else {
+      const pm = G.cel;
+      for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) {
+        const c0 = Math.max(c - 1, 0), c1 = Math.min(c + 1, G.cols - 1), r0 = Math.max(r - 1, 0), r1 = Math.min(r + 1, G.rows - 1);
+        v[r * G.cols + c] = 100 * Math.hypot((z[r * G.cols + c1] - z[r * G.cols + c0]) / ((c1 - c0) * pm), (z[r1 * G.cols + c] - z[r0 * G.cols + c]) / ((r1 - r0) * pm));
+      }
+      info = 'declividade (%) do ' + (R.fonte || 'modelo de elevação');
+    }
+    out = { v, info };
+  } else if (f.tipo === 'colheita' || f.tipo === 'ndvi') {
+    const lst = f.tipo === 'colheita' ? C.colh : C.ndvi;
+    const ids = (f.ids && f.ids.length ? f.ids : lst.map(x => x.id)).filter(id => lst.some(x => x.id === id));
+    if (!ids.length) return { erro: f.tipo === 'colheita' ? 'o talhão não tem mapas de colheita (Monitoramento)' : 'o talhão não tem imagens NDVI com ≥ 80% sem nuvem' };
+    const soma = new Float32Array(G.N), cont = new Uint16Array(G.N);
+    for (const id of ids) {
+      const g = await tvsGradeImg(f.tipo, id);
+      let s = 0, n = 0; const tmp = new Float32Array(G.N).fill(NaN);
+      for (let k = 0; k < G.N; k++) { if (!G.dentro[k]) continue; const i = moEm(g.bbox, g.w, g.h, G.xs[k], G.ys[k]), x = i < 0 ? null : g.val(i); if (x !== null && Number.isFinite(x)) { tmp[k] = x; s += x; n++; } }
+      const m = n ? s / n : 0; if (!m) continue;
+      for (let k = 0; k < G.N; k++) if (!Number.isNaN(tmp[k])) { soma[k] += tmp[k] / m; cont[k]++; }
+    }
+    for (let k = 0; k < G.N; k++) if (cont[k]) v[k] = soma[k] / cont[k];
+    info = `${ids.length} ${f.tipo === 'colheita' ? (ids.length > 1 ? 'colheitas' : 'colheita') : (ids.length > 1 ? 'imagens' : 'imagem')}`;
+    out = { v, info, ids };
+  } else {
+    const attr = f.tipo === 'argila' ? tvsArgila() : tvsAttrFert(f);
+    if (!attr) return { erro: 'as amostras da safra aberta não têm esse atributo' };
+    const pts = []; DATA.samples.forEach(s => { const x = sampleValue(s, attr); if (typeof x === 'number' && Number.isFinite(x) && s.lat !== null && s.lat !== undefined && s.lon !== null && s.lon !== undefined) { const [px, py] = penXY(+s.lat, +s.lon); pts.push({ x: px, y: py, v: x }); } });
+    if (pts.length < 3) return { erro: `“${attr}” tem menos de 3 pontos com resultado` };
+    const PG = penGrade(pts);
+    for (let k = 0; k < G.N; k++) { const c = Math.round(G.xs[k] / PG.passo), r = Math.round(G.ys[k] / PG.passo); if (c >= 0 && r >= 0 && c < PG.cols && r < PG.rows) v[k] = PG.g[r * PG.cols + c]; }
+    out = { v, info: `${attr} · ${PG.metodo === 'krigagem' ? 'krigagem' : 'IDW'}, ${pts.length} pontos`, attr };
+  }
+  C.camadas[chave] = out; return out;
+}
+// nota 0–1 pela posição do valor dentro do talhão (percentil); sentido −1 inverte
+function tvsNotas(G, v, sentido){
+  const idx = []; for (let k = 0; k < G.N; k++) if (G.dentro[k] && !Number.isNaN(v[k])) idx.push(k);
+  const n = new Float32Array(G.N).fill(NaN); if (idx.length < 2) return n;
+  idx.sort((a, b) => v[a] - v[b]);
+  let i = 0; while (i < idx.length) { let j = i; while (j + 1 < idx.length && v[idx[j + 1]] === v[idx[i]]) j++;
+    const t = ((i + j) / 2) / (idx.length - 1); for (let q = i; q <= j; q++) n[idx[q]] = sentido < 0 ? 1 - t : t; i = j + 1; }
+  return n;
+}
+
+/* ---------- zonas ---------- */
+function tvsKmeans1d(vals, k){
+  const s = [...vals].sort((a, b) => a - b), c = Array.from({ length: k }, (_, i) => s[Math.floor((i + .5) / k * (s.length - 1))]);
+  for (let it = 0; it < 40; it++) {
+    const soma = new Array(k).fill(0), n = new Array(k).fill(0);
+    for (const x of vals) { let b = 0; for (let j = 1; j < k; j++) if (Math.abs(x - c[j]) < Math.abs(x - c[b])) b = j; soma[b] += x; n[b]++; }
+    let mud = false; for (let j = 0; j < k; j++) if (n[j]) { const m = soma[j] / n[j]; if (Math.abs(m - c[j]) > 1e-6) mud = true; c[j] = m; }
+    if (!mud) break;
+  }
+  c.sort((a, b) => a - b); return c;
+}
+function tvsZonear(G, idx, p){
+  const nz = Math.max(2, Math.min(7, +p.nZonas || 3)), z = new Uint8Array(G.N), vals = [];
+  for (let k = 0; k < G.N; k++) if (G.dentro[k] && !Number.isNaN(idx[k])) vals.push(idx[k]);
+  if (!vals.length) return { z, nz };
+  let classe;
+  if (p.metodo === 'kmeans') { const c = tvsKmeans1d(vals, nz), lim = c.slice(1).map((x, i) => (x + c[i]) / 2); classe = x => { let j = 0; while (j < lim.length && x > lim[j]) j++; return j + 1; }; }
+  else { const s = [...vals].sort((a, b) => a - b), lim = Array.from({ length: nz - 1 }, (_, i) => s[Math.floor((i + 1) / nz * s.length)]); classe = x => { let j = 0; while (j < lim.length && x >= lim[j]) j++; return j + 1; }; }
+  for (let k = 0; k < G.N; k++) if (G.dentro[k]) z[k] = Number.isNaN(idx[k]) ? 0 : classe(idx[k]);
+  // células sem índice: zona do vizinho mais comum
+  for (let it = 0; it < 6; it++) { let falta = 0; for (let k = 0; k < G.N; k++) if (G.dentro[k] && !z[k]) { const v = tvsVizMaj(G, z, k); if (v) z[k] = v; else falta++; } if (!falta) break; }
+  // suavização: filtro de maioria 3×3
+  for (let pas = 0; pas < (+p.suav || 0); pas++) { const z2 = Uint8Array.from(z); for (let k = 0; k < G.N; k++) if (G.dentro[k]) { const cnt = new Array(nz + 1).fill(0), r = Math.floor(k / G.cols), c = k % G.cols;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr, cc = c + dc; if (rr >= 0 && cc >= 0 && rr < G.rows && cc < G.cols) { const q = z[rr * G.cols + cc]; if (q) cnt[q]++; } }
+      let b = z[k]; for (let j = 1; j <= nz; j++) if (cnt[j] > cnt[b]) b = j; z2[k] = b; } z.set(z2); }
+  // manchas menores que a área mínima entram na zona vizinha mais comum
+  const minCel = Math.max(1, Math.round((+p.areaMin || 0) / G.celHa));
+  if (minCel > 1) for (let it = 0; it < 4; it++) {
+    const vis = new Int32Array(G.N).fill(-1); let mud = false;
+    for (let k0 = 0; k0 < G.N; k0++) { if (!G.dentro[k0] || vis[k0] >= 0) continue;
+      const zona = z[k0], fila = [k0], comp = []; vis[k0] = k0;
+      while (fila.length) { const k = fila.pop(); comp.push(k); const r = Math.floor(k / G.cols), c = k % G.cols;
+        for (const [rr, cc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) if (rr >= 0 && cc >= 0 && rr < G.rows && cc < G.cols) { const q = rr * G.cols + cc; if (G.dentro[q] && vis[q] < 0 && z[q] === zona) { vis[q] = k0; fila.push(q); } } }
+      if (comp.length >= minCel) continue;
+      const cnt = new Array(nz + 1).fill(0);
+      for (const k of comp) { const r = Math.floor(k / G.cols), c = k % G.cols; for (const [rr, cc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) if (rr >= 0 && cc >= 0 && rr < G.rows && cc < G.cols) { const q = rr * G.cols + cc; if (G.dentro[q] && z[q] !== zona) cnt[z[q]]++; } }
+      let b = 0; for (let j = 1; j <= nz; j++) if (cnt[j] > cnt[b]) b = j;
+      if (b) { comp.forEach(k => { z[k] = b; }); mud = true; } }
+    if (!mud) break;
+  }
+  return { z, nz };
+}
+function tvsVizMaj(G, z, k){ const r = Math.floor(k / G.cols), c = k % G.cols, cnt = {}; let b = 0, bn = 0;
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr, cc = c + dc; if (rr >= 0 && cc >= 0 && rr < G.rows && cc < G.cols) { const q = z[rr * G.cols + cc]; if (q) { cnt[q] = (cnt[q] || 0) + 1; if (cnt[q] > bn) { bn = cnt[q]; b = q; } } } }
+  return b; }
+
+/* ---------- taxas ---------- */
+const tvsHaDeM = (m, esp) => m * 10000 / esp, tvsMDeHa = (ha, esp) => ha * esp / 10000;
+function tvsTaxas(p, zonas){
+  const esp = +p.espac > 0 ? +p.espac : 0.5, med = +p.taxaMedia > 0 ? (p.unidade === 'm' ? tvsHaDeM(+p.taxaMedia, esp) : +p.taxaMedia) : 0;
+  const aT = zonas.reduce((a, z) => a + z.area_ha, 0) || 1, nz = zonas.length;
+  if (p.estrategia === 'manual') zonas.forEach(z => { const v = +((p.manual || {})[z.zona]); z.taxa_ha = v > 0 ? (p.unidade === 'm' ? tvsHaDeM(v, esp) : v) : med; });
+  else if (p.estrategia === 'fixa' || !med) zonas.forEach(z => { z.taxa_ha = med; });
+  else {
+    const s = p.estrategia === 'menos' ? -1 : 1, a = Math.max(0, Math.min(60, +p.amp || 0)) / 100;
+    zonas.forEach(z => { z.f = 1 + s * a * (nz > 1 ? 2 * (z.zona - 1) / (nz - 1) - 1 : 0); });
+    const fm = zonas.reduce((x, z) => x + z.f * z.area_ha, 0) / aT;
+    zonas.forEach(z => { z.taxa_ha = med * z.f / fm; delete z.f; });
+  }
+  zonas.forEach(z => { z.taxa_ha = Math.round(z.taxa_ha / 100) * 100; z.taxa_m = Math.round(tvsMDeHa(z.taxa_ha, esp) * 100) / 100; });
+  const total = zonas.reduce((x, z) => x + z.taxa_ha * z.area_ha, 0), mediaHa = total / aT;
+  const pms = +p.pms > 0 ? +p.pms : 0, emb = +p.embalagem > 0 ? +p.embalagem : 0;
+  return { area_ha: aT, media_ha: mediaHa, media_m: tvsMDeHa(mediaHa, esp), total_sem: total, kg_total: pms ? total * pms / 1e6 : null, kg_ha: pms ? mediaHa * pms / 1e6 : null, embalagens: emb ? total / emb : null, meta_ha: med };
+}
+
+/* ---------- cálculo completo ---------- */
+async function tvsCalcular(){
+  const p = TVS.p; await tvsCarregarDados();
+  const G = tvsGrade(p), ativos = [], fatores = [];
+  for (const f of p.fatores) {
+    const r = f.ativo && +f.peso > 0 ? await tvsCamada(G, f) : null;
+    const it = { f, id: tvsIdFator(f), nome: tvsNomeFator(f), erro: r && r.erro, info: r && !r.erro ? r.info : '' };
+    if (r && !r.erro) { it.v = r.v; it.notas = tvsNotas(G, r.v, f.sentido < 0 ? -1 : 1); ativos.push(it); }
+    fatores.push(it);
+  }
+  const pT = ativos.reduce((a, x) => a + (+x.f.peso), 0);
+  fatores.forEach(x => { x.pesoEf = x.notas && pT ? 100 * x.f.peso / pT : 0; });
+  const idx = new Float32Array(G.N).fill(NaN);
+  if (ativos.length) for (let k = 0; k < G.N; k++) { if (!G.dentro[k]) continue; let s = 0, w = 0;
+    for (const x of ativos) { const n = x.notas[k]; if (!Number.isNaN(n)) { s += n * x.f.peso; w += +x.f.peso; } }
+    if (w >= pT * 0.4) idx[k] = s / w; }
+  const { z, nz } = tvsZonear(G, idx, p);
+  const zonas = Array.from({ length: nz }, (_, i) => ({ zona: i + 1, area_ha: 0, cel: 0, indice: 0, nInd: 0 }));
+  for (let k = 0; k < G.N; k++) if (G.dentro[k] && z[k]) { const o = zonas[z[k] - 1]; o.cel++; if (!Number.isNaN(idx[k])) { o.indice += idx[k]; o.nInd++; } }
+  zonas.forEach(o => { o.area_ha = o.cel * G.celHa; o.indice = o.nInd ? o.indice / o.nInd : null; delete o.nInd; });
+  const zv = zonas.filter(o => o.cel > 0); zv.forEach(o => delete o.cel);
+  // médias dos valores brutos de cada camada por zona (para a tabela de conferência)
+  const medias = ativos.map(x => { const s = new Array(nz + 1).fill(0), n = new Array(nz + 1).fill(0); for (let k = 0; k < G.N; k++) if (z[k] && !Number.isNaN(x.v[k])) { s[z[k]] += x.v[k]; n[z[k]]++; } return { id: x.id, m: s.map((a, i) => n[i] ? a / n[i] : null) }; });
+  const tot = tvsTaxas(p, zv);
+  TVS.res = { G, idx, z, nz, zonas: zv, fatores, ativos, pT, medias, tot };
+  return TVS.res;
+}
+// grade das zonas para o servidor: células de fora recebem a zona vizinha (o servidor recorta pelo talhão)
+function tvsRaster(){
+  const { G, z } = TVS.res, zz = Uint8Array.from(z);
+  for (let it = 0; it < 3; it++) { const z2 = Uint8Array.from(zz); for (let k = 0; k < G.N; k++) if (!zz[k]) { const v = tvsVizMaj(G, zz, k); if (v) z2[k] = v; } zz.set(z2); }
+  const [minx, miny, maxx, maxy] = GEO.bbox, W = GEO.viewBox[2], H = GEO.viewBox[3];
+  return { cols: G.cols, rows: G.rows, lon0: minx, lat0: maxy, dlon: G.passo / W * (maxx - minx), dlat: G.passo / H * (maxy - miny), z: Array.from(zz) };
+}
+
+/* ---------- desenho ---------- */
+function tvsImagem(modo){
+  const { G, z, nz, idx, ativos } = TVS.res, cv = document.createElement('canvas'); cv.width = G.cols; cv.height = G.rows;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(G.cols, G.rows), cores = Array.from({ length: nz + 1 }, (_, i) => i ? hexRgb(tvsCorZona(i, nz)) : null);
+  const lut = []; for (let i = 0; i < 256; i++) lut.push(hexRgb(interpolarCor(['#D73027', '#FC8D59', '#FEE08B', '#91CF60', '#1A9850'], i / 255)));
+  const camada = modo === 'zonas' ? null : modo === 'indice' ? idx : ((ativos.find(x => x.id === modo) || {}).notas || idx);
+  // borda: células de fora pintadas com o vizinho para o recorte pelo contorno não deixar falhas
+  const zz = Uint8Array.from(z); for (let it = 0; it < 2; it++) { const z2 = Uint8Array.from(zz); for (let k = 0; k < G.N; k++) if (!zz[k]) { const v = tvsVizMaj(G, zz, k); if (v) z2[k] = v; } zz.set(z2); }
+  for (let k = 0; k < G.N; k++) {
+    let c = null;
+    if (!camada) c = cores[zz[k]];
+    else { let v = camada[k]; if (Number.isNaN(v) && !G.dentro[k]) { const r = Math.floor(k / G.cols), cc = k % G.cols; for (const q of [k - 1, k + 1, k - G.cols, k + G.cols]) if (q >= 0 && q < G.N && !Number.isNaN(camada[q]) && Math.abs((q % G.cols) - cc) <= 1 && Math.abs(Math.floor(q / G.cols) - r) <= 1) { v = camada[q]; break; } }
+      if (!Number.isNaN(v)) c = lut[Math.round(Math.max(0, Math.min(1, v)) * 255)]; }
+    if (c) { img.data[k * 4] = c[0]; img.data[k * 4 + 1] = c[1]; img.data[k * 4 + 2] = c[2]; img.data[k * 4 + 3] = 255; }
+  }
+  ctx.putImageData(img, 0, 0);
+  return `<image href="${cv.toDataURL('image/png')}" x="0" y="0" width="${G.cols * G.passo}" height="${G.rows * G.passo}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`;
+}
+const tvsFmtTaxa = (v, un) => un === 'm' ? fmt(v, 2) : fmt(v, 0);
+function tvsDesenhar(){
+  const el = document.getElementById('tvsMap'); if (!el || !TVS.res) return;
+  const g = document.getElementById('tvsG'), img = tvsImagem(TVS.ver);
+  if (g) g.innerHTML = img;
+  else {
+    const fieldD = 'M ' + GEO.field.map(q => q.join(',')).join(' L ') + ' Z';
+    el.innerHTML = registrarMapaLeaflet({ svgInterno: `<defs><clipPath id="tvsClip"><path d="${fieldD}"/></clipPath></defs><g id="tvsG" clip-path="url(#tvsClip)">${img}</g>`, rotuloCamada: 'Zonas de semeadura', aoIniciar: (m, aj) => {
+      const tip = document.getElementById('zoneTooltip');
+      m.on('mousemove', e => { const R = TVS.res; if (!R) return; const [x, y] = aj.toVB(e.latlng), c = Math.floor(x / R.G.passo), r = Math.floor(y / R.G.passo), k = r * R.G.cols + c;
+        if (c < 0 || r < 0 || c >= R.G.cols || r >= R.G.rows || !pontoNoPoligono(x, y, GEO.field) || !R.z[k]) { tip.style.display = 'none'; return; }
+        const zo = R.zonas.find(o => o.zona === R.z[k]), un = TVS.p.unidade;
+        tip.style.display = 'block'; tip.style.left = (e.originalEvent.pageX + 14) + 'px'; tip.style.top = (e.originalEvent.pageY + 10) + 'px';
+        tip.innerHTML = `<b>Zona ${R.z[k]}</b>${zo && zo.taxa_ha ? ` · ${fmt(zo.taxa_ha / 1000, 1)} mil sementes/ha · ${fmt(zo.taxa_m, 2)} sementes/m` : ''}<br><small>índice de potencial ${Number.isNaN(R.idx[k]) ? '—' : fmt(R.idx[k], 2)}</small>`
+          + R.ativos.map(a => `<br><small>${escHtml(a.nome)}: ${Number.isNaN(a.v[k]) ? '—' : fmt(a.v[k], Math.abs(a.v[k]) < 10 ? 2 : 1)} (nota ${Number.isNaN(a.notas[k]) ? '—' : fmt(a.notas[k], 2)})</small>`).join(''); });
+      m.on('mouseout', () => { tip.style.display = 'none'; }); } });
+  }
+  const leg = document.getElementById('tvsLeg'), R = TVS.res, un = TVS.p.unidade;
+  const abas = [['zonas', 'Zonas'], ['indice', 'Índice de potencial'], ...R.ativos.map(a => [a.id, a.nome])];
+  leg.innerHTML = `<div class="tabs-sub rl-abas tvs-ver">${abas.map(([k, t]) => `<button data-tvs-ver="${escHtml(k)}" class="${TVS.ver === k ? 'active' : ''}">${escHtml(t)}</button>`).join('')}</div>`
+    + (TVS.ver === 'zonas' ? `<div class="sl-leg">${R.zonas.map(o => `<span><i style="background:${tvsCorZona(o.zona, R.nz)}"></i>Zona ${o.zona}${o.taxa_ha ? ` <small>${tvsFmtTaxa(un === 'm' ? o.taxa_m : o.taxa_ha, un)} ${un === 'm' ? 'sem/m' : 'sem/ha'}</small>` : ''}</span>`).join('')}</div>`
+      : `<div class="sl-rampa"><span>menor potencial</span><i style="background:linear-gradient(90deg, #D73027, #FC8D59, #FEE08B, #91CF60, #1A9850)"></i><span>maior potencial</span></div>`);
+  leg.querySelectorAll('[data-tvs-ver]').forEach(b => b.onclick = () => { TVS.ver = b.dataset.tvsVer; tvsDesenhar(); });
+}
+
+/* ---------- tela ---------- */
+function panelSementes(){
+  return `<div class="grid map-layout"><div class="card"><h3><span>Taxa variável de sementes</span> <span class="tag" id="tvsTag">zonas de manejo</span></h3><div id="tvsMap"></div><div id="tvsLeg"></div></div>
+    <div class="card tvs-side" id="tvsSide"><p class="hint">Carregando…</p></div></div>`;
+}
+async function tvsCarregarLista(){
+  try { TVS.lista = await cadReq('GET', `/talhoes/${CURRENT_TALHAO_ID}/sementes`); TVS.erroLista = ''; }
+  catch (e) { TVS.lista = []; TVS.erroLista = e.message; }
+  TVS.talhao = CURRENT_TALHAO_ID;
+}
+async function afterSementes(){
+  if (!EQ.carregado) await eqCarregar();
+  if (TVS.talhao !== CURRENT_TALHAO_ID) { TVS.sel = null; TVS.p = null; TVS.cache = null; TVS.res = null; await tvsCarregarLista(); }
+  if (TVS.safra !== CURRENT_SAFRA_ID) { TVS.safra = CURRENT_SAFRA_ID; if (TVS.cache) TVS.cache.camadas = {}; }
+  if (!TVS.p) TVS.p = tvsNovoP();
+  await tvsCarregarDados();
+  if (state.tab !== 'sementes' || !document.getElementById('tvsSide')) return;
+  tvsSide();
+  await tvsRecalcular();
+}
+async function tvsRecalcular(){
+  const side = document.getElementById('tvsSide'); if (!side) return;
+  const res = document.getElementById('tvsRes'); if (res) res.innerHTML = '<p class="hint">Calculando as zonas…</p>';
+  try { await tvsCalcular(); } catch (e) { if (res) res.innerHTML = `<div class="note">Falha no cálculo: ${escHtml(e.message)}</div>`; return; }
+  if (state.tab !== 'sementes') return;
+  tvsDesenhar(); tvsResultado(); tvsAtualizarFatores();
+}
+function tvsSide(){
+  const side = document.getElementById('tvsSide'), p = TVS.p, un = p.unidade;
+  const cult = CAD.culturas.find(c => c.nome.toLowerCase() === String(p.cultura || '').toLowerCase());
+  const salvas = TVS.lista;
+  side.innerHTML = `
+    <div class="tvs-topo"><div class="field"><label>Prescrição</label><select id="tvsSel"><option value="">+ Nova prescrição</option>${salvas.map(x => `<option value="${x.id}" ${TVS.sel === x.id ? 'selected' : ''}>${escHtml(x.nome)}${x.safra_nome ? ' · ' + escHtml(x.safra_nome) : ''}</option>`).join('')}</select></div>
+      ${TVS.erroLista ? `<div class="note">${escHtml(TVS.erroLista)}</div>` : ''}</div>
+    <div class="tvs-grid2">
+      <div class="field"><label>Nome</label><input type="text" data-tvs="nome" value="${escHtml(p.nome)}" placeholder="ex.: Milho 2026/27 — Coxilha"></div>
+      <div class="field"><label>Safra</label><select data-tvs="safra_id"><option value="">—</option>${SAFRAS_LIST.map(s => `<option value="${s.id}" ${s.id === p.safra_id ? 'selected' : ''}>${escHtml(s.nome)}</option>`).join('')}</select></div>
+      <div class="field"><label>Cultura</label><input type="text" data-tvs="cultura" list="tvsCultL" value="${escHtml(p.cultura)}"><datalist id="tvsCultL">${CAD.culturas.map(c => `<option value="${escHtml(c.nome)}">`).join('')}</datalist></div>
+      <div class="field"><label>Híbrido / cultivar</label><input type="text" data-tvs="cultivar" list="tvsCvL" value="${escHtml(p.cultivar)}"><datalist id="tvsCvL">${(cult ? cult.cultivares : CAD.culturas.flatMap(c => c.cultivares || [])).map(v => `<option value="${escHtml(v.nome)}">`).join('')}</datalist></div>
+    </div>
+
+    <h4 class="tvs-h">1. Fatores e pesos na criação das zonas</h4>
+    <table class="tvs-fat"><thead><tr><th></th><th>Fator</th><th class="num">Peso (%)</th><th>Maior potencial onde o valor é</th><th class="num">Peso efetivo</th><th></th></tr></thead><tbody id="tvsFatBody">
+      ${p.fatores.map((f, i) => `<tr data-i="${i}"><td><input type="checkbox" data-tvsf="${i}|ativo" ${f.ativo ? 'checked' : ''}></td>
+        <td><b>${escHtml(tvsNomeFator(f))}</b><br><small class="hint" id="tvsInfo${i}">…</small>
+          ${(f.tipo === 'colheita' && TVS.cache && TVS.cache.colh.length > 1) ? `<details class="tvs-ids"><summary>escolher colheitas</summary>${TVS.cache.colh.map(c => `<label class="rel-chk"><input type="checkbox" data-tvsid="${i}|${c.id}" ${!f.ids || !f.ids.length || f.ids.includes(c.id) ? 'checked' : ''}> ${escHtml(c.nome)}${c.safra_nome ? ' · ' + escHtml(c.safra_nome) : ''} <small>${fmt(+c.media / 60, 1)} sc/ha</small></label>`).join('')}</details>` : ''}</td>
+        <td class="num"><input type="number" min="0" max="100" step="1" data-tvsf="${i}|peso" value="${f.peso}"></td>
+        <td><select data-tvsf="${i}|sentido"><option value="1" ${f.sentido >= 0 ? 'selected' : ''}>maior</option><option value="-1" ${f.sentido < 0 ? 'selected' : ''}>menor</option></select></td>
+        <td class="num" id="tvsEf${i}">—</td><td>${f.tipo === 'fert' ? `<button class="btn ghost cad-mini" data-tvs-del="${i}" title="Remover">×</button>` : ''}</td></tr>`).join('')}
+    </tbody></table>
+    <div class="row tvs-add"><select id="tvsAddSel"><option value="">+ Elemento da fertilidade…</option>${Object.entries(TVS_FERT).filter(([k]) => !p.fatores.some(f => f.tipo === 'fert' && f.chave === k)).map(([k, [n]]) => `<option value="k:${k}">${escHtml(n)}</option>`).join('')}
+      <optgroup label="Outros atributos das amostras">${Object.keys(DATA.elements_meta || {}).filter(a => !ehElevacao(a) && !p.fatores.some(f => f.tipo === 'fert' && tvsAttrFert(f) === a)).sort((a, b) => a.localeCompare(b, 'pt')).map(a => `<option value="a:${escHtml(a)}">${escHtml(a)}</option>`).join('')}</optgroup></select>
+      <button class="btn ghost cad-mini" id="tvsPadrao">Usar os pesos das Configurações</button><span class="hint" id="tvsSoma"></span></div>
+    <p class="hint">Cada camada vira uma nota de 0 a 1 pela posição do valor dentro do talhão; o índice de potencial é a média das notas ponderada pelos pesos. Fatores sem dado no talhão ficam de fora e os pesos dos demais são redistribuídos (peso efetivo). Fertilidade e argila: amostras da safra aberta.</p>
+
+    <h4 class="tvs-h">2. Zonas</h4>
+    <div class="tvs-grid4">
+      <div class="field"><label>Número de zonas</label><select data-tvs="nZonas">${[2, 3, 4, 5, 6, 7].map(n => `<option ${+p.nZonas === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div class="field"><label>Divisão do índice</label><select data-tvs="metodo"><option value="quantil" ${p.metodo === 'quantil' ? 'selected' : ''}>Áreas iguais (quantis)</option><option value="kmeans" ${p.metodo === 'kmeans' ? 'selected' : ''}>Agrupamento (k-médias)</option></select></div>
+      <div class="field"><label>Suavização</label><select data-tvs="suav">${[[0, 'Nenhuma'], [1, 'Leve'], [2, 'Média'], [3, 'Forte']].map(([v, t]) => `<option value="${v}" ${+p.suav === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="field"><label>Mancha mínima (ha)</label><input type="number" min="0" step="0.05" data-tvs="areaMin" value="${p.areaMin}"></div>
+    </div>
+
+    <h4 class="tvs-h">3. Taxa de semeadura</h4>
+    <div class="tvs-grid4">
+      <div class="field"><label>Taxa média (${un === 'm' ? 'sementes/m' : 'sementes/ha'})</label><input type="number" min="0" step="${un === 'm' ? '0.1' : '500'}" data-tvs="taxaMedia" value="${p.taxaMedia}" placeholder="${un === 'm' ? 'ex.: 3,2' : 'ex.: 65000'}"></div>
+      <div class="field"><label>Unidade</label><span class="tabs-sub tvs-un"><button data-tvs-un="m" class="${un === 'm' ? 'active' : ''}">sementes/m</button><button data-tvs-un="ha" class="${un === 'ha' ? 'active' : ''}">sementes/ha</button></span></div>
+      <div class="field"><label>Espaçamento entre linhas (m)</label><input type="number" min="0.1" max="2" step="0.01" data-tvs="espac" value="${p.espac}"></div>
+      <div class="field"><label>Distribuição entre as zonas</label><select data-tvs="estrategia"><option value="mais" ${p.estrategia === 'mais' ? 'selected' : ''}>Mais sementes no maior potencial</option><option value="menos" ${p.estrategia === 'menos' ? 'selected' : ''}>Menos sementes no maior potencial</option><option value="fixa" ${p.estrategia === 'fixa' ? 'selected' : ''}>Mesma taxa em todas</option><option value="manual" ${p.estrategia === 'manual' ? 'selected' : ''}>Digitar por zona</option></select></div>
+      ${p.estrategia === 'mais' || p.estrategia === 'menos' ? `<div class="field"><label>Variação entre a zona 1 e a última (± %)</label><input type="number" min="0" max="60" step="1" data-tvs="amp" value="${p.amp}"></div>` : ''}
+      <div class="field"><label>PMS (g/1000 sementes, opcional)</label><input type="number" min="0" step="1" data-tvs="pms" value="${p.pms}"></div>
+      <div class="field"><label>Sementes por embalagem (opcional)</label><input type="number" min="0" step="1000" data-tvs="embalagem" value="${p.embalagem}" placeholder="ex.: 60000"></div>
+      <div class="field"><label>Célula da grade (m)</label><input type="number" min="0" step="1" data-tvs="celula" value="${p.celula || ''}" placeholder="automático"></div>
+    </div>
+    <p class="hint">sementes/ha = sementes/m × 10.000 ÷ espaçamento (m). A média ponderada pela área das zonas fica igual à taxa média informada${p.estrategia === 'manual' ? ' — exceto quando as taxas são digitadas' : ''}.</p>
+
+    <div id="tvsRes"></div>
+    <div class="tvs-acoes"><button class="btn" id="tvsSalvar">${TVS.sel ? 'Salvar alterações' : 'Salvar prescrição'}</button><button class="btn ghost" id="tvsShp">Shapefile (plantadeira)</button><button class="btn ghost" id="tvsGeo">GeoJSON</button>
+      ${TVS.sel ? '<button class="btn ghost tr-dan" id="tvsDel">Excluir</button>' : ''}<span class="hint" id="tvsMsg">${escHtml(TVS.msg)}</span></div>`;
+  TVS.msg = '';
+  tvsLigar(side);
+}
+function tvsAtualizarFatores(){
+  const R = TVS.res; if (!R) return;
+  R.fatores.forEach((x, i) => { const inf = document.getElementById('tvsInfo' + i), ef = document.getElementById('tvsEf' + i);
+    if (inf) inf.innerHTML = !x.f.ativo || !(+x.f.peso > 0) ? 'desligado' : x.erro ? `<span class="tvs-sem">sem dado: ${escHtml(x.erro)}</span>` : escHtml(x.info);
+    if (ef) ef.textContent = x.pesoEf ? fmt(x.pesoEf, 0) + '%' : '—'; });
+  const soma = TVS.p.fatores.filter(f => f.ativo).reduce((a, f) => a + (+f.peso || 0), 0), s = document.getElementById('tvsSoma');
+  if (s) s.innerHTML = `Soma dos pesos ligados: <b>${fmt(soma, 0)}%</b>${Math.abs(soma - 100) > 0.5 ? ' (os pesos são proporcionais; não precisam somar 100)' : ''}`;
+}
+function tvsResultado(){
+  const el = document.getElementById('tvsRes'), R = TVS.res, p = TVS.p, un = p.unidade; if (!el || !R) return;
+  if (!R.ativos.length) { el.innerHTML = '<div class="note">Nenhum fator com dado neste talhão. Ligue ao menos um fator com peso maior que zero.</div>'; return; }
+  const t = R.tot, temTaxa = t.meta_ha > 0 || p.estrategia === 'manual';
+  const linhasM = R.ativos.map(a => { const m = R.medias.find(x => x.id === a.id); return `<tr class="tvs-med"><td>${escHtml(a.nome)}</td>${R.zonas.map(o => `<td class="num">${m && m.m[o.zona] !== null ? fmt(m.m[o.zona], Math.abs(m.m[o.zona]) < 10 ? 2 : 1) : '—'}</td>`).join('')}</tr>`; }).join('');
+  el.innerHTML = `<h4 class="tvs-h">4. Resultado</h4>
+    ${temTaxa ? `<div class="tr-kpis pn-kpis tvs-kpis"><div><b>${fmt(t.media_ha / 1000, 1)} mil</b><span>sementes/ha (média)</span></div><div><b>${fmt(t.media_m, 2)}</b><span>sementes/m (média)</span></div>
+      <div><b>${fmt(t.total_sem / 1e6, 2)} mi</b><span>sementes no talhão (${fmt(t.area_ha, 1)} ha)</span></div>
+      <div><b>${t.kg_total !== null ? fmt(t.kg_total, 0) + ' kg' : t.embalagens !== null ? fmt(t.embalagens, 1) : '—'}</b><span>${t.kg_total !== null ? `de sementes (${fmt(t.kg_ha, 1)} kg/ha)${t.embalagens !== null ? ' · ' + fmt(t.embalagens, 1) + ' embalagens' : ''}` : t.embalagens !== null ? 'embalagens' : 'informe PMS ou embalagem'}</span></div></div>`
+      : '<div class="note">Informe a taxa média do híbrido/cultivar para distribuir as sementes entre as zonas.</div>'}
+    <table class="tvs-zonas"><thead><tr><th>Zona</th><th class="num">Área (ha)</th><th class="num">%</th><th class="num">Índice</th><th class="num">sementes/ha</th><th class="num">mil/ha</th><th class="num">sementes/m</th>${p.estrategia === 'manual' ? `<th class="num">Digitar (${un === 'm' ? 'sem/m' : 'sem/ha'})</th>` : ''}</tr></thead>
+      <tbody>${R.zonas.map(o => `<tr><td><i class="rel-cor" style="background:${tvsCorZona(o.zona, R.nz)}"></i> Zona ${o.zona}${o.zona === 1 ? ' <small class="hint">menor potencial</small>' : o.zona === R.nz ? ' <small class="hint">maior potencial</small>' : ''}</td>
+        <td class="num">${fmt(o.area_ha, 2)}</td><td class="num">${fmt(100 * o.area_ha / (t.area_ha || 1), 0)}</td><td class="num">${o.indice === null ? '—' : fmt(o.indice, 2)}</td>
+        <td class="num">${temTaxa ? fmt(o.taxa_ha, 0) : '—'}</td><td class="num">${temTaxa ? fmt(o.taxa_ha / 1000, 1) : '—'}</td><td class="num">${temTaxa ? fmt(o.taxa_m, 2) : '—'}</td>
+        ${p.estrategia === 'manual' ? `<td class="num"><input type="number" min="0" step="${un === 'm' ? '0.1' : '500'}" data-tvs-man="${o.zona}" value="${(p.manual || {})[o.zona] ?? ''}" placeholder="${tvsFmtTaxa(un === 'm' ? o.taxa_m : o.taxa_ha, un).replace(/\./g, '')}"></td>` : ''}</tr>`).join('')}
+      </tbody></table>
+    <details class="tvs-conf"><summary>Médias de cada camada por zona (conferência)</summary><table class="tvs-zonas"><thead><tr><th>Camada</th>${R.zonas.map(o => `<th class="num">Zona ${o.zona}</th>`).join('')}</tr></thead><tbody>${linhasM}</tbody></table>
+      <p class="hint">Colheita e NDVI em valor relativo à média (1,00 = média do talhão); demais nas unidades do dado. Grade de ${fmt(R.G.cel, 0)} m (${fmt(R.G.nd, 0)} células).</p></details>`;
+  el.querySelectorAll('[data-tvs-man]').forEach(inp => inp.onchange = () => { p.manual = p.manual || {}; p.manual[inp.dataset.tvsMan] = inp.value === '' ? '' : +inp.value; TVS.sujo = true; tvsReTaxas(); });
+}
+function tvsReTaxas(){ if (!TVS.res) return; TVS.res.tot = tvsTaxas(TVS.p, TVS.res.zonas); tvsResultado(); tvsDesenhar(); }
+function tvsLigar(side){
+  const p = TVS.p, recalc = () => { TVS.sujo = true; tvsRecalcular(); }, taxas = () => { TVS.sujo = true; tvsReTaxas(); };
+  const CAMPOS_TAXA = new Set(['taxaMedia', 'espac', 'amp', 'pms', 'embalagem']), CAMPOS_ZONA = new Set(['nZonas', 'metodo', 'suav', 'areaMin', 'celula']);
+  side.onchange = e => {
+    const d = e.target.dataset;
+    if (d.tvs) {
+      const k = d.tvs, v = e.target.value; const num = !['nome', 'safra_id', 'cultura', 'cultivar', 'metodo', 'estrategia'].includes(k);
+      p[k] = num ? (v === '' ? '' : +v) : v; TVS.sujo = true;
+      if (k === 'estrategia') { if (v === 'manual' && TVS.res) { p.manual = {}; TVS.res.zonas.forEach(o => { p.manual[o.zona] = p.unidade === 'm' ? o.taxa_m : o.taxa_ha; }); } tvsSide(); tvsReTaxas(); return; }
+      if (k === 'cultura') { const c = CAD.culturas.find(x => x.nome.toLowerCase() === v.toLowerCase()); const dl = document.getElementById('tvsCvL'); if (dl) dl.innerHTML = (c ? c.cultivares : []).map(x => `<option value="${escHtml(x.nome)}">`).join(''); }
+      if (k === 'nZonas') p.manual = {};
+      if (CAMPOS_TAXA.has(k)) return taxas();
+      if (CAMPOS_ZONA.has(k)) return recalc();
+      return;
+    }
+    if (d.tvsf) { const [i, c] = d.tvsf.split('|'), f = p.fatores[+i];
+      if (c === 'ativo') f.ativo = e.target.checked; else if (c === 'peso') { f.peso = Math.max(0, +e.target.value || 0); if (f.peso > 0 && !f.ativo) { f.ativo = true; const cb = side.querySelector(`[data-tvsf="${i}|ativo"]`); if (cb) cb.checked = true; } } else if (c === 'sentido') f.sentido = +e.target.value;
+      return recalc(); }
+    if (d.tvsid) { const [i, id] = d.tvsid.split('|'), f = p.fatores[+i], todos = TVS.cache.colh.map(c => c.id);
+      let s = new Set(f.ids && f.ids.length ? f.ids : todos); if (e.target.checked) s.add(id); else s.delete(id);
+      if (!s.size) { e.target.checked = true; return; } f.ids = s.size === todos.length ? [] : [...s]; return recalc(); }
+    if (e.target.id === 'tvsAddSel' && e.target.value) { const v = e.target.value;
+      p.fatores.push(v.startsWith('k:') ? { tipo: 'fert', chave: v.slice(2), peso: 10, sentido: v.slice(2) === 'al' ? -1 : 1, ativo: true } : { tipo: 'fert', attr: v.slice(2), peso: 10, sentido: 1, ativo: true });
+      TVS.sujo = true; tvsSide(); return tvsRecalcular(); }
+    if (e.target.id === 'tvsSel') return tvsAbrir(e.target.value || null);
+  };
+  side.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.tvsUn) { const novo = b.dataset.tvsUn; if (novo === p.unidade) return; const esp = +p.espac > 0 ? +p.espac : 0.5;
+      if (+p.taxaMedia > 0) p.taxaMedia = novo === 'm' ? Math.round(tvsMDeHa(+p.taxaMedia, esp) * 100) / 100 : Math.round(tvsHaDeM(+p.taxaMedia, esp) / 100) * 100;
+      Object.keys(p.manual || {}).forEach(z => { const v = +p.manual[z]; if (v > 0) p.manual[z] = novo === 'm' ? Math.round(tvsMDeHa(v, esp) * 100) / 100 : Math.round(tvsHaDeM(v, esp) / 100) * 100; });
+      p.unidade = novo; TVS.sujo = true; tvsSide(); tvsAtualizarFatores(); return tvsReTaxas(); }
+    if (b.dataset.tvsDel) { p.fatores.splice(+b.dataset.tvsDel, 1); TVS.sujo = true; tvsSide(); return tvsRecalcular(); }
+    if (b.id === 'tvsPadrao') { const c = tvsPadraoCfg(); p.fatores = c.fatores.map(f => ({ ...f, ativo: f.peso > 0 })); TVS.sujo = true; tvsSide(); return tvsRecalcular(); }
+    if (b.id === 'tvsSalvar') return tvsSalvar();
+    if (b.id === 'tvsShp' || b.id === 'tvsGeo') return tvsExportar(b.id === 'tvsShp' ? 'shp' : 'geo');
+    if (b.id === 'tvsDel') { const x = TVS.lista.find(y => y.id === TVS.sel); if (!x || !confirm(`Excluir a prescrição “${x.nome}”?`)) return;
+      try { await cadReq('DELETE', `/sementes/${x.id}`); await tvsCarregarLista(); TVS.sel = null; TVS.p = tvsNovoP(); TVS.msg = 'Prescrição excluída.'; tvsSide(); tvsRecalcular(); }
+      catch (err) { document.getElementById('tvsMsg').textContent = err.message; } }
+  };
+}
+async function tvsAbrir(id){
+  if (TVS.sujo && !confirm('Há alterações não salvas. Abrir outra prescrição mesmo assim?')) { const s = document.getElementById('tvsSel'); if (s) s.value = TVS.sel || ''; return; }
+  TVS.sel = id; TVS.sujo = false;
+  if (!id) TVS.p = tvsNovoP();
+  else { const x = TVS.lista.find(y => y.id === id); const base = tvsNovoP();
+    TVS.p = { ...base, ...(x.parametros || {}), nome: x.nome, safra_id: x.safra_id, cultura: x.cultura || '', cultivar: x.cultivar || '' }; }
+  tvsSide(); await tvsRecalcular();
+}
+function tvsPayload(){
+  const p = TVS.p, R = TVS.res, { nome, safra_id, cultura, cultivar, ...par } = p;
+  par.fatores = p.fatores.map(f => ({ ...f }));
+  par.pesosEfetivos = R.fatores.filter(x => x.pesoEf).map(x => [x.nome, Math.round(x.pesoEf * 10) / 10]);
+  return { nome: nome.trim(), safra_id: safra_id || null, cultura, cultivar, parametros: par,
+    zonas: R.zonas.map(o => ({ zona: o.zona, area_ha: Math.round(o.area_ha * 100) / 100, indice: o.indice === null ? null : Math.round(o.indice * 1000) / 1000, taxa_ha: o.taxa_ha, taxa_m: o.taxa_m })),
+    totais: { ...R.tot, unidade: p.unidade, espac: p.espac, nZonas: R.nz }, raster: tvsRaster() };
+}
+async function tvsSalvar(){
+  const msg = document.getElementById('tvsMsg'), p = TVS.p, R = TVS.res;
+  if (!R || !R.zonas.length) { msg.textContent = 'Gere as zonas antes de salvar.'; return false; }
+  if (!String(p.nome || '').trim()) { msg.textContent = 'Dê um nome à prescrição.'; const i = document.querySelector('[data-tvs="nome"]'); if (i) i.focus(); return false; }
+  if (!(R.tot.meta_ha > 0) && p.estrategia !== 'manual') { msg.textContent = 'Informe a taxa média.'; return false; }
+  msg.textContent = 'Salvando…';
+  try {
+    const body = tvsPayload(), r = TVS.sel ? await cadReq('PUT', `/sementes/${TVS.sel}`, body) : await cadReq('POST', `/talhoes/${CURRENT_TALHAO_ID}/sementes`, body);
+    TVS.sel = r.id; TVS.sujo = false; await tvsCarregarLista(); TVS.msg = 'Prescrição salva.'; tvsSide(); tvsAtualizarFatores(); tvsResultado(); return true;
+  } catch (e) { msg.textContent = 'Erro: ' + e.message; return false; }
+}
+async function tvsExportar(tipo){
+  const msg = document.getElementById('tvsMsg');
+  if (!TVS.sel || TVS.sujo) { msg.textContent = 'Salvando antes de exportar…'; if (!(await tvsSalvar())) return; }
+  const x = TVS.lista.find(y => y.id === TVS.sel), base = 'sementes_' + String((x && x.nome) || 'prescricao').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_');
+  const m = document.getElementById('tvsMsg');
+  try {
+    if (tipo === 'geo') { const r = await cadReq('GET', `/sementes/${TVS.sel}`); download(base + '.geojson', JSON.stringify(r.geojson || {}, null, 1), 'application/geo+json'); m.textContent = 'GeoJSON gerado (WGS 84).'; return; }
+    m.textContent = 'Gerando shapefile…';
+    const resp = await fetch(`${API_BASE}/sementes/${TVS.sel}/shapefile`);
+    if (!resp.ok) { const err = await resp.json().catch(() => ({})); m.textContent = 'Erro: ' + (err.detail || resp.status); return; }
+    download(base + '.zip', await resp.blob()); m.textContent = 'Shapefile pronto: polígonos WGS 84 com ZONA, SEM_HA, MIL_HA, SEM_M e AREA_HA.';
+  } catch (e) { m.textContent = 'Falha: ' + e.message; }
+}
+
+/* ---------- desenho a partir do GeoJSON salvo (relatórios e comparar) ---------- */
+function tvsPathsGeo(fc){
+  const out = [];
+  for (const ft of (fc && fc.features) || []) { const g = ft.geometry; if (!g) continue;
+    const polys = g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : [];
+    const d = polys.map(poly => poly.map(anel => 'M ' + anel.map(([lon, lat]) => penXY(lat, lon).map(v => v.toFixed(1)).join(',')).join(' L ') + ' Z').join(' ')).join(' ');
+    out.push({ d, props: ft.properties || {}, aneis: polys.map(poly => poly.map(anel => anel.map(([lon, lat]) => penXY(lat, lon)))) });
+  }
+  return out;
+}
+function tvsZonaEm(paths, x, y){ for (const p of paths) for (const poly of p.aneis) if (pontoNoPoligono(x, y, poly[0]) && !poly.slice(1).some(h => pontoNoPoligono(x, y, h))) return p.props; return null; }
+function tvsSvgRelatorio(x){
+  const paths = tvsPathsGeo(x.geojson), nz = (x.zonas || []).length, sat = satSvg(GEO.bbox, GEO.viewBox), fieldD = 'M ' + GEO.field.map(q => q.join(',')).join(' L ') + ' Z';
+  return `<svg class="fieldmap rel-mapa" viewBox="${(sat ? sat.vb : GEO.viewBox).join(' ')}" xmlns="http://www.w3.org/2000/svg">${sat ? sat.html : ''}
+    ${paths.map(p => `<path d="${p.d}" fill="${tvsCorZona(p.props.zona, nz)}" fill-opacity=".88" fill-rule="evenodd" stroke="rgba(255,255,255,.6)" stroke-width="1"/>`).join('')}
+    <path d="${fieldD}" fill="none" stroke="#fff" stroke-width="3"/></svg>`;
+}
+const TVS_PANELS = { sementes: { render: panelSementes, after: afterSementes } };
 
 /* ================= HELPERS ================= */
 function fmt(n, d=1){ return (n===null||n===undefined||isNaN(n)) ? '—' : n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}); }
@@ -8627,6 +9214,7 @@ const PANEL_FN = {
   comparar: {render:panelComparar, after:afterComparar},
   ...SOLO_PANELS,
   ...MO_PANELS,
+  ...TVS_PANELS,
   dashboard: {render:panelDashboard, after:afterDashboard},
   mapa: {render:panelMapaFV, after:afterMapaFV},
   relevo: {render:panelRelevoLf, after:afterRelevoLf},

@@ -2551,6 +2551,235 @@ def projeto_semeadura_geojson(projeto_id: str, usuario_id: str = Depends(get_usu
 
 
 # ============================================================
+# Taxa variável de sementes — zonas por sobreposição ponderada de camadas
+# O app monta as zonas numa grade (lon/lat) e envia a grade; aqui ela vira polígonos
+# (WGS 84) recortados pelo talhão, para o mapa, os relatórios e o shapefile da plantadeira.
+# Tabela: migracoes/012_taxa_variavel_sementes.sql
+# ============================================================
+TVS_DICA_SQL = ("A tabela de taxa variável de sementes ainda não existe. Rode migracoes/012_taxa_variavel_sementes.sql "
+                "no SQL Editor do Supabase.")
+
+
+@contextmanager
+def _cursor_tvs():
+    try:
+        with get_cursor() as cur:
+            yield cur
+    except psycopg2.errors.UndefinedTable:
+        raise HTTPException(409, TVS_DICA_SQL)
+
+
+def _dono_tvs(cur, tvs_id: str, usuario_id: str):
+    cur.execute("""SELECT x.talhao_id FROM prescricoes_sementes x JOIN talhoes t ON t.id = x.talhao_id
+                   JOIN fazendas f ON f.id = t.fazenda_id JOIN propriedades p ON p.id = f.propriedade_id
+                   WHERE x.id = %s AND p.usuario_id = %s;""", (tvs_id, usuario_id))
+    r = cur.fetchone()
+    return r["talhao_id"] if r else None
+
+
+class TvsBody(BaseModel):
+    nome: str | None = None
+    safra_id: str | None = None
+    cultura: str | None = None
+    cultivar: str | None = None
+    parametros: dict | None = None
+    zonas: list | None = None
+    totais: dict | None = None
+    raster: dict | None = None
+
+
+TVS_CAMPOS = ("x.id, x.talhao_id, x.safra_id, x.nome, x.cultura, x.cultivar, x.parametros, x.zonas, x.totais, x.geojson, "
+              "x.criado_em, x.atualizado_em, (SELECT nome FROM safras s WHERE s.id = x.safra_id) AS safra_nome")
+
+
+def tvs_poligonos(raster: dict, talhao_geojson: dict, zonas: list):
+    """Grade de zonas → FeatureCollection de polígonos (um MultiPolygon por zona), recortada pelo talhão.
+    raster: {cols, rows, lon0, lat0, dlon, dlat, z: [0 = fora, 1..N]} com (lon0, lat0) no canto noroeste."""
+    from shapely.geometry import box, mapping
+    from shapely.ops import unary_union
+    cols, rows = int(raster["cols"]), int(raster["rows"])
+    lon0, lat0, dlon, dlat = float(raster["lon0"]), float(raster["lat0"]), float(raster["dlon"]), float(raster["dlat"])
+    z = raster["z"]
+    if cols <= 0 or rows <= 0 or len(z) != cols * rows or cols * rows > 2_000_000:
+        raise HTTPException(400, "Grade das zonas inválida.")
+    campo = shp_shape(talhao_geojson)
+    if not campo.is_valid:
+        campo = campo.buffer(0)
+    # corridas horizontais por linha e, depois, corridas iguais em linhas seguidas viram um retângulo só
+    abertos, caixas = {}, {}
+    for r in range(rows + 1):
+        corr = set()
+        if r < rows:
+            base, c = r * cols, 0
+            while c < cols:
+                v = z[base + c]
+                if v:
+                    c1 = c
+                    while c1 + 1 < cols and z[base + c1 + 1] == v:
+                        c1 += 1
+                    corr.add((c, c1, int(v)))
+                    c = c1 + 1
+                else:
+                    c += 1
+        for k in list(abertos):
+            if k not in corr:
+                c0, c1, v = k
+                caixas.setdefault(v, []).append(box(lon0 + c0 * dlon, lat0 - r * dlat, lon0 + (c1 + 1) * dlon, lat0 - abertos.pop(k) * dlat))
+        for k in corr:
+            abertos.setdefault(k, r)
+    props = {int(zz.get("zona", 0)): zz for zz in (zonas or []) if isinstance(zz, dict)}
+    feats = []
+    for v in sorted(caixas):
+        g = unary_union(caixas[v]).intersection(campo)
+        if g.is_empty:
+            continue
+        g = g.simplify(0)
+        p = props.get(v, {})
+        feats.append({"type": "Feature", "geometry": mapping(g),
+                      "properties": {"zona": v, "taxa_ha": p.get("taxa_ha"), "taxa_m": p.get("taxa_m"), "area_ha": p.get("area_ha")}})
+    return {"type": "FeatureCollection", "features": feats}
+
+
+def _tvs_gerar_geo(cur, talhao_id, raster, zonas):
+    cur.execute("SELECT ST_AsGeoJSON(geom)::json AS g FROM talhoes WHERE id = %s;", (talhao_id,))
+    t = cur.fetchone()
+    if not t or not t["g"]:
+        raise HTTPException(400, "O talhão não tem limite cadastrado.")
+    return tvs_poligonos(raster, t["g"], zonas)
+
+
+@app.get("/talhoes/{talhao_id}/sementes")
+def listar_tvs(talhao_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_tvs() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        cur.execute(f"SELECT {TVS_CAMPOS} FROM prescricoes_sementes x WHERE x.talhao_id = %s ORDER BY x.atualizado_em DESC;", (talhao_id,))
+        return cur.fetchall()
+
+
+@app.post("/talhoes/{talhao_id}/sementes")
+def criar_tvs(talhao_id: str, body: TvsBody, usuario_id: str = Depends(get_usuario_atual)):
+    if not (body.nome or "").strip():
+        raise HTTPException(400, "Dê um nome à prescrição.")
+    with _cursor_tvs() as cur:
+        if not _dono_talhao(cur, talhao_id, usuario_id):
+            raise HTTPException(404, "Talhão não encontrado.")
+        geo = _tvs_gerar_geo(cur, talhao_id, body.raster, body.zonas) if body.raster else None
+        cur.execute("""INSERT INTO prescricoes_sementes (talhao_id, safra_id, nome, cultura, cultivar, parametros, zonas, totais, raster, geojson)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id;""",
+                    (talhao_id, body.safra_id, body.nome.strip()[:200], (body.cultura or "")[:120], (body.cultivar or "")[:120],
+                     Json(body.parametros or {}), Json(body.zonas or []), Json(body.totais or {}),
+                     Json(body.raster) if body.raster else None, Json(geo) if geo else None))
+        tid = cur.fetchone()["id"]
+        cur.execute(f"SELECT {TVS_CAMPOS} FROM prescricoes_sementes x WHERE x.id = %s;", (tid,))
+        return cur.fetchone()
+
+
+@app.get("/sementes/{tvs_id}")
+def obter_tvs(tvs_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_tvs() as cur:
+        if not _dono_tvs(cur, tvs_id, usuario_id):
+            raise HTTPException(404, "Prescrição não encontrada.")
+        cur.execute(f"SELECT {TVS_CAMPOS}, x.raster FROM prescricoes_sementes x WHERE x.id = %s;", (tvs_id,))
+        return cur.fetchone()
+
+
+@app.put("/sementes/{tvs_id}")
+def salvar_tvs(tvs_id: str, body: TvsBody, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_tvs() as cur:
+        talhao_id = _dono_tvs(cur, tvs_id, usuario_id)
+        if not talhao_id:
+            raise HTTPException(404, "Prescrição não encontrada.")
+        dados = body.model_dump(exclude_unset=True)
+        if "nome" in dados and not (dados["nome"] or "").strip():
+            raise HTTPException(400, "O nome não pode ficar vazio.")
+        sets, vals = [], []
+        for campo in ("nome", "safra_id", "cultura", "cultivar"):
+            if campo in dados:
+                sets.append(f"{campo} = %s"); vals.append(dados[campo])
+        for campo in ("parametros", "zonas", "totais", "raster"):
+            if campo in dados:
+                sets.append(f"{campo} = %s"); vals.append(Json(dados[campo]) if dados[campo] is not None else None)
+        if "raster" in dados or "zonas" in dados:
+            raster = dados.get("raster")
+            if raster is None and "raster" not in dados:
+                cur.execute("SELECT raster FROM prescricoes_sementes WHERE id = %s;", (tvs_id,))
+                raster = cur.fetchone()["raster"]
+            zonas = dados.get("zonas")
+            if zonas is None:
+                cur.execute("SELECT zonas FROM prescricoes_sementes WHERE id = %s;", (tvs_id,))
+                zonas = cur.fetchone()["zonas"]
+            geo = _tvs_gerar_geo(cur, talhao_id, raster, zonas) if raster else None
+            sets.append("geojson = %s"); vals.append(Json(geo) if geo else None)
+        sets.append("atualizado_em = now()")
+        cur.execute(f"UPDATE prescricoes_sementes SET {', '.join(sets)} WHERE id = %s;", (*vals, tvs_id))
+        cur.execute(f"SELECT {TVS_CAMPOS} FROM prescricoes_sementes x WHERE x.id = %s;", (tvs_id,))
+        return cur.fetchone()
+
+
+@app.delete("/sementes/{tvs_id}")
+def excluir_tvs(tvs_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    with _cursor_tvs() as cur:
+        if not _dono_tvs(cur, tvs_id, usuario_id):
+            raise HTTPException(404, "Prescrição não encontrada.")
+        cur.execute("DELETE FROM prescricoes_sementes WHERE id = %s RETURNING nome;", (tvs_id,))
+        return {"excluido": True, "nome": cur.fetchone()["nome"]}
+
+
+@app.get("/sementes/{tvs_id}/shapefile")
+def tvs_shapefile(tvs_id: str, usuario_id: str = Depends(get_usuario_atual)):
+    """Shapefile de polígonos (WGS 84) com a taxa de cada zona, para o monitor da plantadeira."""
+    with _cursor_tvs() as cur:
+        if not _dono_tvs(cur, tvs_id, usuario_id):
+            raise HTTPException(404, "Prescrição não encontrada.")
+        cur.execute("""SELECT x.nome, x.cultura, x.cultivar, x.geojson, x.parametros, t.nome AS talhao
+                       FROM prescricoes_sementes x JOIN talhoes t ON t.id = x.talhao_id WHERE x.id = %s;""", (tvs_id,))
+        row = cur.fetchone()
+    fc = row["geojson"] or {}
+    feats = fc.get("features") or []
+    if not feats:
+        raise HTTPException(400, "Esta prescrição ainda não tem zonas geradas. Abra, gere as zonas e salve.")
+    shp_buf, shx_buf, dbf_buf = io.BytesIO(), io.BytesIO(), io.BytesIO()
+    w = pyshp.Writer(shp=shp_buf, shx=shx_buf, dbf=dbf_buf, shapeType=pyshp.POLYGON)
+    w.field("ZONA", "N", size=4, decimal=0)
+    w.field("SEM_HA", "N", size=12, decimal=0)
+    w.field("MIL_HA", "N", size=10, decimal=1)
+    w.field("SEM_M", "N", size=8, decimal=2)
+    w.field("AREA_HA", "N", size=10, decimal=2)
+    w.field("CULTURA", "C", size=40)
+    w.field("CULTIVAR", "C", size=60)
+    w.field("TALHAO", "C", size=60)
+    for f in feats:
+        g, p = f["geometry"], f["properties"]
+        polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]] if g["type"] == "Polygon" else []
+        if not polys:
+            continue
+        aneis = []
+        for poly in polys:
+            for i, anel in enumerate(poly):
+                pts = [tuple(c[:2]) for c in anel]
+                area2 = sum(pts[k][0] * pts[k + 1][1] - pts[k + 1][0] * pts[k][1] for k in range(len(pts) - 1))
+                horario = area2 < 0
+                if (i == 0) != horario:   # externo no sentido horário, furos no anti-horário
+                    pts = pts[::-1]
+                aneis.append(pts)
+        w.poly(aneis)
+        th = float(p.get("taxa_ha") or 0)
+        w.record(ZONA=int(p.get("zona") or 0), SEM_HA=round(th), MIL_HA=round(th / 1000, 1), SEM_M=round(float(p.get("taxa_m") or 0), 2),
+                 AREA_HA=round(float(p.get("area_ha") or 0), 2), CULTURA=(row["cultura"] or "")[:40], CULTIVAR=(row["cultivar"] or "")[:60], TALHAO=(row["talhao"] or "")[:60])
+    w.close()
+    import re as _re
+    base = "sementes_" + (_re.sub(r"[^A-Za-z0-9_-]+", "_", row["nome"] or "prescricao").strip("_") or "prescricao")
+    zbuf = io.BytesIO()
+    with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(f"{base}.shp", shp_buf.getvalue()); zf.writestr(f"{base}.shx", shx_buf.getvalue())
+        zf.writestr(f"{base}.dbf", dbf_buf.getvalue()); zf.writestr(f"{base}.prj", WKT_WGS84); zf.writestr(f"{base}.cpg", "UTF-8")
+    from fastapi.responses import Response
+    return Response(content=zbuf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{base}.zip"'})
+
+
+# ============================================================
 # Cadastros básicos: safras, culturas e cultivares, fertilizantes e corretivos
 # Cada usuário tem os seus. Tabelas: migracoes/003_cadastros_basicos.sql
 # ============================================================
