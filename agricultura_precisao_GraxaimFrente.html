@@ -763,6 +763,7 @@
   .eq-acoes{ display:flex; gap:10px; align-items:center; position:sticky; bottom:8px; z-index:5; box-shadow:0 4px 18px rgba(0,0,0,.08); }
   #eqRoot > .card{ margin-bottom:14px; } .dg-eq{ margin:4px 0 0 18px; padding:0; font-size:12px; } .dg-eq code{ font-size:11.5px; }
   .eq-classes .eq-tab{ table-layout:fixed; } .eq-classes .eq-tab input{ width:100%; max-width:130px; }
+  .eq-par{ display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:4px 12px; }
 </style>
 </head>
 <body>
@@ -4232,7 +4233,7 @@ function atualizarPerfilRelevoLf(R,mpu){
 // Prescrição: modelo de intervenção = correção (fracionada em N safras) + reposição da extração total da cultura.
 const DG = {
   nut: 'P', prof: 20, efP: 30, efK: 100, alvo: {},          // alvo: atributo -> valor digitado (substitui o da tabela)
-  metK: 'cqfs',                                              // potássio: 'cqfs' = teor crítico da CQFS-RS/SC pela CTC de cada zona; 'tabela' = início do Alto na tabela
+  metK: 'cqfs', grupoS: 'auto', respB: 'auto',          // enxofre: grupo de culturas; boro: cultura responsiva                                              // potássio: 'cqfs' = teor crítico da CQFS-RS/SC pela CTC de cada zona; 'tabela' = início do Alto na tabela
 };
 try { const m = localStorage.getItem('terranexo_dg_metK'); if (m === 'cqfs' || m === 'tabela') DG.metK = m; } catch (_) {}
 // classes de potássio por CTC: vêm de Configurações › Equações de cálculo (padrão CQFS-RS/SC 2016)
@@ -4246,12 +4247,18 @@ const PR_EXTRACAO = {
   milho: { P: 14.4, K: 21.7, fonte: 'Embrapa Milho e Sorgo — Circular Técnica 220 (2016): 6,3 kg P e 18,0 kg K por t de grãos' },
   trigo: { P: 15.0, K: 20.0, fonte: 'Embrapa Trigo — Informações Técnicas para Trigo e Triticale (2023)' },
 };
-const PR_OXIDO = { P: 'P₂O₅', K: 'K₂O' };
+const PR_OXIDO = { P: 'P₂O₅', K: 'K₂O', S: 'S', B: 'B' };
+const DG_NOME = { P: 'fósforo', K: 'potássio', S: 'enxofre', B: 'boro' }, DG_ROT = { P: 'Fósforo', K: 'Potássio', S: 'Enxofre', B: 'Boro' };
 const dgChave = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const DG_RAMP = ['#1A9850', '#A6D96A', '#FEE08B', '#F46D43', '#A50026'];
 
 // atributo do laudo para P e K (prioriza resina/Mehlich quando houver mais de um)
 function dgAtributo(nut){
+  if (nut === 'S' || nut === 'B') {
+    const re = nut === 'S' ? /enxofre|sulfato|^s\b|^s-so4/i : /^boro\b|^b\b/i;
+    const l = Object.keys((DATA && DATA.elements_meta) || {}).filter(a => re.test(a.trim()) && !/rem|relativ|satura|%|ase\b|enzim/i.test(a));
+    return l[0] || null;
+  }
   const re = nut === 'P' ? /f[oó]sforo|^p\b/i : /pot[aá]ssio|^k\b/i;
   const l = Object.keys((DATA && DATA.elements_meta) || {}).filter(a => re.test(a) && !/rem|relativ|satura|%/i.test(a));
   return l.find(a => /resina|mehlich/i.test(a)) || l[0] || null;
@@ -4286,7 +4293,17 @@ const dgFaixaCTC = ctc => eqCQFS().find(f => ctc <= f.ctc);
 const dgPorMgK = attr => { const u = dgChave(dgUnidade(attr)).replace(/\s/g, ''); return /mmolc/.test(u) ? 39.098 : /cmolc|meq/.test(u) ? 390.98 : 1; };
 const dgUsaCQFS = (nut, attr) => nut === 'K' && DG.metK === 'cqfs' && !dgManual(attr) && !!dgAtributoCTC();
 // teor-alvo da amostra (na unidade do laudo) e a origem dele
+// enxofre e boro (CQFS-RS/SC 2016): grupo de culturas e cultura responsiva vêm da cultura da safra aberta
+const DG_S_EXIG = /soja|feij|ervilh|lentilh|grão-de-bico|alfafa|trevo|cornich|amendoim|tremo|canola|colza|nabo|mostard|repolh|couve|br[oó]colis|cebol|alho|alho-por[oó]|leguminos|br[aá]ssic/i;
+const DG_B_RESP = /canola|colza|girassol|alfafa|nabo|trevo|couve|repolh|br[oó]colis|beterrab|cenour|tomat|algod|ma[cç][aã]|uva|videira|citros|laranj|hortali|frut/i;
+const dgCulturaSafra = () => { const s = SAFRAS_LIST.find(x => x.id === CURRENT_SAFRA_ID); return (s && s.cultura) || ''; };
+const dgExigS = () => DG.grupoS === 'auto' ? DG_S_EXIG.test(dgCulturaSafra()) : DG.grupoS === 'exigente';
+const dgRespB = () => DG.respB === 'auto' ? DG_B_RESP.test(dgCulturaSafra()) : DG.respB === 'sim';
+function dgClasseSB(nut, v){ if (v === null || v === undefined) return null; const P = EQ.cfg.par;
+  return nut === 'S' ? (v < 2 ? 'Baixo' : v <= 5 ? 'Médio' : 'Alto') : (v < +P.Blim1 ? 'Baixo' : v <= +P.Blim2 ? 'Médio' : 'Alto'); }
 function dgAlvoAmostra(s, nut, attr){
+  if (nut === 'S') return { alvo: dgExigS() ? +EQ.cfg.par.ScritExig : +EQ.cfg.par.ScritDemais, fonte: 'cqfs' };
+  if (nut === 'B') return { alvo: +EQ.cfg.par.Blim2, fonte: 'cqfs' };
   if (dgUsaCQFS(nut, attr)) {
     let ctc = dgCTC(s), est = false; if (ctc === null) { ctc = dgCTCMediana(); est = true; }
     if (ctc !== null) { const f = dgFaixaCTC(ctc); return { alvo: f.m / dgPorMgK(attr), ctc, est, faixa: f, fonte: 'cqfs' }; }
@@ -4320,6 +4337,8 @@ function dgCalculo(s, nut, attr){
   const v = sampleValue(s, attr), A = dgAlvoAmostra(s, nut, attr);
   if (v === null || v === undefined || A.alvo === null || A.alvo === undefined) return null;
   if (nut === 'P') return eqRodar('p', { P: +v, Palvo: +A.alvo, prof: DG.prof, ef: DG.efP });
+  if (nut === 'S') return eqRodar('s', { S: +v, Scrit: A.alvo, doseS: +EQ.cfg.par.doseS });
+  if (nut === 'B') { const P = EQ.cfg.par; return eqRodar('b', { B: +v, resp: dgRespB() ? 1 : 0, Blim1: +P.Blim1, Blim2: +P.Blim2, doseBbaixo: +P.doseBbaixo, doseBmedio: +P.doseBmedio }); }
   const pm = dgPorMgK(attr), K = +v * pm, ctc = A.ctc !== undefined ? A.ctc : (dgCTC(s) ?? dgCTCMediana()), f = ctc !== null && ctc !== undefined ? dgFaixaCTC(ctc) : null;
   return eqRodar('k', { K, Kc: K / 391, CTC: ctc ?? NaN, Kalvo: +A.alvo * pm, Kcrit: f ? f.m : NaN, pctK: ctc ? K / 391 / ctc * 100 : NaN, metaKCTC: +EQ.cfg.metaKCTC, prof: DG.prof, ef: DG.efK });
 }
@@ -4341,10 +4360,11 @@ function panelDiagnostico(){
 }
 function afterDiagnostico(){
   const nut = DG.nut, attr = dgAtributo(nut), ox = PR_OXIDO[nut], side = document.getElementById('dgSide');
-  document.getElementById('dgNutTabs').innerHTML = ['P', 'K'].map(n => `<button data-dg-nut="${n}" class="${n === nut ? 'active' : ''}" ${dgAtributo(n) ? '' : 'disabled'}>${n === 'P' ? 'Fósforo' : 'Potássio'}</button>`).join('');
+  document.getElementById('dgNutTabs').innerHTML = ['P', 'K', 'S', 'B'].map(n => `<button data-dg-nut="${n}" class="${n === nut ? 'active' : ''}" ${dgAtributo(n) ? '' : 'disabled'}>${DG_ROT[n]}</button>`).join('');
   document.getElementById('dgTag').textContent = `kg/ha de ${ox}`;
   document.getElementById('dgNutTabs').onclick = e => { const b = e.target.closest('[data-dg-nut]'); if (b && !b.disabled) { DG.nut = b.dataset.dgNut; renderPanel(); } };
-  if (!attr) { document.getElementById('dgMap').innerHTML = renderFieldMap(() => '#C9C4AF'); side.innerHTML = `<h3>Diagnóstico</h3><div class="note">As análises deste talhão não têm ${nut === 'P' ? 'fósforo' : 'potássio'}.</div>`; return; }
+  if (!attr) { document.getElementById('dgMap').innerHTML = renderFieldMap(() => '#C9C4AF'); document.getElementById('dgLeg').innerHTML = ''; side.innerHTML = `<h3>Diagnóstico</h3><div class="note">As análises deste talhão não têm ${DG_NOME[nut]}.</div>`; return; }
+  if (nut === 'S' || nut === 'B') return dgPainelSB(nut, attr, side);
   const alvoTab = dgAlvoTabela(attr), alvo = dgAlvo(attr), un = dgUnidade(attr), fator = dgFator(nut, attr);
   const nec = DATA.samples.map(s => dgNecessidade(s, nut)), max = Math.max(1, ...nec.filter(v => v !== null));
   const el = document.getElementById('dgMap');
@@ -4386,6 +4406,35 @@ function afterDiagnostico(){
   num('dgProf', v => { DG.prof = Math.min(60, Math.max(5, +v || 20)); });
   num('dgEf', v => { const x = Math.min(100, Math.max(5, +v || 50)); if (nut === 'P') DG.efP = x; else DG.efK = x; });
   const rs = document.getElementById('dgAlvoReset'); if (rs) rs.onclick = e => { e.preventDefault(); delete DG.alvo[attr]; renderPanel(); };
+}
+
+// enxofre e boro: interpretação da CQFS-RS/SC (2016) e dose pela equação configurada
+function dgPainelSB(nut, attr, side){
+  const un = dgUnidade(attr) || 'mg/dm³', P = EQ.cfg.par, ehS = nut === 'S';
+  const nec = DATA.samples.map(s => dgNecessidade(s, nut)), max = Math.max(ehS ? 1 : 0.1, ...nec.filter(v => v !== null));
+  const el = document.getElementById('dgMap');
+  el.innerHTML = renderFieldMap((s, i) => dgCor(nec[i], max));
+  const crit = ehS ? (dgExigS() ? +P.ScritExig : +P.ScritDemais) : +P.Blim2, cult = dgCulturaSafra();
+  attachMapEvents(el, s => { const i = DATA.samples.indexOf(s), v = sampleValue(s, attr);
+    return `<b>Zona ${escHtml(String(s.id))}</b><br>${escHtml(attr)}: ${v === null || v === undefined ? '—' : fmt(v, ehS ? 1 : 2)} ${escHtml(un)} (${escHtml(dgClasseSB(nut, v === null ? null : +v) || 'sem dado')})<br>${nec[i] === null ? 'Sem dado' : nec[i] > 0 ? `Aplicar <b>${fmt(nec[i], ehS ? 0 : 1)} kg/ha de ${nut}</b>` : 'Sem necessidade'}`; });
+  document.getElementById('dgLeg').innerHTML = dgLegenda(max, `kg/ha de ${nut}`);
+  let aTot = 0, aNec = 0, kg = 0; DATA.samples.forEach((s, i) => { const a = s.area_ha || 0; aTot += a; if (nec[i] > 0) { aNec += a; kg += nec[i] * a; } });
+  const seg = (campo, opts) => `<span class="tabs-sub" style="display:inline-flex">${opts.map(([v, t]) => `<button data-dg-sb="${campo}|${v}" class="${DG[campo] === v ? 'active' : ''}">${t}</button>`).join('')}</span>`;
+  const cont = { Baixo: 0, Médio: 0, Alto: 0 }; DATA.samples.forEach(s => { const c = dgClasseSB(nut, sampleValue(s, attr) === null || sampleValue(s, attr) === undefined ? null : +sampleValue(s, attr)); if (c) cont[c] += s.area_ha || 0; });
+  side.innerHTML = `<h3>Diagnóstico de ${DG_NOME[nut]}</h3>
+    <p class="hint" style="margin-top:0">Interpretação e recomendação do Manual de Calagem e Adubação para os Estados do RS e SC (CQFS-RS/SC, 2016). ${ehS ? 'Teor de S-SO₄ (fosfato de cálcio): Baixo &lt; 2 · Médio 2 a 5 · Alto &gt; 5 mg/dm³.' : `Boro, extrator água quente: Baixo &lt; ${fmt(+P.Blim1, 1)} · Médio ${fmt(+P.Blim1, 1)} a ${fmt(+P.Blim2, 1)} · Alto &gt; ${fmt(+P.Blim2, 1)} mg/dm³.`}</p>
+    ${ehS ? `<div class="rel-modo" style="margin:4px 0">Grupo de culturas: ${seg('grupoS', [['auto', 'Pela cultura da safra'], ['demais', `Demais (${fmt(+P.ScritDemais, 0)})`], ['exigente', `Exigentes (${fmt(+P.ScritExig, 0)})`]])}</div>
+      <p class="hint">Teor crítico: <b>${fmt(crit, 0)} mg/dm³</b> — ${dgExigS() ? 'leguminosas (soja, feijão…), brássicas (canola, nabo…) e liliáceas (cebola, alho)' : 'demais culturas (gramíneas como milho, trigo, aveia…)'}${DG.grupoS === 'auto' ? ` · cultura da safra: ${escHtml(cult || 'não informada')}` : ''}. Abaixo dele: ${fmt(+P.doseS, 0)} kg/ha de S.</p>`
+    : `<div class="rel-modo" style="margin:4px 0">Cultura responsiva a boro: ${seg('respB', [['auto', 'Pela cultura da safra'], ['sim', 'Sim'], ['nao', 'Não']])}</div>
+      <p class="hint">${dgRespB() ? `Recomenda-se B com teor Baixo (${fmt(+P.doseBbaixo, 1)} kg/ha) ou Médio (${fmt(+P.doseBmedio, 1)} kg/ha).` : 'Para culturas pouco responsivas (soja, milho, trigo…), o manual não indica boro pela análise de solo — o mapa mostra só a interpretação.'} Responsivas: canola, girassol, alfafa, nabo, trevos, hortaliças e frutíferas.${DG.respB === 'auto' ? ` Cultura da safra: ${escHtml(cult || 'não informada')}.` : ''}</p>`}
+    <div class="tr-kpis pn-kpis" style="margin:10px 0"><div><b>${fmt(aNec, 1)} ha</b><span>com recomendação (${fmt(aTot ? 100 * aNec / aTot : 0, 0)}%)</span></div>
+      <div><b>${fmt(aTot ? kg / aTot : 0, ehS ? 0 : 2)}</b><span>kg/ha de ${nut} (média do talhão)</span></div><div><b>${fmt(kg, ehS ? 0 : 1)} kg</b><span>de ${nut} no talhão</span></div>
+      <div><b>${['Baixo', 'Médio', 'Alto'].map(c => `${fmt(aTot ? 100 * cont[c] / aTot : 0, 0)}%`).join(' · ')}</b><span>área Baixo · Médio · Alto</span></div></div>
+    <table><thead><tr><th>Zona</th><th class="num">Teor</th><th>Classe (CQFS)</th><th class="num">${nut} (kg/ha)</th></tr></thead>
+      <tbody>${orderIdx().map(i => { const s = DATA.samples[i], v = sampleValue(s, attr), c = dgClasseSB(nut, v === null || v === undefined ? null : +v);
+        return `<tr><td>#${escHtml(String(s.id))}</td><td class="num">${v === null || v === undefined ? '—' : fmt(v, ehS ? 1 : 2)}</td><td>${c ? `<span class="badge ${badgeClass(c)}">${c}</span>` : '—'}</td><td class="num">${nec[i] === null ? '—' : fmt(nec[i], ehS ? 0 : 1)}</td></tr>`; }).join('')}</tbody></table>
+    <p class="hint" style="margin-top:8px">Conta: <code>${escHtml(EQ.cfg[ehS ? 's' : 'b'].map(([v, e]) => `${v} = ${e}`).join(' ; '))}</code> · <a href="#" data-tab="equacoes">ver ou alterar</a></p>`;
+  side.querySelectorAll('[data-dg-sb]').forEach(b => b.onclick = () => { const [c, v] = b.dataset.dgSb.split('|'); DG[c] = v; renderPanel(); });
 }
 
 /* ---------- Prescrição ---------- */
@@ -4658,7 +4707,7 @@ const REL = {
   ndvi: { ini: '', fim: '', cob: 80, mapas: 'todas', escala: 'abs', graf: true, tab: true }, colh: { escopo: 'safra', var: true, media: true, resumo: true, comp: true },
   sucSafras: null, sucTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true }, sucTab: true, sucResumo: false, sucVazias: false, sucPrev: true, sucPend: true,
   soloInds: {}, penCams: new Set([0, 1, 2, 3]), penTab: true, penFixa: false, icInds: new Set(['vess', 'minhocas', 'cobertura', 'palhada']), icTab: true,
-  fertAttrs: null, fertModo: 'classe', diagNut: { P: true, K: true }, mjTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true },
+  fertAttrs: null, fertModo: 'classe', diagNut: { P: true, K: true, S: false, B: false }, mjTipos: { semeadura: true, adubacao: true, pulverizacao: true, colheita: true, outra: true },
   relModos: { superficie: true, declividade: true, classificacao: true }, mjDetalhes: true, paginas: true, terrSel: null, terrLista: null, terrChave: '', trLinhas: true, prescSel: null, prescLista: [], carregando: false, html: '', erro: '',
 };
 const REL_GRUPOS = [
@@ -4704,7 +4753,7 @@ function panelRelatorios(){
   const extra = k => {
     if (!REL.sec[k]) return '';
     if (k === 'ap_fert') return `<div class="rel-sub"><div class="rel-modo">Mapas: ${[['classe', 'Classificação'], ['variabilidade', 'Variabilidade'], ['ambos', 'Os dois']].map(([v, t]) => `<label class="rel-chk"><input type="radio" name="relFertModo" data-rel-fmodo="${v}" ${REL.fertModo === v ? 'checked' : ''}> ${t}</label>`).join('')}</div>${todos('ap_fert', attrs.length, attrs.filter(a => REL.fertAttrs.has(a)).length)}${attrs.length ? attrs.map(a => `<label class="rel-chk"><input type="checkbox" data-rel-attr="${escHtml(a)}" ${REL.fertAttrs.has(a) ? 'checked' : ''}> ${escHtml(a)}</label>`).join('') : '<span class="hint">O talhão aberto não tem análises.</span>'}</div>`;
-    if (k === 'ap_diag') return `<div class="rel-sub">${[['P', 'Fósforo (P₂O₅)'], ['K', 'Potássio (K₂O)']].map(([n, t]) => `<label class="rel-chk"><input type="checkbox" data-rel-diag="${n}" ${REL.diagNut[n] ? 'checked' : ''}> ${t}</label>`).join('')}<span class="hint">Usa teor-alvo, profundidade e eficiência da tela Diagnóstico.</span></div>`;
+    if (k === 'ap_diag') return `<div class="rel-sub">${[['P', 'Fósforo (P₂O₅)'], ['K', 'Potássio (K₂O)'], ['S', 'Enxofre (S)'], ['B', 'Boro (B)']].map(([n, t]) => `<label class="rel-chk"><input type="checkbox" data-rel-diag="${n}" ${REL.diagNut[n] ? 'checked' : ''}> ${t}</label>`).join('')}<span class="hint">Usa teor-alvo, profundidade e eficiência da tela Diagnóstico.</span></div>`;
     if (k === 'ap_calagem') return `<div class="rel-sub"><span class="hint">V2 ${state.calagem.v2}% · PRNT ${state.calagem.prnt}% · ${state.calagem.prof} cm (da tela Calagem).</span></div>`;
     if (k === 'ap_presc') return `<div class="rel-sub">${todos('ap_presc', prescVis.length, prescVis.filter(x => REL.prescSel.has(x.id)).length)}${prescVis.length ? prescVis.map(x => `<label class="rel-chk"><input type="checkbox" data-rel-presc="${x.id}" ${REL.prescSel.has(x.id) ? 'checked' : ''}> ${escHtml(x.talhao)} — ${escHtml(x.nome)} <small class="hint">${new Date(x.criado_em).toLocaleDateString('pt-BR')}</small></label>`).join('') : `<span class="hint">Nenhuma prescrição salva ${REL.safra ? 'na safra ' + escHtml(REL.safra) : ''} para os talhões escolhidos.</span>`}</div>`;
     if (k === 'tr_proj') {
@@ -5197,12 +5246,15 @@ async function relMontar(){
             cx.diag += `<div class="rel-bloco rel-meia"><h3>Calagem <small>t/ha de calcário</small></h3>${relMapaZonas((s, i) => d[i] === null ? '#C9C4AF' : interpolarCor(DG_RAMP, d[i] / mx))}${relRampa(DG_RAMP, '0', fmt(mx, 2) + ' t/ha')}
               <p class="hint">V2 ${state.calagem.v2}% · PRNT ${state.calagem.prnt}% · ${state.calagem.prof} cm · média ${fmt(ar ? tot / ar : 0, 2)} t/ha · total ${fmt(tot, 1)} t</p></div>`; }
         }
-        if (temAmostras && REL.sec.ap_diag) for (const n of ['P', 'K'].filter(n => REL.diagNut[n] && dgAtributo(n))) {
+        if (temAmostras && REL.sec.ap_diag) for (const n of ['P', 'K', 'S', 'B'].filter(n => REL.diagNut[n] && dgAtributo(n))) {
           const nec = DATA.samples.map(s => dgNecessidade(s, n)), mx = Math.max(1, ...nec.filter(x => x !== null)); let kg = 0, ar = 0, an = 0;
           DATA.samples.forEach((s, i) => { ar += s.area_ha || 0; if (nec[i] > 0) { kg += nec[i] * (s.area_ha || 0); an += s.area_ha || 0; } });
           const attr = dgAtributo(n), alvo = dgAlvo(attr);
-          cx.diag += `<div class="rel-bloco rel-meia"><h3>Diagnóstico — ${n === 'P' ? 'fósforo' : 'potássio'} <small>kg/ha de ${PR_OXIDO[n]}</small></h3>${relMapaZonas((s, i) => dgCor(nec[i], mx))}${relRampa(DG_RAMP, '0', fmt(mx, 0) + ' kg/ha')}
-            <p class="hint">Correção até o teor-alvo (${escHtml(dgAlvoTexto(n, attr))}) · ${fmt(an, 1)} ha abaixo do alvo · média ${fmt(ar ? kg / ar : 0, 0)} kg/ha · total ${fmt(kg, 0)} kg</p></div>`;
+          const sb = n === 'S' || n === 'B', dd = n === 'B' ? 1 : 0;
+          const crit = n === 'S' ? `teor crítico ${fmt(dgAlvoAmostra(null, 'S', attr).alvo, 0)} mg/dm³ (${dgExigS() ? 'leguminosas, brássicas e liliáceas' : 'demais culturas'}) · ${fmt(+EQ.cfg.par.doseS, 0)} kg/ha de S abaixo dele`
+            : n === 'B' ? (dgRespB() ? `cultura responsiva: ${fmt(+EQ.cfg.par.doseBbaixo, 1)} kg/ha de B com teor Baixo e ${fmt(+EQ.cfg.par.doseBmedio, 1)} com Médio` : 'cultura pouco responsiva: sem recomendação de B pela análise de solo') : '';
+          cx.diag += `<div class="rel-bloco rel-meia"><h3>Diagnóstico — ${DG_NOME[n]} <small>kg/ha de ${PR_OXIDO[n]}</small></h3>${relMapaZonas((s, i) => dgCor(nec[i], mx))}${relRampa(DG_RAMP, '0', fmt(mx, dd) + ' kg/ha')}
+            <p class="hint">${sb ? `CQFS-RS/SC (2016): ${crit}` : `Correção até o teor-alvo (${escHtml(dgAlvoTexto(n, attr))})`} · ${fmt(an, 1)} ha ${sb ? 'com recomendação' : 'abaixo do alvo'} · média ${fmt(ar ? kg / ar : 0, sb ? dd + 1 : 0)} kg/ha · total ${fmt(kg, dd)} kg</p></div>`;
         }
         if (REL.sec.ap_presc) for (const x of REL.prescLista.filter(x => x.talhao_id === t.id && REL.prescSel && REL.prescSel.has(x.id))) {
           const full = (await cadReq('GET', `/talhoes/${t.id}/prescricoes`)).find(y => y.id === x.id); if (!full) continue;
@@ -6028,7 +6080,7 @@ function cmpOpcoes(d, ex, safra){
     if (attrs.length) g.push(['Fertilidade — classificação', attrs.map(a => ['fert|' + a, a])], ['Fertilidade — variabilidade', attrs.map(a => ['fertv|' + a, a + ' (variabilidade)'])]);
     const diag = [];
     if (tem(DATA.samples.map(calagemDose))) diag.push(['cal', 'Calagem (t/ha de calcário)']);
-    ['P', 'K'].forEach(n => { if (dgAtributo(n) && tem(DATA.samples.map(s => dgNecessidade(s, n)))) diag.push(['diag|' + n, `Diagnóstico — ${n === 'P' ? 'fósforo' : 'potássio'} (${PR_OXIDO[n]})`]); });
+    ['P', 'K', 'S', 'B'].forEach(n => { if (dgAtributo(n) && tem(DATA.samples.map(s => dgNecessidade(s, n)))) diag.push(['diag|' + n, `Diagnóstico — ${DG_NOME[n]} (${PR_OXIDO[n]})`]); });
     if (diag.length) g.push(['Diagnóstico', diag]);
     const pr = cmpDaSafra(ex.presc, safra);
     if (pr.length) g.push(['Prescrições salvas', pr.map(x => ['presc|' + x.id, `${x.nome} — ${x.produto || prescTipoNome(x.tipo)}`])]);
@@ -6107,8 +6159,8 @@ async function cmpSpec(lado){
   if (tipo === 'cal') return cmpCom(d, () => cmpZonas(d, { titulo: 'Calagem', sub: `t/ha de calcário · V2 ${state.calagem.v2}% · PRNT ${state.calagem.prnt}% · safra ${sfNome}`, var: 'cal', un: 't/ha', dec: 2,
     vals: DATA.samples.map(calagemDose), rampa: DG_RAMP, corDe: (v, mn, mx) => interpolarCor(DG_RAMP, mx > 0 ? Math.min(1, v / mx) : 0) }));
   if (tipo === 'diag') return cmpCom(d, () => { const attr = dgAtributo(a), alvo = dgAlvo(attr);
-    const sp = cmpZonas(d, { titulo: `Diagnóstico — ${a === 'P' ? 'fósforo' : 'potássio'}`, sub: `kg/ha de ${PR_OXIDO[a]} até o teor-alvo (${dgAlvoTexto(a, attr)}) · safra ${sfNome}`,
-      var: 'diag|' + a, un: 'kg/ha', dec: 0, vals: DATA.samples.map(s => dgNecessidade(s, a)), rampa: DG_RAMP, corDe: (v, mn, mx) => dgCor(v, mx) });
+    const sp = cmpZonas(d, { titulo: `Diagnóstico — ${DG_NOME[a]}`, sub: `kg/ha de ${PR_OXIDO[a]}${a === 'S' || a === 'B' ? ' (CQFS-RS/SC)' : ` até o teor-alvo (${dgAlvoTexto(a, attr)})`} · safra ${sfNome}`,
+      var: 'diag|' + a, un: 'kg/ha', dec: a === 'B' ? 1 : 0, vals: DATA.samples.map(s => dgNecessidade(s, a)), rampa: DG_RAMP, corDe: (v, mn, mx) => dgCor(v, mx) });
     sp.mn = 0; return sp; });
   if (tipo === 'presc') {
     const x = ex.presc.find(p => p.id === a); if (!x) return null;
@@ -7152,15 +7204,26 @@ const EQ_PADRAO = {
   // CQFS-RS/SC (2016) — potássio (Mehlich-1, mg/dm³) por classe de CTC pH 7: limites superiores de Muito baixo, Baixo e Médio
   kClasses: [{ ctc: 7.5, mb: 20, b: 40, m: 60 }, { ctc: 15, mb: 30, b: 60, m: 90 }, { ctc: 30, mb: 40, b: 80, m: 120 }, { ctc: null, mb: 45, b: 90, m: 135 }],
   metaKCTC: 5,
+  s: [
+    ['Sdose', 'se(S < Scrit; doseS; 0)', 'kg/ha de S quando o teor está abaixo do teor crítico do grupo de culturas'],
+  ],
+  b: [
+    ['Bdose', 'se(resp; se(B < Blim1; doseBbaixo; se(B <= Blim2; doseBmedio; 0)); 0)', 'kg/ha de B (só para cultura responsiva a boro)'],
+  ],
+  // parâmetros de enxofre e boro (CQFS-RS/SC 2016)
+  par: { ScritDemais: 5, ScritExig: 10, doseS: 20, Blim1: 0.1, Blim2: 0.3, doseBbaixo: 2, doseBmedio: 1 },
 };
 const EQ_VARS = {
   calagem: [['V1', 'saturação por bases atual da zona (%)'], ['V2', 'saturação por bases desejada (%) — tela Calagem'], ['CTC', 'CTC pH 7 da zona (cmolc/dm³)'], ['PRNT', 'PRNT do calcário (%)'], ['prof', 'profundidade de incorporação (cm)']],
   p: [['P', 'teor de P da zona (mg/dm³)'], ['Palvo', 'teor-alvo: início do Alto na tabela de classificação, ou o digitado (mg/dm³)'], ['prof', 'profundidade (cm)'], ['ef', 'eficiência (%) — tela Diagnóstico']],
+  s: [['S', 'teor de S-SO₄ da zona (mg/dm³)'], ['Scrit', 'teor crítico do grupo de culturas (mg/dm³) — tela Diagnóstico'], ['doseS', 'dose de S quando abaixo do teor crítico (kg/ha)']],
+  b: [['B', 'teor de B da zona, água quente (mg/dm³)'], ['resp', '1 se a cultura é responsiva a boro, 0 se não — tela Diagnóstico'], ['Blim1', 'limite superior da classe Baixo (mg/dm³)'], ['Blim2', 'limite superior da classe Médio (mg/dm³)'], ['doseBbaixo', 'dose de B com teor Baixo (kg/ha)'], ['doseBmedio', 'dose de B com teor Médio (kg/ha)']],
   k: [['K', 'teor de K da zona (mg/dm³)'], ['Kc', 'teor de K da zona (cmolc/dm³) = K ÷ 391'], ['CTC', 'CTC pH 7 da zona (cmolc/dm³)'], ['Kalvo', 'teor-alvo (mg/dm³): início do Alto na classe de CTC (CQFS-RS/SC) ou a tabela/valor digitado, conforme a tela Diagnóstico'],
     ['Kcrit', 'início do Alto na classe de CTC da zona (mg/dm³), sempre pela tabela de classes abaixo'], ['pctK', 'participação atual do K na CTC (%) = Kc ÷ CTC × 100'], ['metaKCTC', 'meta de participação do K na CTC (%)'], ['prof', 'profundidade (cm)'], ['ef', 'eficiência (%) — tela Diagnóstico']],
 };
-const EQ_TITULOS = { calagem: 'Calagem — método da saturação por bases', p: 'Diagnóstico de fósforo — correção até o teor-alvo', k: 'Diagnóstico de potássio — correção até o Alto da classe de CTC' };
-const EQ_EXEMPLO = { calagem: { V1: 45, V2: 70, CTC: 12, PRNT: 90, prof: 20 }, p: { P: 6, Palvo: 12, prof: 20, ef: 30 }, k: { K: 70, Kc: 70 / 391, CTC: 10, Kalvo: 90, Kcrit: 90, pctK: 70 / 391 / 10 * 100, metaKCTC: 5, prof: 20, ef: 100 } };
+const EQ_TITULOS = { calagem: 'Calagem — método da saturação por bases', p: 'Diagnóstico de fósforo — correção até o teor-alvo', k: 'Diagnóstico de potássio — correção até o Alto da classe de CTC', s: 'Diagnóstico de enxofre', b: 'Diagnóstico de boro' };
+const EQ_NOMES = ['calagem', 'p', 'k', 's', 'b'];
+const EQ_EXEMPLO = { s: { S: 4, Scrit: 10, doseS: 20 }, b: { B: 0.08, resp: 1, Blim1: 0.1, Blim2: 0.3, doseBbaixo: 2, doseBmedio: 1 }, calagem: { V1: 45, V2: 70, CTC: 12, PRNT: 90, prof: 20 }, p: { P: 6, Palvo: 12, prof: 20, ef: 30 }, k: { K: 70, Kc: 70 / 391, CTC: 10, Kalvo: 90, Kcrit: 90, pctK: 70 / 391 / 10 * 100, metaKCTC: 5, prof: 20, ef: 100 } };
 const EQ = { cfg: JSON.parse(JSON.stringify(EQ_PADRAO)), carregado: false, erro: '', rasc: null, msg: '', cache: new Map() };
 
 /* ---------- interpretador de expressões ---------- */
@@ -7227,11 +7290,12 @@ const eqCQFS = (cfg = EQ.cfg) => { const ch = JSON.stringify(cfg.kClasses); if (
 /* ---------- carregar / salvar ---------- */
 function eqAplicar(dados) {
   const d = dados && typeof dados === 'object' ? dados : {}, c = JSON.parse(JSON.stringify(EQ_PADRAO));
-  for (const k of ['calagem', 'p', 'k']) if (Array.isArray(d[k]) && d[k].length && d[k].every(x => Array.isArray(x) && x.length >= 2)) c[k] = d[k].map(x => [String(x[0]), String(x[1]), String(x[2] || '')]);
+  for (const k of EQ_NOMES) if (Array.isArray(d[k]) && d[k].length && d[k].every(x => Array.isArray(x) && x.length >= 2)) c[k] = d[k].map(x => [String(x[0]), String(x[1]), String(x[2] || '')]);
   if (Array.isArray(d.kClasses) && d.kClasses.length) c.kClasses = d.kClasses;
   if (Number.isFinite(+d.metaKCTC) && d.metaKCTC !== '') c.metaKCTC = +d.metaKCTC;
   // equações inválidas não entram: volta ao padrão daquele cálculo
-  for (const k of ['calagem', 'p', 'k']) { try { c[k].forEach(([, e]) => eqCompilar(e)); } catch (_) { c[k] = EQ_PADRAO[k]; } }
+  if (d.par && typeof d.par === 'object') for (const [k, v] of Object.entries(d.par)) if (k in c.par && Number.isFinite(+v) && v !== '') c.par[k] = +v;
+  for (const k of EQ_NOMES) { try { c[k].forEach(([, e]) => eqCompilar(e)); } catch (_) { c[k] = EQ_PADRAO[k]; } }
   EQ.cfg = c; EQ.cache.clear();
 }
 async function eqCarregar() {
@@ -7245,6 +7309,13 @@ async function eqSalvar(cfg) {
   eqAplicar(cfg);
 }
 
+function eqExemplo(nome, R) {
+  const P = R.par || EQ_PADRAO.par, e = { ...EQ_EXEMPLO[nome] };
+  if (nome === 'k') e.metaKCTC = +R.metaKCTC;
+  if (nome === 's') { e.Scrit = +P.ScritExig; e.doseS = +P.doseS; }
+  if (nome === 'b') Object.assign(e, { Blim1: +P.Blim1, Blim2: +P.Blim2, doseBbaixo: +P.doseBbaixo, doseBmedio: +P.doseBmedio });
+  return e;
+}
 /* ---------- tela ---------- */
 function panelEquacoes() { return `<div id="eqRoot"><div class="card"><p class="hint">Carregando…</p></div></div>`; }
 async function afterEquacoes() {
@@ -7254,9 +7325,10 @@ async function afterEquacoes() {
   const R = EQ.rasc;
   const bloco = nome => {
     let erro = '', res = null;
-    try { R[nome].forEach(([, e]) => eqCompilar(e)); const ex = { ...EQ_EXEMPLO[nome], ...(nome === 'k' ? { metaKCTC: +R.metaKCTC } : {}) }; res = eqRodar(nome, ex, R); if (!res) erro = 'a conta não dá um número com os valores de exemplo (divisão por zero ou variável sem valor)'; }
+    try { R[nome].forEach(([, e]) => eqCompilar(e)); const ex = eqExemplo(nome, R); res = eqRodar(nome, ex, R); if (!res) erro = 'a conta não dá um número com os valores de exemplo (divisão por zero ou variável sem valor)'; }
     catch (e) { erro = e.message; }
-    const igual = JSON.stringify(R[nome]) === JSON.stringify(EQ_PADRAO[nome]);
+    const parIg = nome === 's' ? ['ScritDemais', 'ScritExig', 'doseS'] : nome === 'b' ? ['Blim1', 'Blim2', 'doseBbaixo', 'doseBmedio'] : [];
+    const igual = JSON.stringify(R[nome]) === JSON.stringify(EQ_PADRAO[nome]) && parIg.every(k => +R.par[k] === EQ_PADRAO.par[k]) && (nome !== 'k' || (JSON.stringify(R.kClasses) === JSON.stringify(EQ_PADRAO.kClasses) && +R.metaKCTC === EQ_PADRAO.metaKCTC));
     return `<section class="card eq-bloco"><div class="eq-cab"><h3>${EQ_TITULOS[nome]}</h3>${igual ? '<span class="tag">padrão</span>' : `<span class="tag eq-alt">alterada</span><button class="btn ghost cad-mini" data-eq-pad="${nome}">Voltar ao padrão</button>`}</div>
       <table class="eq-tab"><thead><tr><th>Variável</th><th></th><th>Expressão</th><th>Descrição</th><th class="num">Exemplo</th><th></th></tr></thead><tbody>
         ${R[nome].map(([v, e, d], i) => `<tr><td><input type="text" class="eq-var" data-eq="${nome}|${i}|0" value="${escHtml(v)}"></td><td>=</td><td><input type="text" class="eq-expr" data-eq="${nome}|${i}|1" value="${escHtml(e)}" spellcheck="false"></td>
@@ -7264,18 +7336,23 @@ async function afterEquacoes() {
           <td>${R[nome].length > 1 ? `<button class="btn ghost cad-mini" data-eq-del="${nome}|${i}" title="Remover passo">×</button>` : ''}</td></tr>`).join('')}</tbody></table>
       <div class="row" style="align-items:center;margin-top:6px"><button class="btn ghost cad-mini" data-eq-add="${nome}">+ Passo</button>
         ${erro ? `<span class="eq-erro">Erro: ${escHtml(erro)}</span>` : `<span class="hint">Resultado com os valores de exemplo: <b>${fmt(res.valor, 2)}</b> (${escHtml((R[nome][R[nome].length - 1] || [])[2] || '')})</span>`}</div>
-      <details class="eq-vars"><summary>Variáveis disponíveis e valores de exemplo</summary><dl>${EQ_VARS[nome].map(([v, d]) => `<dt>${v}</dt><dd>${escHtml(d)} <small class="hint">· exemplo ${fmt(nome === 'k' && v === 'metaKCTC' ? +R.metaKCTC : EQ_EXEMPLO[nome][v], 3)}</small></dd>`).join('')}</dl></details>
+      <details class="eq-vars"><summary>Variáveis disponíveis e valores de exemplo</summary><dl>${EQ_VARS[nome].map(([v, d]) => `<dt>${v}</dt><dd>${escHtml(d)} <small class="hint">· exemplo ${fmt(eqExemplo(nome, R)[v], 3)}</small></dd>`).join('')}</dl></details>
       ${nome === 'k' ? `<div class="eq-classes"><h4>Classes de potássio por CTC pH 7 (CQFS-RS/SC 2016, Mehlich-1)</h4>
         <table class="eq-tab"><thead><tr><th>CTC até (cmolc/dm³)</th><th class="num">Muito baixo até</th><th class="num">Baixo até</th><th class="num">Médio até = início do Alto (Kcrit)</th></tr></thead><tbody>
         ${R.kClasses.map((c, i) => `<tr><td>${i === R.kClasses.length - 1 ? 'acima' : `<input type="number" step="0.1" data-eqk="${i}|ctc" value="${c.ctc}">`}</td>${['mb', 'b', 'm'].map(f => `<td class="num"><input type="number" step="1" data-eqk="${i}|${f}" value="${c[f]}"></td>`).join('')}</tr>`).join('')}</tbody></table>
         <div class="row" style="align-items:center"><div class="field" style="max-width:240px"><label>Meta de participação do K na CTC (metaKCTC, %)</label><input type="number" step="0.5" data-eqmeta value="${R.metaKCTC}"></div>
           <p class="hint" style="flex:1">Para calcular pelo K na CTC, troque o primeiro passo por <code>Kdes = CTC * metaKCTC / 100</code>.</p></div></div>` : ''}
+      ${nome === 's' ? `<div class="eq-classes"><h4>Enxofre (CQFS-RS/SC 2016) — classes: Baixo &lt; 2 · Médio 2 a 5 · Alto &gt; 5 mg/dm³</h4><div class="eq-par">
+        ${[['ScritDemais', 'Teor crítico — demais culturas (mg/dm³)'], ['ScritExig', 'Teor crítico — leguminosas, brássicas e liliáceas (mg/dm³)'], ['doseS', 'Dose de S abaixo do teor crítico (kg/ha)']].map(([k, t]) => `<div class="field"><label>${t}</label><input type="number" step="any" data-eqpar="${k}" value="${R.par[k]}"></div>`).join('')}</div></div>` : ''}
+      ${nome === 'b' ? `<div class="eq-classes"><h4>Boro, água quente (CQFS-RS/SC 2016)</h4><div class="eq-par">
+        ${[['Blim1', 'Baixo até (mg/dm³)'], ['Blim2', 'Médio até (mg/dm³)'], ['doseBbaixo', 'Dose com teor Baixo (kg/ha de B)'], ['doseBmedio', 'Dose com teor Médio (kg/ha de B)']].map(([k, t]) => `<div class="field"><label>${t}</label><input type="number" step="any" data-eqpar="${k}" value="${R.par[k]}"></div>`).join('')}</div>
+        <p class="hint">As doses de boro variam com a cultura no manual: confira os valores da cultura e ajuste aqui.</p></div>` : ''}
     </section>`;
   };
   el.innerHTML = `<div class="card eq-intro"><h3>Equações de cálculo</h3>
-      <p class="hint" style="margin:0">As contas da Calagem e do Diagnóstico de fósforo e potássio (que também alimentam Prescrição, Conversão para fertilizante, Comparar mapas e Relatórios). Cada passo cria uma variável que os passos seguintes podem usar; o último passo é o resultado. Operadores: + − * / ^ ( ); funções max, min, abs, round, sqrt, se(condição; valor se sim; valor se não). Use ponto como separador decimal.</p>
+      <p class="hint" style="margin:0">As contas da Calagem e do Diagnóstico de fósforo, potássio, enxofre e boro (que também alimentam Prescrição, Conversão para fertilizante, Comparar mapas e Relatórios). Cada passo cria uma variável que os passos seguintes podem usar; o último passo é o resultado. Operadores: + − * / ^ ( ); funções max, min, abs, round, sqrt, se(condição; valor se sim; valor se não). Use ponto como separador decimal.</p>
       ${EQ.erro ? `<div class="note" style="margin-top:8px">${escHtml(EQ.erro)} — as alterações ficam só neste navegador até a tabela existir.</div>` : ''}</div>
-    ${bloco('calagem')}${bloco('p')}${bloco('k')}
+    ${bloco('calagem')}${bloco('p')}${bloco('k')}${bloco('s')}${bloco('b')}
     <div class="card eq-acoes"><button class="btn" data-eq-acao="salvar">Salvar equações</button><button class="btn ghost" data-eq-acao="descartar">Descartar alterações</button><span class="hint" id="eqMsg">${escHtml(EQ.msg)}</span></div>`;
   EQ.msg = '';
   el.oninput = e => {
@@ -7283,17 +7360,18 @@ async function afterEquacoes() {
     if (d.eq) { const [n, i, c] = d.eq.split('|'); R[n][+i][+c] = e.target.value; }
     else if (d.eqk) { const [i, f] = d.eqk.split('|'); R.kClasses[+i][f] = e.target.value === '' ? '' : +e.target.value; }
     else if ('eqmeta' in d) R.metaKCTC = e.target.value === '' ? '' : +e.target.value;
+    else if (d.eqpar) R.par[d.eqpar] = e.target.value === '' ? '' : +e.target.value;
   };
-  el.onchange = e => { if (e.target.dataset.eq || e.target.dataset.eqk || 'eqmeta' in e.target.dataset) { const y = window.scrollY; setTimeout(() => { if (state.tab === 'equacoes') { renderPanel(); requestAnimationFrame(() => window.scrollTo(0, y)); } }, 0); } };
+  el.onchange = e => { if (e.target.dataset.eq || e.target.dataset.eqk || e.target.dataset.eqpar || 'eqmeta' in e.target.dataset) { const y = window.scrollY; setTimeout(() => { if (state.tab === 'equacoes') { renderPanel(); requestAnimationFrame(() => window.scrollTo(0, y)); } }, 0); } };
   el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-    if (d.eqPad) { R[d.eqPad] = JSON.parse(JSON.stringify(EQ_PADRAO[d.eqPad])); if (d.eqPad === 'k') { R.kClasses = JSON.parse(JSON.stringify(EQ_PADRAO.kClasses)); R.metaKCTC = EQ_PADRAO.metaKCTC; } return renderPanel(); }
+    if (d.eqPad) { R[d.eqPad] = JSON.parse(JSON.stringify(EQ_PADRAO[d.eqPad])); if (d.eqPad === 's' || d.eqPad === 'b') { const ks = d.eqPad === 's' ? ['ScritDemais', 'ScritExig', 'doseS'] : ['Blim1', 'Blim2', 'doseBbaixo', 'doseBmedio']; ks.forEach(k => R.par[k] = EQ_PADRAO.par[k]); } if (d.eqPad === 'k') { R.kClasses = JSON.parse(JSON.stringify(EQ_PADRAO.kClasses)); R.metaKCTC = EQ_PADRAO.metaKCTC; } return renderPanel(); }
     if (d.eqAdd) { const n = R[d.eqAdd], ult = n[n.length - 1][0]; n.push([`passo${n.length + 1}`, ult, '']); return renderPanel(); }
     if (d.eqDel) { const [n, i] = d.eqDel.split('|'); R[n].splice(+i, 1); return renderPanel(); }
     if (d.eqAcao === 'descartar') { EQ.rasc = null; return renderPanel(); }
     if (d.eqAcao === 'salvar') {
       const msg = document.getElementById('eqMsg');
-      for (const n of ['calagem', 'p', 'k']) {
+      for (const n of EQ_NOMES) {
         const nomes = new Set();
         for (const [v, ex] of R[n]) {
           if (!/^[A-Za-z_À-ÿ][A-Za-z0-9_À-ÿ]*$/.test(v)) { msg.textContent = `${EQ_TITULOS[n]}: nome de variável inválido “${v}”.`; return; }
@@ -7301,10 +7379,11 @@ async function afterEquacoes() {
           nomes.add(v);
           try { eqCompilar(ex); } catch (err) { msg.textContent = `${EQ_TITULOS[n]}, ${v}: ${err.message}.`; return; }
         }
-        if (!eqRodar(n, { ...EQ_EXEMPLO[n], metaKCTC: +R.metaKCTC }, R)) { msg.textContent = `${EQ_TITULOS[n]}: a conta não dá um número com os valores de exemplo. Confira as variáveis usadas.`; return; }
+        if (!eqRodar(n, eqExemplo(n, R), R)) { msg.textContent = `${EQ_TITULOS[n]}: a conta não dá um número com os valores de exemplo. Confira as variáveis usadas.`; return; }
       }
       const cls = R.kClasses; for (let i = 0; i < cls.length; i++) { const c = cls[i];
         if (![c.mb, c.b, c.m].every(x => Number.isFinite(+x) && x !== '') || !(+c.mb < +c.b && +c.b < +c.m) || (i < cls.length - 1 && !(Number.isFinite(+c.ctc) && (i === 0 || +c.ctc > +cls[i - 1].ctc)))) { msg.textContent = 'Classes de potássio: confira os limites (crescentes em cada linha e CTC crescente entre as linhas).'; return; } }
+      if (Object.values(R.par).some(v => v === '' || !Number.isFinite(+v)) || !(+R.par.Blim1 < +R.par.Blim2)) { msg.textContent = 'Enxofre e boro: confira os parâmetros (números; Baixo até < Médio até).'; return; }
       b.disabled = true; msg.textContent = 'Salvando…';
       try { await eqSalvar(JSON.parse(JSON.stringify(R))); EQ.rasc = null; EQ.msg = 'Equações salvas. Os cálculos já usam a versão nova.'; }
       catch (err) { eqAplicar(JSON.parse(JSON.stringify(R))); EQ.rasc = null; EQ.msg = `Salvas só neste navegador (${err.message}).`; }
