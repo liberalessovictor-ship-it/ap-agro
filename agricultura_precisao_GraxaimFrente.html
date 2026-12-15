@@ -3993,7 +3993,7 @@ function painelFontesRelevo(temModelo){
     </div>
     <div class="field" style="border:1px solid var(--line,#ddd);border-radius:8px;padding:12px;margin-top:10px;">
       <label style="font-weight:600;">2. Importar MDT (drone ou topografia)</label>
-      <div class="hint" style="margin:4px 0 8px;">Use esta opção para terraceamento e drenagem. Aceita GeoTIFF (.tif) ou pontos X, Y, Z em .csv, .txt ou .xyz (por exemplo, telemetria RTK de máquina).</div>
+      <div class="hint" style="margin:4px 0 8px;">Use esta opção para terraceamento e drenagem. Aceita GeoTIFF (.tif) ou pontos em .csv, .txt ou .xyz com colunas longitude/X, latitude/Y e altitude/Z — em graus (com ou sem °, também graus-minutos-segundos) ou UTM (telemetria RTK, levantamento a pé, GPS).</div>
       <input type="file" id="relevoArq" accept=".tif,.tiff,.csv,.txt,.xyz" style="width:100%;">
       <div id="relevoOpcoes" style="display:none;margin-top:8px;">
         <label style="font-size:12px;">EPSG das coordenadas <span class="hint">(só para pontos em UTM; deixe vazio se forem graus ou da zona do talhão)</span></label>

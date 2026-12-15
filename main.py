@@ -1929,15 +1929,56 @@ def gerar_relevo(talhao_id: str, fonte: str = "copernicus", usuario_id: str = De
 
 
 # ---------- Fonte 3: MDT importado ----------
+_RE_GMS = re.compile(r"^\s*([-+]?\d+(?:[.,]\d+)?)\s*[°º:\s]\s*(?:(\d+(?:[.,]\d+)?)\s*['′:\s]\s*(?:(\d+(?:[.,]\d+)?)\s*(?:\"|″|''|)?)?)?\s*([NSEWLO])?\s*$", re.I)
+
+
+def _coord_num(v):
+    """Número de coordenada/altitude escrito de qualquer jeito: -29.299393°, -29,299393, 29°17'57.8"S,
+    53 17 18 W, 319 m, 1.234,56. Devolve float ou NaN."""
+    t = str(v).strip().replace("\u00a0", " ")
+    if not t or t.lower() in ("nan", "none", "-"):
+        return float("nan")
+    hemi = None
+    m = re.match(r"^([NSEWLO])\s*(.+)$", t, re.I)       # hemisfério na frente: S 29°17'...
+    if m:
+        hemi, t = m.group(1).upper(), m.group(2)
+    t = re.sub(r"\s*(m|metros?)$", "", t, flags=re.I)  # unidade da altitude
+    g = _RE_GMS.match(t)
+    if g and (g.group(2) or g.group(4) or "°" in t or "º" in t):
+        f = lambda x: float(x.replace(",", ".")) if x else 0.0
+        graus = f(g.group(1))
+        val = abs(graus) + f(g.group(2)) / 60 + f(g.group(3)) / 3600
+        h = (g.group(4) or hemi or "").upper()
+        neg = graus < 0 or str(g.group(1)).startswith("-") or h in ("S", "W", "O")
+        return -val if neg else val
+    t = t.replace(" ", "")
+    if t.count(",") == 1 and t.count(".") >= 1 and t.rfind(",") > t.rfind("."):   # 1.234,56
+        t = t.replace(".", "").replace(",", ".")
+    else:
+        t = t.replace(",", ".")
+    try:
+        val = float(t)
+    except ValueError:
+        return float("nan")
+    if hemi in ("S", "W", "O"):
+        val = -abs(val)
+    return val
+
+
 def _ler_pontos_xyz(caminho, poly, epsg):
     """Lê CSV/TXT/XYZ com colunas X,Y,Z. Devolve (lons, lats, zs, descrição do sistema de coordenadas)."""
     from pyproj import Transformer
     def _ler(header):
-        return pd.read_csv(caminho, sep=None, engine="python", header=header, dtype=str)
+        for enc in ("utf-8-sig", "latin-1"):
+            try:
+                return pd.read_csv(caminho, sep=None, engine="python", header=header, dtype=str, encoding=enc)
+            except UnicodeDecodeError:
+                continue
+        raise HTTPException(422, "Não consegui ler o arquivo de texto (codificação desconhecida).")
     df = _ler(0)
     def _num(s):
-        return pd.to_numeric(s.astype(str).str.strip().str.replace(",", ".", regex=False), errors="coerce")
-    nomes = [str(c).strip().lower() for c in df.columns]
+        return s.astype(str).map(_coord_num).astype(float)
+    nomes = [re.sub(r"\s*\(.*\)$", "", str(c).strip().lower()) for c in df.columns]
     if sum(_num(pd.Series([n])).notna().iloc[0] for n in nomes) >= 3:     # primeira linha já é número: sem cabeçalho
         df = _ler(None)
         nomes = list(range(df.shape[1]))
@@ -1958,7 +1999,8 @@ def _ler_pontos_xyz(caminho, poly, epsg):
     bom = x.notna() & y.notna() & z.notna()
     x, y, z = x[bom].to_numpy(float), y[bom].to_numpy(float), z[bom].to_numpy(float)
     if len(x) < 10:
-        raise HTTPException(422, f"Só consegui ler {len(x)} pontos válidos (X, Y, Z numéricos).")
+        raise HTTPException(422, f"Só consegui ler {len(x)} pontos válidos (X, Y, Z numéricos). Confira se as colunas são "
+                                 "longitude/X, latitude/Y e altitude/Z e se os números usam ponto ou vírgula decimal.")
     c = poly.centroid
     if epsg is None and np.all(np.abs(x) <= 180) and np.all(np.abs(y) <= 90):
         # graus: decide se é (lon, lat) ou (lat, lon) pela proximidade ao talhão
@@ -1998,7 +2040,16 @@ def _relevo_de_pontos(poly, lon, lat, z, origem, esp_usuario):
     if len(px) < 10:
         raise HTTPException(422, "Quase nenhum ponto do arquivo cai dentro ou perto do talhão.")
     area = poly.area * m_lon * m_lat
-    esp = esp_usuario or max(2.0, math.sqrt(area / len(px)))
+    # distância típica entre pontos vizinhos: define se o levantamento é denso (RTK, drone) ou esparso (a pé, GPS)
+    dnn, _ = cKDTree(np.column_stack([px, py])).query(np.column_stack([px, py]), k=2)
+    sp = float(np.median(dnn[:, 1])) if len(px) > 1 else 10.0
+    esparso = sp > 10.0 and len(px) <= 20000
+    if esp_usuario:
+        esp = esp_usuario
+    elif esparso:
+        esp = min(10.0, max(2.0, sp / 6))        # grade fina; a superfície vem de uma interpolação suave
+    else:
+        esp = max(2.0, math.sqrt(area / len(px)))
     esp = _escolher_espacamento(poly, esp, DEM_MAX_PONTOS)
     # arquivos enormes: mantém 1 ponto por célula de esp/2 (evita triangulação pesada sem perder forma)
     if len(px) > 300000:
@@ -2006,13 +2057,26 @@ def _relevo_de_pontos(poly, lon, lat, z, origem, esp_usuario):
         px, py, z = px[keep], py[keep], z[keep]
     grade, pts = _montar_grade(poly, esp)
     gx, gy = pts["lon"] * m_lon, pts["lat"] * m_lat
-    interp = LinearNDInterpolator(np.column_stack([px, py]), z)
-    elev = np.asarray(interp(gx, gy), float)
-    # não inventa relevo onde não há medição: descarta células longe de qualquer ponto
     dist, _ = cKDTree(np.column_stack([px, py])).query(np.column_stack([gx, gy]))
-    elev[dist > max(4 * esp, 30.0)] = np.nan
-    return _fechar_relevo(grade, pts, elev, esp, f"MDT importado — pontos ({len(px)} usados)", "mdt_pontos", AVISO_MDT,
-                          extra={"sistema_entrada": origem, "n_pontos": int(len(px))})
+    aviso = AVISO_MDT
+    if esparso:
+        # poucos pontos e espaçados (ex.: 1 ponto a cada 70 m): spline de placa fina, superfície suave entre os pontos
+        from scipy.interpolate import RBFInterpolator
+        cx0, cy0 = px.mean(), py.mean()
+        rbf = RBFInterpolator(np.column_stack([px - cx0, py - cy0]), z, kernel="thin_plate_spline", smoothing=0.0, degree=1)
+        elev = np.asarray(rbf(np.column_stack([gx - cx0, gy - cy0])), float)
+        elev[dist > max(1.5 * sp, 40.0)] = np.nan          # não extrapola longe dos pontos
+        aviso = (f"MDT importado de {len(px)} pontos espaçados ~{sp:.0f} m: o relevo entre os pontos é interpolado "
+                 "(spline de placa fina) e não mostra formas menores que esse espaçamento. Serve para visão geral, "
+                 "declividade e zonas de manejo; para locar terraços, prefira levantamento mais denso (RTK, drone ou "
+                 "telemetria de máquina).")
+    else:
+        interp = LinearNDInterpolator(np.column_stack([px, py]), z)
+        elev = np.asarray(interp(gx, gy), float)
+        # não inventa relevo onde não há medição: descarta células longe de qualquer ponto
+        elev[dist > max(4 * esp, 30.0)] = np.nan
+    return _fechar_relevo(grade, pts, elev, esp, f"MDT importado — pontos ({len(px)} usados)", "mdt_pontos", aviso,
+                          extra={"sistema_entrada": origem, "n_pontos": int(len(px)), "espacamento_pontos_m": round(sp, 1)})
 
 
 @app.post("/talhoes/{talhao_id}/relevo/importar")
