@@ -3621,32 +3621,71 @@ function renderFieldMap(colorFn, opts = {}){
   const d = opts.dose;
   if (d && Array.isArray(d.vals)) {
     const rotulos = DATA.samples.map((s, i) => { const v = d.vals[i]; return v === null || v === undefined || !Number.isFinite(+v) ? '—' : d.fmt(+v); });
-    const sup = DOSE_VIS === 'superficie' ? doseSuperficie(d) : null;
+    const sup = DOSE_VIS === 'superficie' ? (d.sup || doseSuperficie(d)) : null;
     if (sup) return registrarMapaLeaflet({ colorFn, svgInterno: sup.interno + zonasTransparentes(), rotulos, dose: true, doseEm: sup.em, doseFmt: d.dica || d.fmt, rotuloCamada: 'Superfície' });
     return registrarMapaLeaflet({ colorFn, rotulos, dose: true, doseFmt: d.dica || d.fmt });
   }
   return registrarMapaLeaflet({ colorFn });
 }
+// Superfície das zonas suavizadas: cada célula pertence à amostra mais próxima (as mesmas zonas do modo Zonas) e
+// as fronteiras são arredondadas com um desfoque gaussiano (≈ 1/3 da distância típica entre amostras):
+// - classes (d.classe): desfoque de cada classe separadamente e a classe de maior peso vence em cada célula —
+//   zonas vizinhas da mesma classe se fundem e as bordas ficam curvas, sem ilhas circulares em volta dos pontos;
+// - doses (sem d.classe): desfoque do valor da zona — transição suave entre zonas, a dose de cada zona no meio dela.
 function doseSuperficie(d){
-  if (typeof penGrade !== 'function' || !GEO.points) return null;
+  if (!GEO.points || !GEO.field) return null;
   const pts = []; GEO.points.forEach((p, i) => { const v = d.vals[i]; if (p && v !== null && v !== undefined && Number.isFinite(+v)) pts.push({ x: p[0], y: p[1], v: +v }); });
-  if (pts.length < 3) return null;
-  const G = d.grade || penGrade(pts);
-  // desenho 3× mais fino que a grade, com interpolação bilinear dos valores: bordas de classe e de cor suaves
-  const F = G.cols * G.rows > 90000 ? 2 : 3, W2 = (G.cols - 1) * F + 1, H2 = (G.rows - 1) * F + 1;
-  const cv = document.createElement('canvas'); cv.width = W2; cv.height = H2;
-  const ctx = cv.getContext('2d'), img = ctx.createImageData(W2, H2), cache = new Map(), corV = new Map();
-  for (let r2 = 0; r2 < H2; r2++) { const ry = r2 / F, r0 = Math.min(Math.floor(ry), G.rows - 2 < 0 ? 0 : G.rows - 2), fy = ry - r0, r1 = Math.min(r0 + 1, G.rows - 1);
-    for (let c2 = 0; c2 < W2; c2++) { const cx = c2 / F, c0 = Math.min(Math.floor(cx), G.cols - 2 < 0 ? 0 : G.cols - 2), fx = cx - c0, c1 = Math.min(c0 + 1, G.cols - 1);
-      const a = G.g[r0 * G.cols + c0], b = G.g[r0 * G.cols + c1], c = G.g[r1 * G.cols + c0], e = G.g[r1 * G.cols + c1];
-      const v = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + e * fx) * fy; if (!Number.isFinite(v)) continue;
-      const q = Math.round(Math.max(0, v) * 1000) / 1000; let hex = corV.get(q); if (hex === undefined) { hex = d.cor(q); if (corV.size < 50000) corV.set(q, hex); }
-      let rgb = cache.get(hex); if (!rgb) { rgb = hexRgb(hex); cache.set(hex, rgb); }
-      const k = (r2 * W2 + c2) * 4; img.data[k] = rgb[0]; img.data[k + 1] = rgb[1]; img.data[k + 2] = rgb[2]; img.data[k + 3] = 255; } }
+  if (pts.length < 2) return null;
+  const Wv = GEO.viewBox[2], Hv = GEO.viewBox[3], passo = Math.max(Wv, Hv) / (pts.length > 150 ? 400 : 520), cols = Math.ceil(Wv / passo), rows = Math.ceil(Hv / passo), N = cols * rows;
+  // zona (amostra mais próxima) de cada célula
+  const viz = new Int32Array(N);
+  for (let r = 0; r < rows; r++) { const y = (r + .5) * passo; for (let c = 0; c < cols; c++) { const x = (c + .5) * passo; let b = 0, bd = Infinity;
+    for (let k = 0; k < pts.length; k++) { const dx = pts[k].x - x, dy = pts[k].y - y, q = dx * dx + dy * dy; if (q < bd) { bd = q; b = k; } } viz[r * cols + c] = b; } }
+  // distância típica entre amostras vizinhas → raio do arredondamento
+  const nn = pts.map((p, i) => Math.min(...pts.map((q, j) => j === i ? Infinity : Math.hypot(p.x - q.x, p.y - q.y)))).sort((a, b) => a - b);
+  const sigma = Math.max(2, (nn[Math.floor(nn.length / 2)] * (d.suave || (d.classe ? 0.5 : 0.35))) / passo);
+  const borrar = arr => { // gaussiano aproximado por 3 médias móveis (horizontal e vertical)
+    const rad = Math.max(1, Math.round(Math.sqrt(12 * sigma * sigma / 3 + 1) / 2)), tmp = new Float32Array(N);
+    for (let it = 0; it < 3; it++) {
+      for (let r = 0; r < rows; r++) { let acc = 0; const o = r * cols; for (let c = -rad; c <= rad; c++) acc += arr[o + Math.min(cols - 1, Math.max(0, c))];
+        for (let c = 0; c < cols; c++) { tmp[o + c] = acc / (2 * rad + 1); acc += arr[o + Math.min(cols - 1, c + rad + 1)] - arr[o + Math.max(0, c - rad)]; } }
+      for (let c = 0; c < cols; c++) { let acc = 0; for (let r = -rad; r <= rad; r++) acc += tmp[Math.min(rows - 1, Math.max(0, r)) * cols + c];
+        for (let r = 0; r < rows; r++) { arr[r * cols + c] = acc / (2 * rad + 1); acc += tmp[Math.min(rows - 1, r + rad + 1) * cols + c] - tmp[Math.max(0, r - rad) * cols + c]; } }
+    }
+    return arr; };
+  let em, corCel;
+  if (d.classe) {
+    const cls = pts.map(p => d.classe(p.v)), chaves = [...new Set(cls)], peso = chaves.map(k => { const a = new Float32Array(N); for (let q = 0; q < N; q++) a[q] = cls[viz[q]] === k ? 1 : 0; return borrar(a); });
+    // classe vencedora e a segunda: perto da fronteira as duas cores se misturam numa faixa estreita (borda sem serrilhado)
+    const vence = new Int16Array(N), seg = new Int16Array(N), marg = new Float32Array(N);
+    const kz = cls.map(c => chaves.indexOf(c)), BONUS = 0, P = (k, q) => peso[k][q] + (k === kz[viz[q]] ? BONUS : 0);
+    for (let q = 0; q < N; q++) { let b = 0, b2 = -1; for (let k = 1; k < chaves.length; k++) { if (P(k, q) > P(b, q)) { b2 = b; b = k; } else if (b2 < 0 || P(k, q) > P(b2, q)) b2 = k; }
+      vence[q] = b; seg[q] = b2 < 0 ? b : b2; marg[q] = b2 < 0 ? 1 : P(b, q) - P(b2, q); }
+    // em volta de cada ponto amostral a classe é sempre a da amostra
+    pts.forEach((p, k) => { const c0 = Math.floor(p.x / passo), r0 = Math.floor(p.y / passo), R = Math.max(2, Math.round(nn[Math.floor(nn.length / 2)] * 0.18 / passo));
+      for (let r = r0 - R; r <= r0 + R; r++) for (let c = c0 - R; c <= c0 + R; c++) if (r >= 0 && c >= 0 && r < rows && c < cols && (r - r0) ** 2 + (c - c0) ** 2 <= R * R) { const q = r * cols + c; vence[q] = kz[k]; marg[q] = 1; } });
+    const corK = d.corClasse || (k => CLASS_HEX[k] || '#C9C4AF'), rgbK = chaves.map(k => hexRgb(corK(k))), eps = 0.04;
+    corCel = q => { const a = rgbK[vence[q]], m = marg[q]; if (m >= eps) return a; const b = rgbK[seg[q]], t = 0.5 + 0.5 * m / eps;
+      return [Math.round(a[0] * t + b[0] * (1 - t)), Math.round(a[1] * t + b[1] * (1 - t)), Math.round(a[2] * t + b[2] * (1 - t))]; };
+    em = (x, y) => { const c = Math.floor(x / passo), r = Math.floor(y / passo); return c >= 0 && r >= 0 && c < cols && r < rows ? { classe: chaves[vence[r * cols + c]], v: pts[viz[r * cols + c]].v } : null; };
+    var celClasse = q => chaves[vence[q]];
+  } else {
+    const val = new Float32Array(N); for (let q = 0; q < N; q++) val[q] = pts[viz[q]].v; borrar(val);
+    corCel = q => d.cor(Math.max(0, val[q]));
+    em = (x, y) => { const c = Math.floor(x / passo), r = Math.floor(y / passo); return c >= 0 && r >= 0 && c < cols && r < rows ? Math.max(0, val[r * cols + c]) : null; };
+  }
+  const cv = document.createElement('canvas'); cv.width = cols; cv.height = rows;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(cols, rows), cache = new Map();
+  for (let q = 0; q < N; q++) { const hex = corCel(q); let c = Array.isArray(hex) ? hex : cache.get(hex); if (!c) { c = hexRgb(hex); cache.set(hex, c); }
+    img.data[q * 4] = c[0]; img.data[q * 4 + 1] = c[1]; img.data[q * 4 + 2] = c[2]; img.data[q * 4 + 3] = 255; }
   ctx.putImageData(img, 0, 0);
+  // áreas por classe (fração das células dentro do talhão)
+  let areas = null;
+  if (d.classe) { areas = {}; let n = 0; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (pontoNoPoligono((c + .5) * passo, (r + .5) * passo, GEO.field)) { n++; const k = celClasse(r * cols + c); areas[k] = (areas[k] || 0) + 1; }
+    Object.keys(areas).forEach(k => { areas[k] /= (n || 1); }); }
   const uid = 'ds' + (_lfSeq++), fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z';
-  return { G, em: (x, y) => { const c = Math.round(x / G.passo), r = Math.round(y / G.passo); return c >= 0 && r >= 0 && c < G.cols && r < G.rows ? Math.max(0, G.g[r * G.cols + c]) : null; },
-    interno: `<defs><clipPath id="${uid}"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#${uid})"><image href="${cv.toDataURL('image/png')}" x="${-G.passo / (2 * F)}" y="${-G.passo / (2 * F)}" width="${W2 * G.passo / F}" height="${H2 * G.passo / F}" preserveAspectRatio="none"/></g>` };
+  return { em, areas, n: pts.length,
+    interno: `<defs><clipPath id="${uid}"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#${uid})"><image href="${cv.toDataURL('image/png')}" x="0" y="0" width="${cols * passo}" height="${rows * passo}" preserveAspectRatio="none"/></g>` };
 }
 // zonas invisíveis por cima da superfície: continuam dando a dica de cada zona
 function zonasTransparentes(){
@@ -3761,7 +3800,9 @@ async function iniciarMapaLeaflet(id){
     svgEl.querySelectorAll('.zone-path').forEach(el => {
       el.addEventListener('mousemove', e => { tip.style.display = 'block'; tip.style.left = (e.pageX + 14) + 'px'; tip.style.top = (e.pageY + 10) + 'px';
         let extra = '';
-        if (reg.doseEm) { const q = mapa.mouseEventToLatLng(e), v = reg.doseEm((q.lng - minx) / (maxx - minx) * W, H - (q.lat - miny) / (maxy - miny) * H); if (v !== null && Number.isFinite(v)) extra = `<div class="lf-tip-sup">Neste ponto: <b>${escHtml(reg.doseFmt(v))}</b></div>`; }
+        if (reg.doseEm) { const q = mapa.mouseEventToLatLng(e), v = reg.doseEm((q.lng - minx) / (maxx - minx) * W, H - (q.lat - miny) / (maxy - miny) * H);
+          if (v && typeof v === 'object') extra = `<div class="lf-tip-sup">Neste ponto: <b>${escHtml(v.classe || 'sem classe')}</b></div>`;
+          else if (v !== null && Number.isFinite(v)) extra = `<div class="lf-tip-sup">Neste ponto: <b>${escHtml(reg.doseFmt(v))}</b></div>`; }
         tip.innerHTML = extra + reg.tooltipFn(DATA.samples[+el.dataset.idx]); });
       el.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
     });
@@ -6601,18 +6642,17 @@ function afterMapaFV(){
   if (modo === 'classe') {
     const area = {}; let tot = 0;
     const lim = (DATA.limites || {})[a], temLim = Array.isArray(lim) && lim.length;
-    // superfície: teor interpolado (krigagem/IDW) pintado pela classe de cada célula; zonas: classe da amostra
-    const pts = []; GEO.points.forEach((p, i) => { const v = sampleValue(DATA.samples[i], a); if (p && typeof v === 'number' && Number.isFinite(v)) pts.push({ x: p[0], y: p[1], v }); });
-    const G = DOSE_VIS === 'superficie' && temLim && pts.length >= 3 && typeof penGrade === 'function' ? penGrade(pts) : null;
-    if (G) { const areaTal = (DATA.talhao && +DATA.talhao.area_ha) || DATA.samples.reduce((x, s) => x + (+s.area_ha || 0), 0); let n = 0; const cont = {};
-      for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) if (pontoNoPoligono(c * G.passo, r * G.passo, GEO.field)) { n++; const k = fvClasseValor(a, G.g[r * G.cols + c]); if (k) cont[k] = (cont[k] || 0) + 1; }
-      tot = areaTal; Object.entries(cont).forEach(([k, q]) => { area[k] = n ? areaTal * q / n : 0; }); }
+    // superfície: as zonas das amostras pintadas pela classe, com as fronteiras arredondadas e zonas vizinhas da mesma classe fundidas
+    const corCl = v => CLASS_HEX[fvClasseValor(a, v)] || '#C9C4AF';
+    const dd = temLim ? { vals: vs, classe: v => fvClasseValor(a, v) || 'sem classe', corClasse: k => CLASS_HEX[k] || '#C9C4AF', cor: corCl, fmt: v => fmt(v, dec) } : null;
+    const sup = dd && DOSE_VIS === 'superficie' ? doseSuperficie(dd) : null;
+    if (sup) { dd.sup = sup; const areaTal = (DATA.talhao && +DATA.talhao.area_ha) || DATA.samples.reduce((x, s) => x + (+s.area_ha || 0), 0);
+      tot = areaTal; Object.entries(sup.areas || {}).forEach(([k, f]) => { if (k !== 'sem classe') area[k] = areaTal * f; }); }
     else DATA.samples.forEach(s => { const c = sampleClass(s, a), h = +s.area_ha || 0; tot += h; if (c) area[c] = (area[c] || 0) + h; });
     const semCl = tot - Object.values(area).reduce((x, y) => x + y, 0);
-    const corCl = v => CLASS_HEX[fvClasseValor(a, v)] || '#C9C4AF';
-    el.innerHTML = renderFieldMap(s => CLASS_HEX[sampleClass(s, a)] || '#C9C4AF', temLim ? { dose: { vals: vs, grade: G || undefined, cor: corCl, fmt: v => fmt(v, dec), dica: v => `${fmt(v, dec)} ${un} · ${fvClasseValor(a, v) || 'sem classe'}` } } : {});
+    el.innerHTML = renderFieldMap(s => CLASS_HEX[sampleClass(s, a)] || '#C9C4AF', dd ? { dose: dd } : {});
     attachMapEvents(el, s => `<b>Amostra ${escHtml(String(s.id))}</b>: ${fmt(sampleValue(s, a), dec)} ${escHtml(un)} · ${sampleClass(s, a) || 'sem classe'}`);
-    leg.innerHTML = legendRow(CLASS_ORDER) + (G ? `<p class="hint" style="margin:4px 0 0">Teor interpolado (${G.metodo === 'krigagem' ? 'krigagem ordinária' : 'IDW'}, ${pts.length} pontos) e classificado célula a célula; áreas por classe medidas na superfície.</p>` : '');
+    leg.innerHTML = legendRow(CLASS_ORDER) + (sup ? `<p class="hint" style="margin:4px 0 0">Zonas das ${sup.n} amostras com as bordas arredondadas; zonas vizinhas da mesma classe aparecem unidas. Áreas por classe medidas no mapa.</p>` : '');
     side.innerHTML = `<h3>Selecionar atributo</h3>${seletor}
       <div class="fv-barras">${[...CLASS_ORDER].reverse().map(c => { const p = tot ? 100 * (area[c] || 0) / tot : 0; return `<div class="fv-barra"><span><i style="background:${CLASS_HEX[c]}"></i>${escHtml(c)}</span><b><em style="width:${p.toFixed(1)}%;background:${CLASS_HEX[c]}"></em></b><small>${fmt(p, 1)}% · ${fmt(area[c] || 0, 1)} ha</small></div>`; }).join('')}
         ${semCl > 0.05 ? `<div class="fv-barra"><span><i style="background:#C9C4AF"></i>Sem classe</span><b><em style="width:${(100 * semCl / tot).toFixed(1)}%;background:#C9C4AF"></em></b><small>${fmt(100 * semCl / tot, 1)}% · ${fmt(semCl, 1)} ha</small></div>` : ''}</div>
