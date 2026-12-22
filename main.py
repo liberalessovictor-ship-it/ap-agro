@@ -2370,7 +2370,7 @@ class ProjetoTerracoBody(BaseModel):
 
 
 PROJ_CAMPOS = ("pt.id, pt.talhao_id, pt.safra_id, pt.mdt_id, pt.nome, pt.tipo, pt.responsavel, pt.parametros, "
-               "pt.status, pt.criado_em, pt.atualizado_em")
+               "pt.status, pt.criado_em, pt.atualizado_em, (SELECT s.nome FROM safras s WHERE s.id = pt.safra_id) AS safra_nome")
 
 
 def _checar_mdt_safra(cur, talhao_id, mdt_id, safra_id):
@@ -2522,7 +2522,8 @@ class ProjetoSemeaduraBody(BaseModel):
 
 SEM_CAMPOS = ("ps.id, ps.talhao_id, ps.safra_id, ps.mdt_id, ps.terraceamento_id, ps.nome, ps.responsavel, "
               "ps.parametros, ps.resumo, ps.criado_em, ps.atualizado_em, "
-              "(SELECT nome FROM projetos_terraceamento pt WHERE pt.id = ps.terraceamento_id) AS terraceamento_nome")
+              "(SELECT nome FROM projetos_terraceamento pt WHERE pt.id = ps.terraceamento_id) AS terraceamento_nome, "
+              "(SELECT s.nome FROM safras s WHERE s.id = ps.safra_id) AS safra_nome")
 
 
 def _checar_terraco_ref(cur, talhao_id, terraceamento_id):
@@ -2590,6 +2591,28 @@ def salvar_projeto_semeadura(projeto_id: str, body: ProjetoSemeaduraBody, usuari
         sets.append("atualizado_em = now()")
         cur.execute(f"UPDATE projetos_semeadura_nivel SET {', '.join(sets)} WHERE id = %s;", (*vals, projeto_id))
     return {"salvo": True}
+
+
+class CopiaSemeaduraBody(BaseModel):
+    safra_id: str | None = None
+    nome: str | None = None
+
+
+@app.post("/semeadura-nivel/{projeto_id}/copiar")
+def copiar_projeto_semeadura(projeto_id: str, body: CopiaSemeaduraBody, usuario_id: str = Depends(get_usuario_atual)):
+    """Duplica o projeto (referência, plantadeira, linhas) para outra safra do mesmo talhão."""
+    with _cursor_semeadura() as cur:
+        talhao_id = _dono_projeto_semeadura(cur, projeto_id, usuario_id)
+        if not talhao_id:
+            raise HTTPException(404, "Projeto não encontrado.")
+        _checar_mdt_safra(cur, talhao_id, None, body.safra_id)
+        cur.execute("""INSERT INTO projetos_semeadura_nivel (talhao_id, safra_id, mdt_id, terraceamento_id, nome, responsavel, parametros, resumo, linhas)
+                       SELECT talhao_id, %s, mdt_id, terraceamento_id, COALESCE(NULLIF(%s, ''), nome || ' (cópia)'), responsavel, parametros, resumo, linhas
+                       FROM projetos_semeadura_nivel WHERE id = %s RETURNING id;""",
+                    (body.safra_id, (body.nome or "").strip()[:200], projeto_id))
+        novo = cur.fetchone()["id"]
+        cur.execute(f"SELECT {SEM_CAMPOS} FROM projetos_semeadura_nivel ps WHERE ps.id = %s;", (novo,))
+        return cur.fetchone()
 
 
 @app.delete("/semeadura-nivel/{projeto_id}")

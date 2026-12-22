@@ -118,6 +118,11 @@
   .lf-satgrp:hover .lf-opac, .lf-satgrp:focus-within .lf-opac{ max-width:220px; opacity:1; margin-left:8px; }
   @media (hover:none){ .lf-satgrp .lf-opac{ max-width:220px; opacity:1; margin-left:8px; } }
   .lf-zonas .zone-path{ pointer-events:auto !important; cursor:crosshair; }
+  .lf-pin{ position:relative; }
+  .lf-pin b{ position:absolute; left:0; bottom:9px; transform:translateX(-50%); background:#3E5E6E; color:#fff; font:600 12px 'IBM Plex Mono',monospace; padding:3px 7px; border-radius:9px; white-space:nowrap; box-shadow:0 1px 4px rgba(0,0,0,.45); border:1px solid rgba(255,255,255,.55); }
+  .lf-pin i{ position:absolute; left:-7px; bottom:0; width:0; height:0; border-left:7px solid transparent; border-right:7px solid transparent; border-top:9px solid rgba(255,255,255,.85); filter:drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+  .lf-dosevis{ display:inline-flex; gap:4px; }
+  .lf-tip-sup{ font-size:12px; border-bottom:1px solid rgba(255,255,255,.25); padding-bottom:3px; margin-bottom:3px; }
   .lf-pt{ position:relative; }
   .lf-pt i{ position:absolute; left:-6px; top:-6px; width:12px; height:12px; border-radius:50%; background:#fff; border:2px solid #23291F; box-sizing:border-box; }
   .lf-pt span{ position:absolute; left:9px; top:-9px; font:600 12px 'IBM Plex Mono',monospace; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.9); white-space:nowrap; }
@@ -784,6 +789,13 @@
 .tvs-ver{ flex-wrap:wrap; }
 .tvs-kpis{ margin:8px 0; }
 .tvs-cfg input[type=number]{ width:70px; text-align:right; }
+/* projetos por safra (terraceamento / semeadura em nível) */
+.tr-safra-filtro{ margin:0 0 10px; }
+.tr-safra-grupo h4{ margin:12px 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted, #6b6656); display:flex; gap:8px; align-items:center; }
+.tr-copiar{ display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; align-items:center; }
+.tr-copiar input{ min-width:180px; }
+.tr-safra-proj{ display:flex; align-items:center; gap:6px; font-size:12px; margin-left:auto; margin-right:10px; }
+.tr-safra-proj select{ padding:4px 6px; }
 </style>
 </head>
 <body>
@@ -1807,16 +1819,15 @@ async function renderLista(host) {
       <form id="trNovo" autocomplete="off"><div class="field"><label>Nome do projeto</label><input type="text" id="trNome" required placeholder="Ex.: Terraços safra 2027"></div>
       <div class="field"><label>Tipo de terraceamento</label>${TYPES_HTML('nivel')}</div>
       <div class="row"><div class="field"><label>Responsável técnico</label><input type="text" id="trResp"></div>
-      <div class="field"><label>Safra (opcional)</label><select id="trSafra"><option value="">—</option>${(typeof SAFRAS_LIST !== 'undefined' ? SAFRAS_LIST : []).map(s => `<option value="${esc(s.id)}">${esc(s.nome)}</option>`).join('')}</select></div></div>
+      <div class="field"><label>Safra</label><select id="trSafra">${safraOpts(safraAberta(), true)}</select></div></div>
       <button class="btn" type="submit">Criar projeto</button></form>
       <p class="hint" style="margin-top:12px">Depois de criar, você importa o MDT (GeoTIFF) do talhão, gera as linhas e exporta em KML, Shapefile e DXF.</p></div></div>
     ${T.msg ? `<div class="note" style="margin-top:14px">${esc(T.msg)}</div>` : ''}`;
   try {
     const l = await api(`/talhoes/${T.talhaoId}/terraceamento`);
     const el = $t('#trList'); if (!el) return;
-    el.innerHTML = l.length ? l.map(q => `<div class="tr-pitem"><div><b>${esc(q.nome)}</b><small>${TIPO_N[q.tipo] || ''} · ${q.n_linhas} linhas · ${nf(+q.comprimento_total_m, 0)} m · ${new Date(q.atualizado_em).toLocaleDateString('pt-BR')}</small></div>
-      <div class="tr-btns"><button class="btn" data-open="${esc(q.id)}">Abrir</button><button class="btn ghost tr-dan" data-del="${esc(q.id)}">Excluir</button></div></div>`).join('')
-      : '<p class="hint">Nenhum projeto ainda. Crie o primeiro ao lado.</p>';
+    el.innerHTML = listaPorSafra(l, 'filtroTr', q => `<div class="tr-pitem"><div><b>${esc(q.nome)}</b><small>${TIPO_N[q.tipo] || ''} · ${q.n_linhas} linhas · ${nf(+q.comprimento_total_m, 0)} m · ${new Date(q.atualizado_em).toLocaleDateString('pt-BR')}</small></div>
+      <div class="tr-btns"><button class="btn" data-open="${esc(q.id)}">Abrir</button><button class="btn ghost tr-dan" data-del="${esc(q.id)}">Excluir</button></div></div>`);
   } catch (e) { const el = $t('#trList'); if (el) el.innerHTML = `<div class="note">${esc(e.message)}</div>`; }
 }
 
@@ -1986,6 +1997,8 @@ function bind(host) {
     if (b.dataset.x) return doExport(b.dataset.x);
     if (b.dataset.sx) return semExport(b.dataset.sx);
     if (b.dataset.sopen) return semAbrir(b.dataset.sopen);
+    if (b.dataset.sfiltro) { const [k, v] = b.dataset.sfiltro.split('|'); SN[k] = v; return render(); }
+    if (b.dataset.scopiar !== undefined) { SN.copiar = b.dataset.scopiar || null; return render(); }
     if (b.dataset.sdel) {
       if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmar exclusão'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Excluir'; } }, 4000); return; }
       try { await api(`/semeadura-nivel/${b.dataset.sdel}`, { method: 'DELETE' }); toastT('Projeto excluído'); } catch (err) { toastT(err.message); }
@@ -2008,6 +2021,13 @@ function bind(host) {
   host.addEventListener('click', e => { if (e.target.closest('#trDrop')) $t('#trTif').click(); });
   host.addEventListener('submit', async e => {
     if (e.target.id === 'semNovo') { e.preventDefault(); return semCriar(); }
+    if (e.target.dataset.scopiarForm) { e.preventDefault();
+      const id = e.target.dataset.scopiarForm, sf = $t('#semCopSafra').value || null, nome = $t('#semCopNome').value.trim();
+      try { const n = await api(`/semeadura-nivel/${id}/copiar`, jsonOpts('POST', { safra_id: sf, nome }));
+        SN.copiar = null; if (sf && sf === safraAberta()) SN.filtro = 'aberta'; else SN.filtro = 'todas';
+        toastT(`Projeto copiado para ${sf ? 'a safra ' + ((safrasTal().find(s => s.id === sf) || {}).nome || '') : 'sem safra'}: “${n.nome}”`); }
+      catch (err) { toastT(err.message); }
+      return render(); }
     if (e.target.id !== 'trNovo') return; e.preventDefault();
     const body = { nome: $t('#trNome').value.trim(), tipo: host.querySelector('.tr-type[aria-checked=true]')?.dataset.t || 'nivel', responsavel: $t('#trResp').value.trim(), safra_id: $t('#trSafra').value || null, parametros: { ...DEF } };
     try { const p = await api(`/talhoes/${T.talhaoId}/terraceamento`, jsonOpts('POST', body)); await openProject(p.id); } catch (err) { toastT(err.message); }
@@ -2022,6 +2042,7 @@ function bind(host) {
     if (id === 'l-cota') { const x = parseFloat(v); if (Number.isFinite(x)) editSel(L => L.cota = Math.round(x * 100) / 100); return; }
     if (id === 'l-grad') { const x = parseFloat(v); if (Number.isFinite(x) && x > 0) editSel(L => L.grad = x); return; }
     if (id === 'l-sent') return editSel(L => L.sentido = v);
+    if (id === 'semSafraProj' && SN.proj) { SN.proj.safra_id = v || null; await semSalvar(); toastT(v ? `Projeto movido para a safra ${(safrasTal().find(s => s.id === v) || {}).nome || ''}` : 'Projeto sem safra'); return render(); }
     if (id === 's-terr' && SN.proj) { SN.proj.terraceamento_id = v || null; return semRecarregar(); }
     if (id === 's-mdt' && SN.proj) { SN.proj.mdt_id = v || null; semP().mestra = null; return semRecarregar(); }
     if (id.startsWith('s-') && SN.proj) { const s = semP(), k = id.slice(2);
@@ -2063,7 +2084,25 @@ window.addEventListener('beforeunload', e => {
    A bordadura (cabeceira) é a isolinha da distância até a divisa do talhão. Trechos curtos viram "arremates". */
 const SEM_DEF = { linhas: 20, esp: 0.45, largura: 0, sobre: true, largTerr: 6, bordas: 2, minLen: 40, raio: 8, mestra: null };
 const C_PASS = '#1E7B34', C_BORDA = '#8A5A2B', C_ARR = '#D9822B';
-const SN = { proj: null, refLinhas: [], refNome: '', terrs: [], msg: '', saveState: 'ok', saveT: null, pendRes: false };
+const SN = { proj: null, refLinhas: [], refNome: '', terrs: [], msg: '', saveState: 'ok', saveT: null, pendRes: false, filtro: null, copiar: null };
+/* projetos por safra (semeadura em nível e terraceamento) */
+const safrasTal = () => (typeof SAFRAS_LIST !== 'undefined' ? SAFRAS_LIST : []);
+const safraAberta = () => (typeof CURRENT_SAFRA_ID !== 'undefined' ? CURRENT_SAFRA_ID : null);
+const safraOpts = (sel, comVazio) => (comVazio || !safrasTal().length ? `<option value="" ${sel ? '' : 'selected'}>Sem safra</option>` : '')
+  + safrasTal().map(s => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.nome)}</option>`).join('');
+// agrupa a lista por safra (mais recente primeiro; "Sem safra" no fim) com filtro Safra aberta | Todas
+function listaPorSafra(itens, filtroKey, item){
+  const ab = safraAberta(), nomeAb = (safrasTal().find(s => s.id === ab) || {}).nome;
+  if (SN[filtroKey] === undefined || SN[filtroKey] === null) SN[filtroKey] = ab && itens.some(q => q.safra_id === ab) ? 'aberta' : 'todas';
+  const f = ab ? SN[filtroKey] : 'todas', vis = f === 'aberta' ? itens.filter(q => q.safra_id === ab) : itens;
+  const grupos = new Map();
+  vis.forEach(q => { const k = q.safra_id || ''; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(q); });
+  const ord = [...grupos.keys()].sort((a, b) => !a ? 1 : !b ? -1 : String((grupos.get(b)[0].safra_nome || '')).localeCompare(grupos.get(a)[0].safra_nome || '', 'pt'));
+  const filtro = ab ? `<div class="tr-seg tr-safra-filtro"><button data-sfiltro="${filtroKey}|aberta" aria-pressed="${f === 'aberta'}">Safra ${esc(nomeAb || 'aberta')} (${itens.filter(q => q.safra_id === ab).length})</button><button data-sfiltro="${filtroKey}|todas" aria-pressed="${f === 'todas'}">Todas as safras (${itens.length})</button></div>` : '';
+  if (!itens.length) return '<p class="hint">Nenhum projeto ainda. Crie o primeiro ao lado.</p>';
+  if (!vis.length) return filtro + `<p class="hint">Nenhum projeto na safra ${esc(nomeAb || 'aberta')}. Crie um ao lado ou veja todas as safras.</p>`;
+  return filtro + ord.map(k => `<div class="tr-safra-grupo"><h4>${k ? 'Safra ' + esc(grupos.get(k)[0].safra_nome || '') : 'Sem safra'}${k && k === ab ? ' <span class="tag">aberta</span>' : ''}</h4>${grupos.get(k).map(item).join('')}</div>`).join('');
+}
 const semP = () => SN.proj.parametros;
 const semLarg = s => s.largura > 0 ? s.largura : Math.round(s.linhas * s.esp * 100) / 100;
 const semRef = () => SN.proj && SN.proj.terraceamento_id ? 'terracos' : 'curva';
@@ -2264,7 +2303,7 @@ function semSaveState(st) { SN.saveState = st; const el = $t('#trSave'); if (el)
 function semAgendar(comResultado) { if (!SN.proj) return; SN.pendRes = SN.pendRes || !!comResultado; semSaveState('pend'); clearTimeout(SN.saveT); SN.saveT = setTimeout(semSalvar, 1000); }
 async function semSalvar() {
   if (!SN.proj) return; clearTimeout(SN.saveT);
-  const p = SN.proj, body = { nome: p.nome, responsavel: p.responsavel, parametros: p.parametros, mdt_id: p.mdt_id || null, terraceamento_id: p.terraceamento_id || null };
+  const p = SN.proj, body = { nome: p.nome, responsavel: p.responsavel, safra_id: p.safra_id || null, parametros: p.parametros, mdt_id: p.mdt_id || null, terraceamento_id: p.terraceamento_id || null };
   if (SN.pendRes) { body.resumo = semResumoDados(); body.linhas = T.sem && T.dem ? semGeo() : null; }
   semSaveState('saving');
   try { await api(`/semeadura-nivel/${p.id}`, jsonOpts('PUT', body)); SN.pendRes = false; semSaveState('ok'); }
@@ -2322,7 +2361,7 @@ function renderSem(host) {
   if (!SN.proj) { if (SN.msg === 'Carregando projeto…') { host.innerHTML = `<div class="card"><p class="hint">${esc(SN.msg)}</p></div>`; return; } return semLista(host); }
   const p = SN.proj, d = T.dem, s = semP(), ref = semRef(), G = T.sem;
   const comMdt = SN.terrs.filter(t => t.mdt_id), mdtNome = (T.mdts.find(m => m.id === p.mdt_id) || {}).nome || '';
-  const head = `<div class="tr-head"><button class="btn ghost" data-a="sem-voltar">← Projetos</button><div class="tr-title"><b>${esc(p.nome)}</b><span>Semeadura em nível${p.responsavel ? ' · ' + esc(p.responsavel) : ''} · ${ref === 'terracos' ? `terraços de “${esc(SN.refNome)}”` : 'curva de nível mestra'}${d ? ` · MDT ${nf(d.cell, 1)} m` : ''}</span></div><span class="tr-save" id="trSave"></span></div>`;
+  const head = `<div class="tr-head"><button class="btn ghost" data-a="sem-voltar">← Projetos</button><div class="tr-title"><b>${esc(p.nome)}</b><span>Semeadura em nível · ${p.safra_id ? 'safra ' + esc((safrasTal().find(s => s.id === p.safra_id) || {}).nome || p.safra_nome || '') : 'sem safra'}${p.responsavel ? ' · ' + esc(p.responsavel) : ''} · ${ref === 'terracos' ? `terraços de “${esc(SN.refNome)}”` : 'curva de nível mestra'}${d ? ` · MDT ${nf(d.cell, 1)} m` : ''}</span></div><label class="tr-safra-proj">Safra <select id="semSafraProj">${safraOpts(p.safra_id, true)}</select></label><span class="tr-save" id="trSave"></span></div>`;
   const refCard = `<h3>Referência das passadas</h3>
     <div class="tr-seg"><button data-sref="terracos" aria-pressed="${ref === 'terracos'}" ${comMdt.length ? '' : 'disabled'}>Terraços</button><button data-sref="curva" aria-pressed="${ref === 'curva'}">Curva de nível mestra</button></div>
     ${ref === 'terracos' ? `<div class="field" style="margin-top:8px"><label>Projeto de terraceamento</label><select id="s-terr">${comMdt.map(t => `<option value="${esc(t.id)}" ${t.id === p.terraceamento_id ? 'selected' : ''}>${esc(t.nome)} (${t.n_linhas})</option>`).join('')}</select></div>
@@ -2387,7 +2426,7 @@ async function semLista(host) {
       <form id="semNovo" autocomplete="off"><div class="field"><label>Nome do projeto</label><input type="text" id="semNome" required placeholder="Ex.: Soja 2027/28 — plantadeira 20 linhas"></div>
       <div class="field"><label>Referência das passadas</label><select id="semRefNovo" required><option value="">Carregando…</option></select></div>
       <div class="row"><div class="field"><label>Responsável técnico</label><input type="text" id="semResp"></div>
-      <div class="field"><label>Safra (opcional)</label><select id="semSafra"><option value="">—</option>${safras.map(s => `<option value="${esc(s.id)}">${esc(s.nome)}</option>`).join('')}</select></div></div>
+      <div class="field"><label>Safra</label><select id="semSafra">${safraOpts(safraAberta(), false)}</select></div></div>
       <button class="btn" type="submit" id="semCriar">Criar projeto</button></form>
       <p class="hint" style="margin-top:12px">Com terraços, as passadas acompanham os terraços de um projeto de terraceamento do talhão (e usam o MDT dele). Sem terraços, seguem uma curva de nível mestra. Depois você informa a plantadeira e exporta as linhas guia.</p>
       <div id="semSemMdt"></div></div></div>
@@ -2397,9 +2436,10 @@ async function semLista(host) {
     SN.terrs = terrs; T.mdts = mdts;
     const el = $t('#semList'), sel = $t('#semRefNovo'); if (!el) return;
     const km = r => r && r.comprimento_total_m ? `${r.passadas} passadas · ${nf(r.comprimento_total_m / 1000, 2)} km · ${nf(r.largura_m, 2)} m` : 'linhas ainda não geradas';
-    el.innerHTML = l.length ? l.map(q => `<div class="tr-pitem"><div><b>${esc(q.nome)}</b><small>${q.terraceamento_id ? `Terraços: ${esc(q.terraceamento_nome || '')}` : 'Curva de nível mestra'} · ${km(q.resumo)} · ${new Date(q.atualizado_em).toLocaleDateString('pt-BR')}</small></div>
-      <div class="tr-btns"><button class="btn" data-sopen="${esc(q.id)}">Abrir</button><button class="btn ghost tr-dan" data-sdel="${esc(q.id)}">Excluir</button></div></div>`).join('')
-      : '<p class="hint">Nenhum projeto ainda. Crie o primeiro ao lado.</p>';
+    SN.lista = l;
+    el.innerHTML = listaPorSafra(l, 'filtro', q => `<div class="tr-pitem"><div><b>${esc(q.nome)}</b><small>${q.terraceamento_id ? `Terraços: ${esc(q.terraceamento_nome || '')}` : 'Curva de nível mestra'} · ${km(q.resumo)} · ${new Date(q.atualizado_em).toLocaleDateString('pt-BR')}</small>
+        ${SN.copiar === q.id ? `<form class="tr-copiar" data-scopiar-form="${esc(q.id)}"><select id="semCopSafra">${safraOpts(safrasTal().find(s => s.id !== q.safra_id && s.id === safraAberta()) ? safraAberta() : (safrasTal().find(s => s.id !== q.safra_id) || {}).id, true)}</select><input type="text" id="semCopNome" value="${esc(q.nome)}" placeholder="Nome da cópia"><button class="btn" type="submit">Copiar</button><button class="btn ghost" type="button" data-scopiar="">Cancelar</button></form>` : ''}</div>
+      <div class="tr-btns"><button class="btn" data-sopen="${esc(q.id)}">Abrir</button><button class="btn ghost" data-scopiar="${esc(q.id)}" title="Duplicar o projeto para outra safra">Copiar p/ safra</button><button class="btn ghost tr-dan" data-sdel="${esc(q.id)}">Excluir</button></div></div>`);
     const ct = terrs.filter(t => t.mdt_id);
     const opts = [...ct.map(t => `<option value="t:${esc(t.id)}">Terraços — ${esc(t.nome)} (${t.n_linhas} terraço${t.n_linhas == 1 ? '' : 's'})</option>`),
       ...mdts.map(m => `<option value="m:${esc(m.id)}">Curva de nível mestra — MDT ${esc(m.nome)}</option>`)];
@@ -3572,9 +3612,40 @@ const _LF = {}; let _lfSeq = 0;
 let LF_OPAC = (() => { try { const v = parseFloat(localStorage.getItem('ap_agro_lf_opac')); return v >= 0.2 && v <= 1 ? v : 0.85; } catch (_) { return 0.85; } })();
 let LF_INFO = true;
 
+// Mapas de dose (calagem, diagnóstico, prescrição): opts.dose = { vals, cor(v), fmt(v) } desenha a superfície
+// interpolada da dose (krigagem/IDW das doses dos pontos) com a dose escrita em etiqueta em cada ponto.
+// O botão Superfície | Zonas no mapa alterna para as zonas por ponto (lembrado no navegador).
+let DOSE_VIS = (() => { try { return localStorage.getItem('ap_agro_dose_vis') === 'zonas' ? 'zonas' : 'superficie'; } catch (_) { return 'superficie'; } })();
 function renderFieldMap(colorFn, opts = {}){
   if (!GEO || !GEO.bbox) return renderFieldMapSvg(colorFn, opts);
+  const d = opts.dose;
+  if (d && Array.isArray(d.vals)) {
+    const rotulos = DATA.samples.map((s, i) => { const v = d.vals[i]; return v === null || v === undefined || !Number.isFinite(+v) ? '—' : d.fmt(+v); });
+    const sup = DOSE_VIS === 'superficie' ? doseSuperficie(d) : null;
+    if (sup) return registrarMapaLeaflet({ colorFn, svgInterno: sup.interno + zonasTransparentes(), rotulos, dose: true, doseEm: sup.em, doseFmt: d.fmt, rotuloCamada: 'Superfície' });
+    return registrarMapaLeaflet({ colorFn, rotulos, dose: true, doseFmt: d.fmt });
+  }
   return registrarMapaLeaflet({ colorFn });
+}
+function doseSuperficie(d){
+  if (typeof penGrade !== 'function' || !GEO.points) return null;
+  const pts = []; GEO.points.forEach((p, i) => { const v = d.vals[i]; if (p && v !== null && v !== undefined && Number.isFinite(+v)) pts.push({ x: p[0], y: p[1], v: +v }); });
+  if (pts.length < 3) return null;
+  const G = penGrade(pts), cv = document.createElement('canvas'); cv.width = G.cols; cv.height = G.rows;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(G.cols, G.rows), cache = new Map();
+  for (let k = 0; k < G.g.length; k++) { const v = G.g[k]; if (!Number.isFinite(v)) continue; const hex = d.cor(Math.max(0, v)); let c = cache.get(hex); if (!c) { c = hexRgb(hex); cache.set(hex, c); }
+    img.data[k * 4] = c[0]; img.data[k * 4 + 1] = c[1]; img.data[k * 4 + 2] = c[2]; img.data[k * 4 + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+  const uid = 'ds' + (_lfSeq++), fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z';
+  return { G, em: (x, y) => { const c = Math.round(x / G.passo), r = Math.round(y / G.passo); return c >= 0 && r >= 0 && c < G.cols && r < G.rows ? Math.max(0, G.g[r * G.cols + c]) : null; },
+    interno: `<defs><clipPath id="${uid}"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#${uid})"><image href="${cv.toDataURL('image/png')}" x="${-G.passo / 2}" y="${-G.passo / 2}" width="${G.cols * G.passo}" height="${G.rows * G.passo}" preserveAspectRatio="none"/></g>` };
+}
+// zonas invisíveis por cima da superfície: continuam dando a dica de cada zona
+function zonasTransparentes(){
+  const uid = 'zt' + (_lfSeq++), fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z';
+  let s = `<defs><clipPath id="${uid}"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#${uid})">`;
+  GEO.zones.forEach((z, i) => { if (!z) return; s += `<path class="zone-path" d="M ${z.map(p => p.join(',')).join(' L ')} Z" fill="transparent" data-idx="${i}"></path>`; });
+  return s + '</g>';
 }
 // reg: { colorFn } para zonas, ou { svgInterno, rotuloCamada, semPontos, aoIniciar(mapa, ajuda) } para outros mapas (relevo)
 function registrarMapaLeaflet(reg){
@@ -3632,13 +3703,15 @@ async function iniciarMapaLeaflet(id){
   const anel = GEO.field.map(ll);
   L.polygon(anel, { color: '#ffffff', weight: 2.5, fill: false, interactive: false }).addTo(mapa);
   if (!reg.semPontos) GEO.points.forEach((p, i) => L.marker(ll(p), { interactive: false, keyboard: false,
-    icon: L.divIcon({ className: 'lf-pt', html: `<i></i><span>${escHtml(String(DATA.samples[i].id))}</span>`, iconSize: [0, 0] }) }).addTo(mapa));
+    icon: reg.rotulos ? L.divIcon({ className: 'lf-pin', html: `<b>${escHtml(reg.rotulos[i])}</b><i></i>`, iconSize: [0, 0] })
+      : L.divIcon({ className: 'lf-pt', html: `<i></i><span>${escHtml(String(DATA.samples[i].id))}</span>`, iconSize: [0, 0] }) }).addTo(mapa));
   // controles sobre o mapa
   const Ctrl = L.Control.extend({ onAdd(){
     const d = L.DomUtil.create('div', 'lf-ctrl');
     d.innerHTML = `<div class="lf-satgrp"><button class="tr-chip" data-lf="sat" aria-pressed="${SAT_ON}" title="Passe o cursor para ajustar a transparência">Satélite</button>
       <label class="lf-opac">${reg.rotuloCamada || 'Zonas'} <input type="range" min="20" max="100" step="5" value="${Math.round(LF_OPAC * 100)}" aria-label="Opacidade das zonas"></label></div>
       ${grade ? `<button class="tr-chip" data-lf="info" aria-pressed="${LF_INFO}">Informações</button>` : ''}
+      ${reg.dose ? `<span class="lf-dosevis"><button class="tr-chip" data-lf="sup" aria-pressed="${DOSE_VIS === 'superficie'}" title="Superfície interpolada da dose">Superfície</button><button class="tr-chip" data-lf="zon" aria-pressed="${DOSE_VIS === 'zonas'}" title="Uma dose por zona de amostra">Zonas</button></span>` : ''}
       <button class="tr-chip" data-lf="ajustar">Enquadrar</button>`;
     L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
     d.querySelector('input').addEventListener('input', e => { LF_OPAC = +e.target.value / 100; camada.setOpacity(LF_OPAC); try { localStorage.setItem('ap_agro_lf_opac', LF_OPAC); } catch (_) {} });
@@ -3647,6 +3720,7 @@ async function iniciarMapaLeaflet(id){
       if (b.dataset.lf === 'sat') { SAT_ON = !SAT_ON; try { localStorage.setItem(SAT_KEY, SAT_ON ? '1' : '0'); } catch (_) {} renderPanel(); }
       if (b.dataset.lf === 'info') { LF_INFO = !LF_INFO; b.setAttribute('aria-pressed', LF_INFO); grade.classList.toggle('lf-info-off', !LF_INFO); setTimeout(() => { mapa.invalidateSize(); enquadrar(); }, 50); }
       if (b.dataset.lf === 'ajustar') enquadrar();
+      if (b.dataset.lf === 'sup' || b.dataset.lf === 'zon') { const v = b.dataset.lf === 'sup' ? 'superficie' : 'zonas'; if (v !== DOSE_VIS) { DOSE_VIS = v; try { localStorage.setItem('ap_agro_dose_vis', v); } catch (_) {} renderPanel(); } }
     });
     return d;
   } });
@@ -3677,7 +3751,10 @@ async function iniciarMapaLeaflet(id){
   reg.ligarDica = () => {
     if (!reg.tooltipFn) return; const tip = document.getElementById('zoneTooltip');
     svgEl.querySelectorAll('.zone-path').forEach(el => {
-      el.addEventListener('mousemove', e => { tip.style.display = 'block'; tip.style.left = (e.pageX + 14) + 'px'; tip.style.top = (e.pageY + 10) + 'px'; tip.innerHTML = reg.tooltipFn(DATA.samples[+el.dataset.idx]); });
+      el.addEventListener('mousemove', e => { tip.style.display = 'block'; tip.style.left = (e.pageX + 14) + 'px'; tip.style.top = (e.pageY + 10) + 'px';
+        let extra = '';
+        if (reg.doseEm) { const q = mapa.mouseEventToLatLng(e), v = reg.doseEm((q.lng - minx) / (maxx - minx) * W, H - (q.lat - miny) / (maxy - miny) * H); if (v !== null && Number.isFinite(v)) extra = `<div class="lf-tip-sup">Neste ponto: <b>${escHtml(reg.doseFmt(v))}</b></div>`; }
+        tip.innerHTML = extra + reg.tooltipFn(DATA.samples[+el.dataset.idx]); });
       el.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
     });
   };
@@ -4390,7 +4467,7 @@ function afterDiagnostico(){
   const alvoTab = dgAlvoTabela(attr), alvo = dgAlvo(attr), un = dgUnidade(attr), fator = dgFator(nut, attr);
   const nec = DATA.samples.map(s => dgNecessidade(s, nut)), max = Math.max(1, ...nec.filter(v => v !== null));
   const el = document.getElementById('dgMap');
-  el.innerHTML = renderFieldMap((s, i) => dgCor(nec[i], max));
+  el.innerHTML = renderFieldMap((s, i) => dgCor(nec[i], max), { dose: { vals: nec, cor: v => dgCor(v, max), fmt: v => fmt(v, 0) } });
   const cq = dgUsaCQFS(nut, attr), alvos = DATA.samples.map(s => dgAlvoAmostra(s, nut, attr)), pm = dgPorMgK(attr);
   const classe = (s, i) => { if (!cq || !alvos[i].faixa) return sampleClass(s, attr); const v = sampleValue(s, attr); return v === null || v === undefined ? null : dgClasseCQFS(+v * pm, alvos[i].faixa); };
   attachMapEvents(el, s => { const i = DATA.samples.indexOf(s), v = sampleValue(s, attr), A = alvos[i];
@@ -4435,7 +4512,7 @@ function dgPainelSB(nut, attr, side){
   const un = dgUnidade(attr) || 'mg/dm³', P = EQ.cfg.par, ehS = nut === 'S';
   const nec = DATA.samples.map(s => dgNecessidade(s, nut)), max = Math.max(ehS ? 1 : 0.1, ...nec.filter(v => v !== null));
   const el = document.getElementById('dgMap');
-  el.innerHTML = renderFieldMap((s, i) => dgCor(nec[i], max));
+  el.innerHTML = renderFieldMap((s, i) => dgCor(nec[i], max), { dose: { vals: nec, cor: v => dgCor(v, max), fmt: v => fmt(v, ehS ? 0 : 1) } });
   const crit = ehS ? (dgExigS() ? +P.ScritExig : +P.ScritDemais) : +P.Blim2, cult = dgCulturaSafra();
   attachMapEvents(el, s => { const i = DATA.samples.indexOf(s), v = sampleValue(s, attr);
     return `<b>Zona ${escHtml(String(s.id))}</b><br>${escHtml(attr)}: ${v === null || v === undefined ? '—' : fmt(v, ehS ? 1 : 2)} ${escHtml(un)} (${escHtml(dgClasseSB(nut, v === null ? null : +v) || 'sem dado')})<br>${nec[i] === null ? 'Sem dado' : nec[i] > 0 ? `Aplicar <b>${fmt(nec[i], ehS ? 0 : 1)} kg/ha de ${nut}</b>` : 'Sem necessidade'}`; });
@@ -4515,7 +4592,8 @@ function afterPrescricao(){
   const doses = DATA.samples.map(s => tvClamp(tvDoseFor(s)));
   const mx = Math.max(...doses, 1), mn = Math.min(...doses);
   const el = document.getElementById('prMap');
-  el.innerHTML = renderFieldMap((s, i) => interpolarCor(DG_RAMP, mx > mn ? (doses[i] - mn) / (mx - mn) : 0.5));
+  const prCor = v => interpolarCor(DG_RAMP, mx > mn ? Math.max(0, Math.min(1, (v - mn) / (mx - mn))) : 0.5);
+  el.innerHTML = renderFieldMap((s, i) => prCor(doses[i]), { dose: { vals: doses, cor: prCor, fmt: v => fmt(v, 0) } });
   const prodNome = cal ? 'calcário' : (f ? f.nome : 'produto');
   attachMapEvents(el, s => { const i = DATA.samples.indexOf(s), p = partes[i];
     return `<b>Zona ${escHtml(String(s.id))}</b><br>${cal ? '' : `Correção: ${fmt(p.corr, 0)} + reposição: ${fmt(p.rep, 0)} = ${fmt(p.total, 0)} kg/ha de ${ox}<br>`}<b>${fmt(doses[i], 0)} kg/ha</b> de ${escHtml(prodNome)}`; });
@@ -8524,8 +8602,8 @@ function afterCalagem(){
     const d = doses[i]; if(d===null) return '#EDEAE0';
     const t = d/max;
     return t<0.15? CLASS_HEX['Muito Alto'] : t<0.4? CLASS_HEX['Alto'] : t<0.65? CLASS_HEX['Médio'] : t<0.85? CLASS_HEX['Baixo'] : CLASS_HEX['Muito Baixo'];
-  });
-  attachMapEvents(el, s=>{ const i=DATA.samples.indexOf(s); return `#${s.id}: ${fmt(doses[i],2)} t/ha`; });
+  }, { dose: { vals: doses, cor: v => interpolarCor([CLASS_HEX['Muito Alto'], CLASS_HEX['Alto'], CLASS_HEX['Médio'], CLASS_HEX['Baixo'], CLASS_HEX['Muito Baixo']], Math.max(0, Math.min(1, v / max))), fmt: v => fmt(v, 2) } });
+  attachMapEvents(el, s=>{ const i=DATA.samples.indexOf(s); return `<b>Zona ${s.id}</b>: ${fmt(doses[i],2)} t/ha`; });
 
   let totalT = 0;
   document.getElementById('calTableBody').innerHTML = orderIdx().map(i=>{
