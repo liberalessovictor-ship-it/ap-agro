@@ -3615,7 +3615,8 @@ let LF_INFO = true;
 // Mapas de dose (calagem, diagnóstico, prescrição): opts.dose = { vals, cor(v), fmt(v) } desenha a superfície
 // interpolada da dose (krigagem/IDW das doses dos pontos) com a dose escrita em etiqueta em cada ponto.
 // O botão Superfície | Zonas no mapa alterna para as zonas por ponto (lembrado no navegador).
-let DOSE_VIS = (() => { try { return localStorage.getItem('ap_agro_dose_vis') === 'zonas' ? 'zonas' : 'superficie'; } catch (_) { return 'superficie'; } })();
+// sempre superfície (o Victor dispensou o modo Zonas nesses mapas em 22/12/2026); zonas só quando há menos de 2 pontos
+const DOSE_VIS = 'superficie';
 function renderFieldMap(colorFn, opts = {}){
   if (!GEO || !GEO.bbox) return renderFieldMapSvg(colorFn, opts);
   const d = opts.dose;
@@ -3758,7 +3759,6 @@ async function iniciarMapaLeaflet(id){
     d.innerHTML = `<div class="lf-satgrp"><button class="tr-chip" data-lf="sat" aria-pressed="${SAT_ON}" title="Passe o cursor para ajustar a transparência">Satélite</button>
       <label class="lf-opac">${reg.rotuloCamada || 'Zonas'} <input type="range" min="20" max="100" step="5" value="${Math.round(LF_OPAC * 100)}" aria-label="Opacidade das zonas"></label></div>
       ${grade ? `<button class="tr-chip" data-lf="info" aria-pressed="${LF_INFO}">Informações</button>` : ''}
-      ${reg.dose ? `<span class="lf-dosevis"><button class="tr-chip" data-lf="sup" aria-pressed="${DOSE_VIS === 'superficie'}" title="Superfície interpolada da dose">Superfície</button><button class="tr-chip" data-lf="zon" aria-pressed="${DOSE_VIS === 'zonas'}" title="Uma dose por zona de amostra">Zonas</button></span>` : ''}
       <button class="tr-chip" data-lf="ajustar">Enquadrar</button>`;
     L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
     d.querySelector('input').addEventListener('input', e => { LF_OPAC = +e.target.value / 100; camada.setOpacity(LF_OPAC); try { localStorage.setItem('ap_agro_lf_opac', LF_OPAC); } catch (_) {} });
@@ -3767,7 +3767,6 @@ async function iniciarMapaLeaflet(id){
       if (b.dataset.lf === 'sat') { SAT_ON = !SAT_ON; try { localStorage.setItem(SAT_KEY, SAT_ON ? '1' : '0'); } catch (_) {} renderPanel(); }
       if (b.dataset.lf === 'info') { LF_INFO = !LF_INFO; b.setAttribute('aria-pressed', LF_INFO); grade.classList.toggle('lf-info-off', !LF_INFO); setTimeout(() => { mapa.invalidateSize(); enquadrar(); }, 50); }
       if (b.dataset.lf === 'ajustar') enquadrar();
-      if (b.dataset.lf === 'sup' || b.dataset.lf === 'zon') { const v = b.dataset.lf === 'sup' ? 'superficie' : 'zonas'; if (v !== DOSE_VIS) { DOSE_VIS = v; try { localStorage.setItem('ap_agro_dose_vis', v); } catch (_) {} renderPanel(); } }
     });
     return d;
   } });
