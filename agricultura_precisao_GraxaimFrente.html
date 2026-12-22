@@ -3622,8 +3622,8 @@ function renderFieldMap(colorFn, opts = {}){
   if (d && Array.isArray(d.vals)) {
     const rotulos = DATA.samples.map((s, i) => { const v = d.vals[i]; return v === null || v === undefined || !Number.isFinite(+v) ? '—' : d.fmt(+v); });
     const sup = DOSE_VIS === 'superficie' ? doseSuperficie(d) : null;
-    if (sup) return registrarMapaLeaflet({ colorFn, svgInterno: sup.interno + zonasTransparentes(), rotulos, dose: true, doseEm: sup.em, doseFmt: d.fmt, rotuloCamada: 'Superfície' });
-    return registrarMapaLeaflet({ colorFn, rotulos, dose: true, doseFmt: d.fmt });
+    if (sup) return registrarMapaLeaflet({ colorFn, svgInterno: sup.interno + zonasTransparentes(), rotulos, dose: true, doseEm: sup.em, doseFmt: d.dica || d.fmt, rotuloCamada: 'Superfície' });
+    return registrarMapaLeaflet({ colorFn, rotulos, dose: true, doseFmt: d.dica || d.fmt });
   }
   return registrarMapaLeaflet({ colorFn });
 }
@@ -3631,14 +3631,22 @@ function doseSuperficie(d){
   if (typeof penGrade !== 'function' || !GEO.points) return null;
   const pts = []; GEO.points.forEach((p, i) => { const v = d.vals[i]; if (p && v !== null && v !== undefined && Number.isFinite(+v)) pts.push({ x: p[0], y: p[1], v: +v }); });
   if (pts.length < 3) return null;
-  const G = penGrade(pts), cv = document.createElement('canvas'); cv.width = G.cols; cv.height = G.rows;
-  const ctx = cv.getContext('2d'), img = ctx.createImageData(G.cols, G.rows), cache = new Map();
-  for (let k = 0; k < G.g.length; k++) { const v = G.g[k]; if (!Number.isFinite(v)) continue; const hex = d.cor(Math.max(0, v)); let c = cache.get(hex); if (!c) { c = hexRgb(hex); cache.set(hex, c); }
-    img.data[k * 4] = c[0]; img.data[k * 4 + 1] = c[1]; img.data[k * 4 + 2] = c[2]; img.data[k * 4 + 3] = 255; }
+  const G = d.grade || penGrade(pts);
+  // desenho 3× mais fino que a grade, com interpolação bilinear dos valores: bordas de classe e de cor suaves
+  const F = G.cols * G.rows > 90000 ? 2 : 3, W2 = (G.cols - 1) * F + 1, H2 = (G.rows - 1) * F + 1;
+  const cv = document.createElement('canvas'); cv.width = W2; cv.height = H2;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(W2, H2), cache = new Map(), corV = new Map();
+  for (let r2 = 0; r2 < H2; r2++) { const ry = r2 / F, r0 = Math.min(Math.floor(ry), G.rows - 2 < 0 ? 0 : G.rows - 2), fy = ry - r0, r1 = Math.min(r0 + 1, G.rows - 1);
+    for (let c2 = 0; c2 < W2; c2++) { const cx = c2 / F, c0 = Math.min(Math.floor(cx), G.cols - 2 < 0 ? 0 : G.cols - 2), fx = cx - c0, c1 = Math.min(c0 + 1, G.cols - 1);
+      const a = G.g[r0 * G.cols + c0], b = G.g[r0 * G.cols + c1], c = G.g[r1 * G.cols + c0], e = G.g[r1 * G.cols + c1];
+      const v = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + e * fx) * fy; if (!Number.isFinite(v)) continue;
+      const q = Math.round(Math.max(0, v) * 1000) / 1000; let hex = corV.get(q); if (hex === undefined) { hex = d.cor(q); if (corV.size < 50000) corV.set(q, hex); }
+      let rgb = cache.get(hex); if (!rgb) { rgb = hexRgb(hex); cache.set(hex, rgb); }
+      const k = (r2 * W2 + c2) * 4; img.data[k] = rgb[0]; img.data[k + 1] = rgb[1]; img.data[k + 2] = rgb[2]; img.data[k + 3] = 255; } }
   ctx.putImageData(img, 0, 0);
   const uid = 'ds' + (_lfSeq++), fieldD = 'M ' + GEO.field.map(p => p.join(',')).join(' L ') + ' Z';
   return { G, em: (x, y) => { const c = Math.round(x / G.passo), r = Math.round(y / G.passo); return c >= 0 && r >= 0 && c < G.cols && r < G.rows ? Math.max(0, G.g[r * G.cols + c]) : null; },
-    interno: `<defs><clipPath id="${uid}"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#${uid})"><image href="${cv.toDataURL('image/png')}" x="${-G.passo / 2}" y="${-G.passo / 2}" width="${G.cols * G.passo}" height="${G.rows * G.passo}" preserveAspectRatio="none"/></g>` };
+    interno: `<defs><clipPath id="${uid}"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#${uid})"><image href="${cv.toDataURL('image/png')}" x="${-G.passo / (2 * F)}" y="${-G.passo / (2 * F)}" width="${W2 * G.passo / F}" height="${H2 * G.passo / F}" preserveAspectRatio="none"/></g>` };
 }
 // zonas invisíveis por cima da superfície: continuam dando a dica de cada zona
 function zonasTransparentes(){
@@ -6554,6 +6562,22 @@ function fvGrade(attr, escala){
     em: (x, y) => { const c = Math.round(x / G.passo), r = Math.round(y / G.passo); return c >= 0 && r >= 0 && c < G.cols && r < G.rows ? G.g[r * G.cols + c] : null; },
     interno: uid => `<defs><clipPath id="${uid}"><path d="${fieldD}"/></clipPath></defs><g clip-path="url(#${uid})">${imagem}</g>` };
 }
+// classe de um valor qualquer pelas faixas do atributo (mesma regra do servidor, em main.py):
+// primeira classe v < sup; última v > sup da anterior; meio de inf a sup com o sup incluído e o vão até a faixa seguinte na de baixo
+const FV_LIM_CACHE = new WeakMap();
+function fvClasseValor(attr, v){
+  const lim = (DATA.limites || {})[attr]; if (!Array.isArray(lim) || !lim.length || v === null || v === undefined || !Number.isFinite(+v)) return null;
+  const r6 = x => x === null || x === undefined ? null : Math.round(x * 1e6) / 1e6, x = r6(+v);
+  let L = FV_LIM_CACHE.get(lim);
+  if (!L) { L = [...lim].map(l => ({ classe: l.classe, inf: r6(l.inf), sup: r6(l.sup) })).sort((a, b) => (a.inf === null ? -Infinity : a.inf) - (b.inf === null ? -Infinity : b.inf));
+    L.forEach((l, i) => { const nx = i + 1 < L.length ? L[i + 1].inf : null, pv = i > 0;
+      l.ub = nx === null ? null : !pv ? l.sup : Math.max(l.sup === null ? nx : l.sup, nx);
+      l.ubIncl = pv && nx !== null && l.sup !== null && l.sup >= nx; });
+    FV_LIM_CACHE.set(lim, L); }
+  for (let i = 0; i < L.length; i++) { const l = L[i], lb = i ? L[i - 1].ub : null, lbIncl = i ? !L[i - 1].ubIncl : false;
+    if ((lb === null || x > lb || (lbIncl && x === lb)) && (l.ub === null || x < l.ub || (l.ubIncl && x === l.ub))) return l.classe; }
+  return null;
+}
 const fvTemClasse = attr => DATA.samples.some(s => sampleClass(s, attr) !== null && sampleClass(s, attr) !== undefined);
 
 function panelMapaFV(){
@@ -6575,12 +6599,20 @@ function afterMapaFV(){
   const kpis = est ? `<div class="tr-kpis pn-kpis fv-kpis"><div><b>${fmt(est.media, dec)}</b><span>média</span></div><div><b>${fmt(est.dp, dec)}</b><span>D.P.</span></div><div><b>${fmt(100 * est.cv, 0)}%</b><span>C.V.</span></div></div>` : '';
   const tabela = `<table style="margin-top:12px"><thead><tr><th>Amostra</th><th class="num">Valor</th><th>${temCl ? 'Classe' : ''}</th></tr></thead><tbody>${sortedSamples().map(s => `<tr><td>#${escHtml(String(s.id))}</td><td class="num">${fmt(sampleValue(s, a), 2)}</td><td>${temCl ? `<span class="badge ${badgeClass(sampleClass(s, a))}">${sampleClass(s, a) || '—'}</span>` : ''}</td></tr>`).join('')}</tbody></table>`;
   if (modo === 'classe') {
-    const area = {}; let tot = 0; DATA.samples.forEach(s => { const c = sampleClass(s, a), h = +s.area_ha || 0; tot += h; if (c) area[c] = (area[c] || 0) + h; });
+    const area = {}; let tot = 0;
+    const lim = (DATA.limites || {})[a], temLim = Array.isArray(lim) && lim.length;
+    // superfície: teor interpolado (krigagem/IDW) pintado pela classe de cada célula; zonas: classe da amostra
+    const pts = []; GEO.points.forEach((p, i) => { const v = sampleValue(DATA.samples[i], a); if (p && typeof v === 'number' && Number.isFinite(v)) pts.push({ x: p[0], y: p[1], v }); });
+    const G = DOSE_VIS === 'superficie' && temLim && pts.length >= 3 && typeof penGrade === 'function' ? penGrade(pts) : null;
+    if (G) { const areaTal = (DATA.talhao && +DATA.talhao.area_ha) || DATA.samples.reduce((x, s) => x + (+s.area_ha || 0), 0); let n = 0; const cont = {};
+      for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) if (pontoNoPoligono(c * G.passo, r * G.passo, GEO.field)) { n++; const k = fvClasseValor(a, G.g[r * G.cols + c]); if (k) cont[k] = (cont[k] || 0) + 1; }
+      tot = areaTal; Object.entries(cont).forEach(([k, q]) => { area[k] = n ? areaTal * q / n : 0; }); }
+    else DATA.samples.forEach(s => { const c = sampleClass(s, a), h = +s.area_ha || 0; tot += h; if (c) area[c] = (area[c] || 0) + h; });
     const semCl = tot - Object.values(area).reduce((x, y) => x + y, 0);
-    const lim = (DATA.limites || {})[a];
-    el.innerHTML = renderFieldMap(s => CLASS_HEX[sampleClass(s, a)] || '#C9C4AF');
-    attachMapEvents(el, s => `#${s.id}: ${fmt(sampleValue(s, a), 2)} ${escHtml(un)} · ${sampleClass(s, a) || 'sem classe'}`);
-    leg.innerHTML = legendRow(CLASS_ORDER);
+    const corCl = v => CLASS_HEX[fvClasseValor(a, v)] || '#C9C4AF';
+    el.innerHTML = renderFieldMap(s => CLASS_HEX[sampleClass(s, a)] || '#C9C4AF', temLim ? { dose: { vals: vs, grade: G || undefined, cor: corCl, fmt: v => fmt(v, dec), dica: v => `${fmt(v, dec)} ${un} · ${fvClasseValor(a, v) || 'sem classe'}` } } : {});
+    attachMapEvents(el, s => `<b>Amostra ${escHtml(String(s.id))}</b>: ${fmt(sampleValue(s, a), dec)} ${escHtml(un)} · ${sampleClass(s, a) || 'sem classe'}`);
+    leg.innerHTML = legendRow(CLASS_ORDER) + (G ? `<p class="hint" style="margin:4px 0 0">Teor interpolado (${G.metodo === 'krigagem' ? 'krigagem ordinária' : 'IDW'}, ${pts.length} pontos) e classificado célula a célula; áreas por classe medidas na superfície.</p>` : '');
     side.innerHTML = `<h3>Selecionar atributo</h3>${seletor}
       <div class="fv-barras">${[...CLASS_ORDER].reverse().map(c => { const p = tot ? 100 * (area[c] || 0) / tot : 0; return `<div class="fv-barra"><span><i style="background:${CLASS_HEX[c]}"></i>${escHtml(c)}</span><b><em style="width:${p.toFixed(1)}%;background:${CLASS_HEX[c]}"></em></b><small>${fmt(p, 1)}% · ${fmt(area[c] || 0, 1)} ha</small></div>`; }).join('')}
         ${semCl > 0.05 ? `<div class="fv-barra"><span><i style="background:#C9C4AF"></i>Sem classe</span><b><em style="width:${(100 * semCl / tot).toFixed(1)}%;background:#C9C4AF"></em></b><small>${fmt(100 * semCl / tot, 1)}% · ${fmt(semCl, 1)} ha</small></div>` : ''}</div>
