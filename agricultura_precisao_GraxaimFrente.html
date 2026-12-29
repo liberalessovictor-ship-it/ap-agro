@@ -796,6 +796,49 @@
 .tr-copiar input{ min-width:180px; }
 .tr-safra-proj{ display:flex; align-items:center; gap:6px; font-size:12px; margin-left:auto; margin-right:10px; }
 .tr-safra-proj select{ padding:4px 6px; }
+/* hierarquia de usuários */
+.ac-oculto{ display:none !important; }
+.ac-perfil{ font-size:10.5px; color:var(--sidebar-ink-dim); margin-top:2px; }
+.ac-link{ background:none; border:none; padding:0; margin-top:4px; color:var(--sidebar-ink-dim); font-size:10.5px; text-decoration:underline; cursor:pointer; }
+.ac-modal{ position:fixed; inset:0; background:rgba(20,24,16,.55); display:flex; align-items:center; justify-content:center; z-index:5000; }
+.ac-card{ background:var(--card, #fff); border-radius:14px; padding:22px 24px; width:min(420px, 92vw); box-shadow:0 20px 60px rgba(0,0,0,.35); }
+.ac-card h3{ margin:0 0 6px; }
+.ac-msg{ color:#B03A2E; min-height:18px; font-size:13px; }
+.ac-toast{ position:fixed; left:50%; bottom:28px; transform:translate(-50%, 20px); background:#2B3324; color:#fff; padding:10px 16px; border-radius:10px; font-size:13px; opacity:0; pointer-events:none; transition:.25s; z-index:6000; max-width:80vw; }
+.ac-toast.on{ opacity:1; transform:translate(-50%, 0); }
+.ac-faixa{ background:#FFF6E0; border:1px solid #E8C877; color:#6B5310; border-radius:10px; padding:8px 12px; font-size:13px; margin-bottom:12px; }
+button.ac-trava{ opacity:.45; cursor:not-allowed; }
+.usr-top{ display:flex; justify-content:space-between; gap:16px; align-items:flex-start; flex-wrap:wrap; margin-bottom:14px; }
+.usr-top h3{ margin:0 0 4px; }
+.usr-grid{ display:grid; grid-template-columns:minmax(320px, 1fr) minmax(380px, 1.3fr); gap:14px; align-items:start; }
+@media (max-width:1100px){ .usr-grid{ grid-template-columns:1fr; } }
+.usr-tab{ width:100%; font-size:13px; margin-top:10px; }
+.usr-tab tbody tr{ cursor:pointer; }
+.usr-tab tbody tr:hover{ background:rgba(0,0,0,.03); }
+.usr-tab tbody tr.on{ background:#EEF3E6; }
+.usr-tab td{ vertical-align:top; padding:7px 6px; }
+.usr-inativo{ opacity:.55; }
+.usr-off{ background:#f3d9d6; color:#8A2A20; }
+.usr-ed-h{ display:flex; justify-content:space-between; align-items:center; }
+.usr-ed-h h3{ margin:0; }
+.usr-ativo{ display:flex; gap:6px; align-items:center; font-size:13px; }
+.usr-g2{ display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; margin-top:8px; }
+h4.usr-h{ margin:16px 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted, #6b6656); }
+.usr-prods{ max-height:220px; overflow:auto; border:1px solid var(--line, #E4E0D2); border-radius:8px; padding:4px 10px; margin-top:6px; }
+.usr-prods label{ display:block; padding:2px 0; }
+.usr-mat{ width:100%; font-size:13px; }
+.usr-mat th{ font-size:11px; text-transform:uppercase; color:var(--muted, #6b6656); font-weight:600; }
+.usr-mat td{ padding:4px 6px; border-bottom:1px solid var(--line, #EEEADF); }
+.usr-mat td.usr-rd{ text-align:center; width:76px; }
+.usr-mat tr.usr-g td{ background:#F4F2EA; font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.03em; }
+.usr-mat tr.usr-aj td{ background:#FFF6E0; }
+.usr-trava{ pointer-events:none; opacity:.6; }
+.usr-senha{ display:grid; gap:8px; background:#F4F2EA; border-radius:10px; padding:12px 14px; margin:10px 0; }
+.usr-senha small{ display:block; color:var(--muted, #6b6656); font-size:11px; text-transform:uppercase; }
+.usr-senha b.mono{ font-family:'IBM Plex Mono', monospace; font-size:18px; letter-spacing:.05em; }
+.usr-perfis-mini{ display:grid; gap:10px; margin-top:10px; }
+.usr-perfis-mini div{ border:1px solid var(--line, #E4E0D2); border-radius:10px; padding:8px 12px; }
+.usr-perfis-mini small{ display:block; }
 </style>
 </head>
 <body>
@@ -2578,6 +2621,7 @@ async function enviarLogin() {
     if (!resp.ok) { msg.textContent = j.detail || 'Erro ao entrar.'; return; }
     AUTH_TOKEN = j.access_token;
     USUARIO_ATUAL = j.usuario;
+    ACESSO.senhaLogin = j.trocar_senha ? senha : '';
     localStorage.setItem(TOKEN_KEY, AUTH_TOKEN);
     localStorage.setItem(USUARIO_KEY, JSON.stringify(USUARIO_ATUAL));
     mostrarApp();
@@ -2587,7 +2631,7 @@ async function enviarLogin() {
 }
 
 function fazerLogout(mensagem) {
-  AUTH_TOKEN = null; USUARIO_ATUAL = null;
+  AUTH_TOKEN = null; USUARIO_ATUAL = null; ACESSO.eu = null; ACESSO.senhaLogin = '';
   localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USUARIO_KEY);
   document.getElementById('shell').style.display = 'none';
   document.getElementById('loginScreen').style.display = 'flex';
@@ -2601,7 +2645,7 @@ function mostrarApp() {
   document.getElementById('shell').style.display = 'flex';
   const el = document.getElementById('usuarioLogado');
   if (el && USUARIO_ATUAL) el.innerHTML = `<div style="font-size:12px;color:var(--sidebar-ink);">${USUARIO_ATUAL.nome}</div><div style="font-size:10.5px;color:var(--sidebar-ink-dim);">${USUARIO_ATUAL.email}</div>`;
-  boot();
+  acessoEntrar(boot);
 }
 
 async function resolveTalhaoId() {
@@ -2744,6 +2788,7 @@ const ICONES = {
   propriedade:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
   cadastro:'<path d="M9 3h6"/><path d="M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 15h9"/>',
   sementes:'<path d="M12 21c0-5 0-8-4-11"/><path d="M12 14c0-3 1.5-5 5-6"/><path d="M8 10c-3 0-5-2-5-5 3 0 5 2 5 5z"/><path d="M17 8c0-3 2-5 4-5 0 3-1 5-4 5z"/><path d="M4 21h16"/>',
+  usuarios:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2c3 .2 5.5 2.6 5.5 5.8"/>',
   equacoes:'<path d="M4 5h7M7.5 1.5v7"/><path d="M4 17h7"/><path d="M14 4l6 6M20 4l-6 6"/><path d="M14 16h6M14 20h6"/>',
   cadastros:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M9 10h6M9 14h6M9 18h3"/>',
   cs_semeadura:'<path d="M3 7c3-2 6 2 9 0s6-2 9 0"/><path d="M3 12c3-2 6 2 9 0s6-2 9 0" stroke-dasharray="2 2.2"/><path d="M3 17c3-2 6 2 9 0s6-2 9 0" stroke-dasharray="2 2.2"/><circle cx="6" cy="20.5" r=".6"/><circle cx="12" cy="20.5" r=".6"/><circle cx="18" cy="20.5" r=".6"/>',
@@ -2777,6 +2822,7 @@ const MODULOS = [
   {id:'propriedade', g:'ap', t:'Mapa dos Talhões', d:'Todos os talhões do produtor juntos, na posição real.'},
   {id:'cadastro', g:'ap', t:'Safras e Amostras', d:'Cadastro de safras e importação das análises de solo do talhão.'},
   {id:'cadastros', g:'base', t:'Cadastros básicos', d:'Safras, culturas e cultivares, fertilizantes e corretivos: cadastre uma vez e só selecione.'},
+  {id:'usuarios', g:'base', t:'Usuários e permissões', d:'Cadastre a equipe, produtores clientes e consultores; perfis, produtores liberados e o que cada um pode ver ou editar.'},
   {id:'equacoes', g:'base', t:'Equações de cálculo', d:'As contas da calagem e dos diagnósticos (P, K, S e B) e os pesos dos fatores da taxa variável de sementes, com a possibilidade de alterá-los.'},
   {id:'manejo', g:'top', t:'Manejo', d:'Operações do talhão: semeadura, adubação, pulverização e colheita, com as informações técnicas.'},
   {id:'fs_compactacao', g:'fs', t:'Compactação', d:'Penetrometria: resistência à penetração por camada, camada crítica e indicação de manejo.'},
@@ -2806,7 +2852,7 @@ const AP_GRUPOS = [
   ['Recomendações', ['calagem', 'npk', 'fertilizantes']],
   ['Prescrição', ['taxavariavel', 'sementes', 'economico', 'exportacao']],
   ['Talhões e safras', ['safras', 'propriedade', 'cadastro']],
-  ['Configuração', ['cadastros', 'equacoes']],
+  ['Configuração', ['cadastros', 'equacoes', 'usuarios']],
 ];
 const AP_IDS = AP_GRUPOS.flatMap(g => g[1]);
 const FS_GRUPOS = [['Física do solo', ['fs_compactacao', 'fs_textura', 'fs_densidade', 'fs_agua']], ['Dados', ['fs_dados']]];
@@ -2821,7 +2867,7 @@ const MENUS_DROP = { ap: ['tbAp', 'Agricultura de Precisão', 'Fertilidade, reco
 const MENU_DE = id => Object.keys(MENUS_DROP).find(k => MENUS_DROP[k][4].some(g => g[1].includes(id)));
 function toolbarHtml(){
   const apOn = AP_IDS.includes(state.tab);
-  const item = id => { const m = MOD[id], ok = DATA || id === 'cadastros' || id === 'equacoes';
+  const item = id => { const m = MOD[id], ok = DATA || id === 'cadastros' || id === 'equacoes' || id === 'usuarios';
     return `<button role="menuitem" class="tb-item ${id===state.tab?'on':''}" data-tab="${id}" ${ok?'':'disabled'}>${ico(id)}<span><b>${escHtml(m.t)}</b><small>${escHtml(m.d)}</small></span></button>`; };
   const drop = k => { const [id, tit, desc, icone, grupos] = MENUS_DROP[k], on = MENU_DE(state.tab) === k;
       return `<div class="tb-menuwrap">
@@ -2861,7 +2907,8 @@ document.addEventListener('keydown', e => {
 
 function setTab(tab){
   if (!PANEL_FN[tab]) tab = 'inicio';
-  if (!DATA && tab !== 'inicio' && tab !== 'cadastros' && tab !== 'equacoes' && !((tab === 'painel' || tab === 'relatorios') && painelDisponivel())) tab = 'inicio';
+  if (typeof acTab === 'function' && acTab(tab) === 0) { if (typeof acToast === 'function' && tab !== 'inicio') acToast('Seu perfil não tem acesso a este módulo.'); tab = 'inicio'; }
+  if (!DATA && tab !== 'inicio' && tab !== 'cadastros' && tab !== 'equacoes' && tab !== 'usuarios' && !((tab === 'painel' || tab === 'relatorios') && painelDisponivel())) tab = 'inicio';
   state.tab = tab;
   const tb = document.getElementById('tbTools'); if (tb) tb.innerHTML = toolbarHtml();
   renderCrumb();
@@ -3106,7 +3153,7 @@ function renderCrumb(){
   const c = CURRENT_TALHAO_ID && DATA ? navCaminho('talhao', CURRENT_TALHAO_ID) : null;
   const mod = MOD[state.tab];
   el.innerHTML = c ? `<span>${escHtml(c.p.nome)}</span>${ico('seta','cr-s')}<span>${escHtml(c.f.nome)}</span>${ico('seta','cr-s')}<button class="cr-tal" data-tab="inicio" data-tip="Início do talhão" data-tip-desc="Volta às caixas de módulos deste talhão.">${escHtml(c.t.nome)}</button>${mod && state.tab!=='inicio' ? `<em>· ${escHtml(MENU_DE(state.tab) ? MENUS_DROP[MENU_DE(state.tab)][1] + ' › ' : '')}${escHtml(mod.t)}</em>` : ''}`
-    : (state.tab === 'cadastros' ? `<b>Cadastros básicos</b>` : state.tab === 'equacoes' ? `<b>Equações de cálculo</b>` : (state.tab === 'painel' && painelCtx().p) ? `<span>${escHtml(painelCtx().p.nome)}</span>${painelCtx().f ? ico('seta','cr-s') + `<b>${escHtml(painelCtx().f.nome)}</b>` : ''}<em>· Dashboard</em>` : `<span>Selecione um talhão na lista</span>`);
+    : (state.tab === 'cadastros' ? `<b>Cadastros básicos</b>` : state.tab === 'equacoes' ? `<b>Equações de cálculo</b>` : state.tab === 'usuarios' ? `<b>Usuários e permissões</b>` : (state.tab === 'painel' && painelCtx().p) ? `<span>${escHtml(painelCtx().p.nome)}</span>${painelCtx().f ? ico('seta','cr-s') + `<b>${escHtml(painelCtx().f.nome)}</b>` : ''}<em>· Dashboard</em>` : `<span>Selecione um talhão na lista</span>`);
 }
 function renderContext(){
   const el = document.getElementById('contextPill'); if (!el) return;
@@ -3151,7 +3198,7 @@ function panelInicio(){
     <section class="hub-box hub-cs"><header>${ico('terracos')}<div><h3>Conservação do solo</h3><p>Terraços e semeadura em nível a partir do modelo digital do terreno do talhão.</p></div></header>
       <div class="hub-mods">${tile(MOD.terracos)}${tile(MOD.cs_semeadura)}</div><div id="hubTerr" class="hint" style="margin-top:10px"></div></section>
     <section class="hub-box hub-base"><header>${ico('cadastros')}<div><h3>Cadastros básicos</h3><p>Cadastre uma vez e só selecione nos talhões e módulos.</p></div></header>
-      <div class="hub-mods">${tile(MOD.cadastros)}${tile(MOD.equacoes)}</div><div class="hint" style="margin-top:10px">${CAD.erro ? 'Cadastros ainda não disponíveis no banco.' : `${CAD.safras.length} safra(s) · ${CAD.culturas.length} cultura(s) · ${CAD.insumos.filter(i=>i.tipo==='fertilizante').length} fertilizante(s) · ${CAD.insumos.filter(i=>i.tipo==='corretivo').length} corretivo(s)`}</div></section></div>
+      <div class="hub-mods">${tile(MOD.cadastros)}${tile(MOD.equacoes)}${tile(MOD.usuarios)}</div><div class="hint" style="margin-top:10px">${CAD.erro ? 'Cadastros ainda não disponíveis no banco.' : `${CAD.safras.length} safra(s) · ${CAD.culturas.length} cultura(s) · ${CAD.insumos.filter(i=>i.tipo==='fertilizante').length} fertilizante(s) · ${CAD.insumos.filter(i=>i.tipo==='corretivo').length} corretivo(s)`}</div></section></div>
   </div>`;
 }
 async function afterInicio(){
@@ -3658,14 +3705,20 @@ function doseSuperficie(d){
   if (d.classe) {
     const cls = pts.map(p => d.classe(p.v)), chaves = [...new Set(cls)], peso = chaves.map(k => { const a = new Float32Array(N); for (let q = 0; q < N; q++) a[q] = cls[viz[q]] === k ? 1 : 0; return borrar(a); });
     // classe vencedora e a segunda: perto da fronteira as duas cores se misturam numa faixa estreita (borda sem serrilhado)
-    const vence = new Int16Array(N), seg = new Int16Array(N), marg = new Float32Array(N);
+    const vence = new Int16Array(N), seg = new Int16Array(N), marg = new Float32Array(N); const eps = 0.04;
     const kz = cls.map(c => chaves.indexOf(c)), BONUS = 0, P = (k, q) => peso[k][q] + (k === kz[viz[q]] ? BONUS : 0);
     for (let q = 0; q < N; q++) { let b = 0, b2 = -1; for (let k = 1; k < chaves.length; k++) { if (P(k, q) > P(b, q)) { b2 = b; b = k; } else if (b2 < 0 || P(k, q) > P(b2, q)) b2 = k; }
       vence[q] = b; seg[q] = b2 < 0 ? b : b2; marg[q] = b2 < 0 ? 1 : P(b, q) - P(b2, q); }
-    // em volta de cada ponto amostral a classe é sempre a da amostra
-    pts.forEach((p, k) => { const c0 = Math.floor(p.x / passo), r0 = Math.floor(p.y / passo), R = Math.max(2, Math.round(nn[Math.floor(nn.length / 2)] * 0.18 / passo));
-      for (let r = r0 - R; r <= r0 + R; r++) for (let c = c0 - R; c <= c0 + R; c++) if (r >= 0 && c >= 0 && r < rows && c < cols && (r - r0) ** 2 + (c - c0) ** 2 <= R * R) { const q = r * cols + c; vence[q] = kz[k]; marg[q] = 1; } });
-    const corK = d.corClasse || (k => CLASS_HEX[k] || '#C9C4AF'), rgbK = chaves.map(k => hexRgb(corK(k))), eps = 0.04;
+    // amostra isolada cuja classe o arredondamento apagaria (ex.: um Alto no meio de Muito Alto): a zona dela volta
+    // inteira, com o próprio contorno arredondado (desfoque só da zona e corte na metade do pico) — sem círculo no ponto
+    pts.forEach((p, k) => { const c0 = Math.min(cols - 1, Math.max(0, Math.floor(p.x / passo))), r0 = Math.min(rows - 1, Math.max(0, Math.floor(p.y / passo))), q0 = r0 * cols + c0;
+      if (vence[q0] === kz[k]) return;
+      const B = new Float32Array(N); for (let q = 0; q < N; q++) B[q] = viz[q] === k ? 1 : 0; borrar(B);
+      let m = 0; for (let q = 0; q < N; q++) if (viz[q] === k && B[q] > m) m = B[q];
+      const lim = 0.5 * m, bw = Math.max(0.02, 0.15 * m);
+      for (let q = 0; q < N; q++) { const t = B[q] - lim; if (t >= bw) { vence[q] = kz[k]; marg[q] = 1; }
+        else if (t > -bw) { if (t >= 0) { seg[q] = vence[q]; vence[q] = kz[k]; } else seg[q] = kz[k]; marg[q] = eps * Math.abs(t) / bw; } } });
+    const corK = d.corClasse || (k => CLASS_HEX[k] || '#C9C4AF'), rgbK = chaves.map(k => hexRgb(corK(k)));
     corCel = q => { const a = rgbK[vence[q]], m = marg[q]; if (m >= eps) return a; const b = rgbK[seg[q]], t = 0.5 + 0.5 * m / eps;
       return [Math.round(a[0] * t + b[0] * (1 - t)), Math.round(a[1] * t + b[1] * (1 - t)), Math.round(a[2] * t + b[2] * (1 - t))]; };
     em = (x, y) => { const c = Math.floor(x / passo), r = Math.floor(y / passo); return c >= 0 && r >= 0 && c < cols && r < rows ? { classe: chaves[vence[r * cols + c]], v: pts[viz[r * cols + c]].v } : null; };
@@ -8128,6 +8181,280 @@ function tvsSvgRelatorio(x){
 }
 const TVS_PANELS = { sementes: { render: panelSementes, after: afterSementes } };
 
+/* ================= HIERARQUIA DE USUÁRIOS — ACESSO NA TELA =================
+   O servidor é quem garante o acesso (guarda_acesso em main.py). Aqui a tela acompanha:
+   - carrega /auth/eu ao entrar; senha provisória → troca obrigatória antes de abrir o app;
+   - esconde menus, blocos e botões de módulos sem acesso ('nenhum');
+   - módulo só para ver: faixa "Somente visualização" e botões de alteração desativados;
+   - Configuração › Usuários e permissões: usuários, perfis, alcance por produtor e senha provisória. */
+const ACESSO = { eu: null, senhaLogin: '' };
+const TAB_MODULO = {
+  painel: 'dashboard', dashboard: 'fertilidade', mapa: 'fertilidade', safras: 'fertilidade', propriedade: 'fertilidade', relevo: 'relevo',
+  calagem: 'recomendacoes', npk: 'recomendacoes', fertilizantes: 'recomendacoes',
+  taxavariavel: 'prescricao', sementes: 'prescricao', economico: 'prescricao', exportacao: 'prescricao',
+  cadastro: 'amostras', cadastros: 'cadastros_basicos', equacoes: 'configuracoes', usuarios: 'usuarios',
+  fs_compactacao: 'fisica', fs_textura: 'fisica', fs_densidade: 'fisica', fs_agua: 'fisica', fs_dados: 'fisica',
+  bs_bioas: 'biologia', bs_biomassa: 'biologia', bs_carbono: 'biologia', bs_campo: 'biologia', bs_dados: 'biologia',
+  mo_ndvi: 'monitoramento', mo_colheita: 'monitoramento', mo_foliar: 'monitoramento',
+  manejo: 'manejo', terracos: 'conservacao', cs_semeadura: 'conservacao', comparar: 'comparar', relatorios: 'relatorios',
+};
+const AC_NIVEL = { nenhum: 0, ver: 1, editar: 2 };
+function acNivel(mod){ const e = ACESSO.eu; if (!e || e.dono || !mod) return 2; return AC_NIVEL[(e.permissoes || {})[mod] || 'nenhum'] || 0; }
+const pode = (mod, nivel = 'ver') => acNivel(mod) >= AC_NIVEL[nivel];
+const acTab = tab => TAB_MODULO[tab] ? acNivel(TAB_MODULO[tab]) : 2;
+
+async function acessoEntrar(seguir){
+  try { const r = await fetch(`${API_BASE}/auth/eu`); if (r.ok) ACESSO.eu = await r.json(); } catch (_) {}
+  acessoUsuarioBox();
+  if (ACESSO.eu && ACESSO.eu.trocar_senha) return acTrocarSenha(true, seguir);
+  seguir();
+}
+function acessoUsuarioBox(){
+  const el = document.getElementById('usuarioLogado'), e = ACESSO.eu; if (!el || !USUARIO_ATUAL) return;
+  el.innerHTML = `<div style="font-size:12px;color:var(--sidebar-ink);">${escHtml(USUARIO_ATUAL.nome)}</div><div style="font-size:10.5px;color:var(--sidebar-ink-dim);">${escHtml(USUARIO_ATUAL.email)}</div>
+    ${e ? `<div class="ac-perfil">${e.dono ? 'Administrador da conta' : escHtml(e.perfil || '') + (e.conta_nome ? ' · conta de ' + escHtml(e.conta_nome) : '')}</div>` : ''}
+    <button class="ac-link" onclick="acTrocarSenha(false)">Trocar senha</button>`;
+}
+
+/* ---------- troca de senha (obrigatória no primeiro acesso) ---------- */
+function acTrocarSenha(obrigatoria, seguir){
+  document.getElementById('acModal')?.remove();
+  const temp = obrigatoria && ACESSO.senhaLogin;
+  const d = document.createElement('div'); d.id = 'acModal'; d.className = 'ac-modal';
+  d.innerHTML = `<form class="ac-card" id="acSenhaForm">
+    <h3>${obrigatoria ? 'Crie a sua senha' : 'Trocar senha'}</h3>
+    <p class="hint">${obrigatoria ? 'Você entrou com uma senha provisória. Escolha uma senha sua para continuar.' : 'Informe a senha atual e a nova.'}</p>
+    ${temp ? '' : '<div class="field"><label>Senha atual</label><input type="password" id="acAtual" autocomplete="current-password" required></div>'}
+    <div class="field"><label>Nova senha (mín. 6 caracteres)</label><input type="password" id="acNova" autocomplete="new-password" minlength="6" required></div>
+    <div class="field"><label>Repita a nova senha</label><input type="password" id="acNova2" autocomplete="new-password" minlength="6" required></div>
+    <p class="ac-msg" id="acSenhaMsg"></p>
+    <div class="tr-btns"><button class="btn" type="submit">Salvar senha</button>${obrigatoria ? '<button class="btn ghost" type="button" id="acSair">Sair</button>' : '<button class="btn ghost" type="button" id="acFechar">Cancelar</button>'}</div></form>`;
+  document.body.appendChild(d);
+  (document.getElementById(temp ? 'acNova' : 'acAtual')).focus();
+  document.getElementById('acSair')?.addEventListener('click', () => { d.remove(); fazerLogout(); });
+  document.getElementById('acFechar')?.addEventListener('click', () => d.remove());
+  document.getElementById('acSenhaForm').onsubmit = async ev => {
+    ev.preventDefault();
+    const msg = document.getElementById('acSenhaMsg'), nova = document.getElementById('acNova').value, n2 = document.getElementById('acNova2').value;
+    if (nova !== n2) { msg.textContent = 'As duas senhas não são iguais.'; return; }
+    msg.textContent = 'Salvando…';
+    try {
+      const r = await fetch(`${API_BASE}/auth/trocar-senha`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senha_atual: temp || document.getElementById('acAtual').value, nova }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { msg.textContent = j.detail || 'Não foi possível trocar a senha.'; return; }
+      ACESSO.senhaLogin = ''; if (ACESSO.eu) ACESSO.eu.trocar_senha = false; d.remove();
+      acToast('Senha alterada.');
+      if (seguir) seguir();
+    } catch (e) { msg.textContent = 'Falha: ' + e.message; }
+  };
+}
+
+/* ---------- aviso rápido ---------- */
+function acToast(t){
+  let el = document.getElementById('acToast'); if (!el) { el = document.createElement('div'); el.id = 'acToast'; el.className = 'ac-toast'; document.body.appendChild(el); }
+  el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 4500);
+}
+// recusa do servidor (403) em alteração vira aviso na tela
+(() => { const f0 = window.fetch; window.fetch = async function(url, opts = {}){ const r = await f0(url, opts);
+  if (r.status === 403 && typeof url === 'string' && url.startsWith(API_BASE) && !url.includes('/auth/')) {
+    r.clone().json().then(j => acToast(j.detail || 'Seu usuário não tem permissão para isso.')).catch(() => acToast('Seu usuário não tem permissão para isso.')); }
+  return r; }; })();
+
+/* ---------- esconder o que o perfil não acessa e travar alterações ---------- */
+const AC_RE_EDITAR = /^(\+|salvar|excluir|criar|novo|nova|adicionar|importar|enviar|registrar|lançar|copiar p|gerar zonas|baixar selecionadas|aplicar|desenhar|substituir|remover|apagar|cadastrar|subir|carregar|ler o pdf|ler pdf|processar|confirmar|duplicar|renomear|limpar|definir|usar os pesos|voltar ao padrão|mover|marcar|recalcular e salvar)/i;
+const AC_RE_PALAVRA = /\b(registrar|editar|excluir|salvar|adicionar|importar|lançar|cadastrar|remover|apagar|enviar arquivo|subir arquivo)\b/i;
+let _acAgendado = false;
+function acessoAplicar(){
+  _acAgendado = false;
+  const e = ACESSO.eu; if (!e || e.dono) { document.body.classList.remove('ac-ver'); document.getElementById('acFaixa')?.remove(); return; }
+  document.querySelectorAll('[data-tab]').forEach(el => { const nv = acTab(el.dataset.tab); el.classList.toggle('ac-oculto', nv === 0); });
+  document.querySelectorAll('.hub-box').forEach(b => { const its = b.querySelectorAll('[data-tab]'); if (its.length) b.classList.toggle('ac-oculto', ![...its].some(x => !x.classList.contains('ac-oculto'))); });
+  document.querySelectorAll('.tb-grp').forEach(b => { const its = b.querySelectorAll('[data-tab]'); if (its.length) b.classList.toggle('ac-oculto', ![...its].some(x => !x.classList.contains('ac-oculto'))); });
+  document.querySelectorAll('.tb-menuwrap').forEach(w => { const its = w.querySelectorAll('.tb-drop [data-tab]'); if (its.length) w.classList.toggle('ac-oculto', ![...its].some(x => !x.classList.contains('ac-oculto'))); });
+  // lista lateral: sem edição de cadastro, sem Adicionar / Editar / Excluir
+  const cad = pode('cadastro', 'editar');
+  ['nvAdd', 'nvEdit', 'nvDel'].forEach(id => { const b = document.getElementById(id); if (b) (id === 'nvAdd' ? b.closest('.nv-addwrap') : b).classList.toggle('ac-oculto', !cad); });
+  document.querySelectorAll('.nv-add, [data-novo]').forEach(b => b.classList.toggle('ac-oculto', !cad));
+  // módulo aberto só para ver
+  const nv = acTab(state.tab), so = nv === 1 && !['relatorios', 'comparar'].includes(state.tab);
+  document.body.classList.toggle('ac-ver', so);
+  const painel = document.getElementById('panels');
+  let fx = document.getElementById('acFaixa');
+  if (so && painel) {
+    if (!fx) { fx = document.createElement('div'); fx.id = 'acFaixa'; fx.className = 'ac-faixa'; }
+    fx.innerHTML = `<b>Somente visualização</b> — o seu perfil (${escHtml(e.perfil || '')}) permite ver este módulo, sem alterar.`;
+    if (painel.firstChild !== fx) painel.insertBefore(fx, painel.firstChild);
+    painel.querySelectorAll('button, input[type=file]').forEach(b => {
+      if (b.closest('.lf-ctrl, .leaflet-control, .tabs-sub, .tr-seg, .rl-abas, .tvs-ver, [data-lf]')) return;
+      const t = (b.innerText || b.textContent || '').replace(/\s+/g, ' ').trim();
+      if ((b.type === 'file' || AC_RE_EDITAR.test(t) || AC_RE_PALAVRA.test(t) || b.classList.contains('tr-dan') || b.dataset.del || b.dataset.sdel || b.dataset.eqAcao === 'salvar') && !b.disabled) { b.disabled = true; b.classList.add('ac-trava'); b.title = 'Seu perfil permite só visualizar este módulo.'; }
+    });
+  } else if (fx) fx.remove();
+}
+new MutationObserver(() => { if (!_acAgendado && ACESSO.eu && !ACESSO.eu.dono) { _acAgendado = true; requestAnimationFrame(acessoAplicar); } })
+  .observe(document.documentElement, { childList: true, subtree: true });
+
+/* ================= Configuração › Usuários e permissões ================= */
+const USR = { dados: null, aba: 'usuarios', sel: null, rasc: null, perfSel: null, perfRasc: null, msg: '', senha: null, busca: '' };
+function panelUsuarios(){ return '<div id="usrRoot"><div class="card"><p class="hint">Carregando usuários…</p></div></div>'; }
+async function afterUsuarios(){
+  try { USR.dados = await cadReq('GET', '/conta'); USR.erro = ''; } catch (e) { USR.dados = null; USR.erro = e.message; }
+  usrRender();
+}
+const usrPerfil = id => (USR.dados.perfis || []).find(p => p.id === id);
+const usrNivelLbl = { nenhum: 'Sem acesso', ver: 'Ver', editar: 'Editar' };
+function usrEfetivo(u){ const p = usrPerfil(u.perfil_id); const base = {}; USR.dados.modulos.forEach(m => base[m.chave] = 'nenhum'); return { ...base, ...((p && p.permissoes) || {}), ...(u.permissoes || {}) }; }
+function usrResumoPerm(perm){ const ed = Object.values(perm).filter(v => v === 'editar').length, ve = Object.values(perm).filter(v => v === 'ver').length; return `${ed} editar · ${ve} ver`; }
+function usrRender(){
+  const root = document.getElementById('usrRoot'); if (!root) return;
+  if (!USR.dados) { root.innerHTML = `<div class="card"><h3>Usuários e permissões</h3><div class="note">${escHtml(USR.erro || 'Sem acesso.')}</div></div>`; return; }
+  const D = USR.dados;
+  root.innerHTML = `<div class="usr-top card"><div><h3>Usuários e permissões</h3><p class="hint">Cadastre a equipe, os produtores clientes e consultores, escolha o perfil, os produtores que cada um acessa e ajuste módulo a módulo (sem acesso, só ver ou editar).</p></div>
+      <div class="tabs-sub usr-abas"><button data-usr-aba="usuarios" class="${USR.aba === 'usuarios' ? 'active' : ''}">Usuários (${D.usuarios.length})</button><button data-usr-aba="perfis" class="${USR.aba === 'perfis' ? 'active' : ''}">Perfis (${D.perfis.length})</button></div></div>
+    <div class="usr-grid">${USR.aba === 'usuarios' ? usrListaHtml() + usrEditorHtml() : usrPerfisHtml() + usrPerfilEditorHtml()}</div>`;
+  usrLigar(root);
+}
+function usrListaHtml(){
+  const D = USR.dados, q = USR.busca.trim().toLowerCase(), fmtD = x => x ? new Date(x).toLocaleDateString('pt-BR') : 'nunca';
+  const lst = D.usuarios.filter(u => !q || (u.nome + ' ' + u.email).toLowerCase().includes(q));
+  return `<div class="card usr-lista"><div class="row" style="gap:8px;align-items:center"><input type="search" id="usrBusca" placeholder="Buscar nome ou e-mail" value="${escHtml(USR.busca)}" style="flex:1"><button class="btn" data-usr-novo="1">+ Novo usuário</button></div>
+    <table class="usr-tab"><thead><tr><th>Usuário</th><th>Perfil</th><th>Produtores</th><th>Último acesso</th></tr></thead><tbody>
+    ${lst.map(u => { const p = usrPerfil(u.perfil_id), aj = Object.keys(u.permissoes || {}).length;
+      return `<tr data-usr-sel="${u.id}" class="${USR.sel === u.id ? 'on' : ''} ${u.ativo === false ? 'usr-inativo' : ''}"><td><b>${escHtml(u.nome)}</b>${u.id === D.eu ? ' <small class="tag">você</small>' : ''}<br><small>${escHtml(u.email)}</small></td>
+        <td>${u.dono ? '<span class="tag">Dono da conta</span>' : escHtml(p ? p.nome : 'Personalizado')}${aj ? ` <small class="hint">+${aj} ajuste(s)</small>` : ''}${u.ativo === false ? ' <span class="tag usr-off">desativado</span>' : u.trocar_senha ? ' <small class="hint">aguardando 1º acesso</small>' : ''}</td>
+        <td>${u.dono || u.escopo === 'todos' ? 'Todos' : `${(u.produtores || []).length} de ${D.produtores.length}`}</td><td>${fmtD(u.ultimo_acesso)}</td></tr>`; }).join('')}
+    </tbody></table></div>`;
+}
+function usrMatriz(perm, base, prefixo){
+  const D = USR.dados, grupos = [...new Set(D.modulos.map(m => m.grupo))];
+  return `<table class="usr-mat"><thead><tr><th>Módulo</th><th>Sem acesso</th><th>Ver</th><th>Editar</th>${base ? '<th></th>' : ''}</tr></thead><tbody>
+    ${grupos.map(g => `<tr class="usr-g"><td colspan="${base ? 5 : 4}">${escHtml(g)}</td></tr>` + D.modulos.filter(m => m.grupo === g).map(m => {
+      const v = perm[m.chave] || 'nenhum', aj = base && base[m.chave] !== undefined && perm[m.chave] !== base[m.chave];
+      return `<tr class="${aj ? 'usr-aj' : ''}"><td title="${escHtml(m.descricao)}"><b>${escHtml(m.nome)}</b><br><small class="hint">${escHtml(m.descricao)}</small></td>
+        ${['nenhum', 'ver', 'editar'].map(n => `<td class="usr-rd"><input type="radio" name="${prefixo}_${m.chave}" value="${n}" data-usr-perm="${m.chave}" ${v === n ? 'checked' : ''} aria-label="${escHtml(m.nome)}: ${usrNivelLbl[n]}"></td>`).join('')}
+        ${base ? `<td>${aj ? `<button class="btn ghost cad-mini" data-usr-volta="${m.chave}" title="Voltar ao que o perfil define (${usrNivelLbl[base[m.chave]]})">perfil</button>` : ''}</td>` : ''}</tr>`; }).join('')).join('')}
+    </tbody></table>`;
+}
+function usrEditorHtml(){
+  const D = USR.dados, R = USR.rasc;
+  if (USR.senha) return `<div class="card usr-ed"><h3>Acesso criado</h3><p>Envie ao usuário (WhatsApp ou e-mail):</p>
+    <div class="usr-senha"><div><small>Endereço</small><b>${escHtml(location.origin + location.pathname)}</b></div><div><small>E-mail</small><b>${escHtml(USR.senha.email)}</b></div><div><small>Senha provisória</small><b class="mono">${escHtml(USR.senha.senha)}</b></div></div>
+    <div class="tr-btns"><button class="btn" data-usr-copiar="1">Copiar mensagem</button><button class="btn ghost" data-usr-ok="1">Concluir</button></div>
+    <p class="hint">No primeiro acesso o sistema pede que a pessoa crie a própria senha. Esta senha provisória não aparece de novo — se perder, gere outra.</p></div>`;
+  if (!R) return `<div class="card usr-ed"><p class="hint">Selecione um usuário na lista ou cadastre um novo.</p>
+    <div class="usr-perfis-mini">${D.perfis.map(p => `<div><b>${escHtml(p.nome)}</b><small>${escHtml(p.descricao || '')}</small><small class="hint">${usrResumoPerm(p.permissoes || {})} · ${p.escopo_padrao === 'todos' ? 'todos os produtores' : 'produtores escolhidos'}</small></div>`).join('')}</div></div>`;
+  const dono = R.dono, p = usrPerfil(R.perfil_id), base = p ? { ...Object.fromEntries(D.modulos.map(m => [m.chave, 'nenhum'])), ...(p.permissoes || {}) } : null;
+  const ef = dono ? Object.fromEntries(D.modulos.map(m => [m.chave, 'editar'])) : { ...Object.fromEntries(D.modulos.map(m => [m.chave, 'nenhum'])), ...(base || {}), ...(R.permissoes || {}) };
+  const eu = R.id === D.eu, sel = new Set(R.produtores || []);
+  return `<div class="card usr-ed"><div class="usr-ed-h"><h3>${R.id ? escHtml(R.nome || 'Usuário') : 'Novo usuário'}</h3>${R.id && !dono ? `<label class="usr-ativo"><input type="checkbox" data-usr-campo="ativo" ${R.ativo !== false ? 'checked' : ''} ${eu ? 'disabled' : ''}> Ativo</label>` : ''}</div>
+    <div class="usr-g2"><div class="field"><label>Nome</label><input type="text" data-usr-campo="nome" value="${escHtml(R.nome || '')}"></div>
+      <div class="field"><label>E-mail (login)</label><input type="text" inputmode="email" autocomplete="off" data-usr-campo="email" value="${escHtml(R.email || '')}" ${dono ? 'disabled' : ''}></div></div>
+    ${dono ? '<div class="note">Dono da conta: acesso total a todos os produtores e módulos.</div>' : `
+    <div class="usr-g2"><div class="field"><label>Perfil</label><select data-usr-campo="perfil_id" ${eu ? 'disabled' : ''}>${D.perfis.map(x => `<option value="${x.id}" ${x.id === R.perfil_id ? 'selected' : ''}>${escHtml(x.nome)}</option>`).join('')}<option value="" ${!R.perfil_id ? 'selected' : ''}>Personalizado (sem perfil)</option></select>${p ? `<small class="hint">${escHtml(p.descricao || '')}</small>` : ''}</div>
+      <div class="field"><label>Observação</label><input type="text" data-usr-campo="observacao" value="${escHtml(R.observacao || '')}" placeholder="ex.: agrônomo da região de Cruz Alta"></div></div>
+    <h4 class="usr-h">Produtores que acessa</h4>
+    <div class="tabs-sub"><button data-usr-esc="todos" class="${R.escopo === 'todos' ? 'active' : ''}">Todos os produtores</button><button data-usr-esc="selecionados" class="${R.escopo !== 'todos' ? 'active' : ''}">Só os escolhidos</button></div>
+    ${R.escopo !== 'todos' ? `<div class="usr-prods"><div class="row" style="gap:6px;margin:6px 0"><button class="btn ghost cad-mini" data-usr-prods="todos">Marcar todos</button><button class="btn ghost cad-mini" data-usr-prods="nenhum">Desmarcar</button><span class="hint">${sel.size} de ${D.produtores.length} marcado(s)</span></div>
+      ${D.produtores.map(pp => `<label class="rel-chk"><input type="checkbox" data-usr-prod="${pp.id}" ${sel.has(pp.id) ? 'checked' : ''}> ${escHtml(pp.nome)}${pp.municipio ? ` <small class="hint">${escHtml(pp.municipio)}${pp.estado ? '/' + escHtml(pp.estado) : ''}</small>` : ''}</label>`).join('') || '<p class="hint">Nenhum produtor cadastrado.</p>'}</div>
+      <p class="hint">Produtores que este usuário cadastrar entram automaticamente no acesso dele.</p>` : '<p class="hint">Inclui os produtores que forem cadastrados depois.</p>'}
+    <h4 class="usr-h">Permissões por módulo ${p ? `<small class="hint">— do perfil “${escHtml(p.nome)}”; linhas destacadas são ajustes só deste usuário</small>` : ''}</h4>
+    ${eu ? '<p class="hint">Você não pode alterar o seu próprio acesso.</p>' : ''}
+    <div class="${eu ? 'usr-trava' : ''}">${usrMatriz(ef, base, 'u')}</div>`}
+    <div class="tvs-acoes"><button class="btn" data-usr-salvar="1">${R.id ? 'Salvar alterações' : 'Criar usuário e gerar senha provisória'}</button>
+      ${R.id && !dono ? '<button class="btn ghost" data-usr-senha="1">Gerar nova senha provisória</button>' : ''}${R.id && !dono && !eu ? '<button class="btn ghost tr-dan" data-usr-excluir="1">Excluir</button>' : ''}
+      <button class="btn ghost" data-usr-cancelar="1">Fechar</button><span class="hint" id="usrMsg">${escHtml(USR.msg)}</span></div></div>`;
+}
+function usrPerfisHtml(){
+  const D = USR.dados;
+  return `<div class="card usr-lista"><div class="row" style="gap:8px;align-items:center;justify-content:space-between"><b>Perfis de acesso</b><button class="btn" data-perf-novo="1">+ Novo perfil</button></div>
+    <table class="usr-tab"><thead><tr><th>Perfil</th><th>Permissões</th><th>Usuários</th></tr></thead><tbody>
+    ${D.perfis.map(p => `<tr data-perf-sel="${p.id}" class="${USR.perfSel === p.id ? 'on' : ''}"><td><b>${escHtml(p.nome)}</b>${p.sistema ? ' <small class="tag">pronto</small>' : ''}<br><small class="hint">${escHtml(p.descricao || '')}</small></td>
+      <td>${usrResumoPerm(p.permissoes || {})}<br><small class="hint">${p.escopo_padrao === 'todos' ? 'todos os produtores' : 'produtores escolhidos'}</small></td><td>${D.usuarios.filter(u => u.perfil_id === p.id).length}</td></tr>`).join('')}
+    </tbody></table><p class="hint">Alterar um perfil muda o acesso de todos os usuários que o usam (menos os ajustes individuais).</p></div>`;
+}
+function usrPerfilEditorHtml(){
+  const R = USR.perfRasc; if (!R) return '<div class="card usr-ed"><p class="hint">Selecione um perfil para ver ou alterar, ou crie um novo.</p></div>';
+  const n = R.id ? USR.dados.usuarios.filter(u => u.perfil_id === R.id).length : 0;
+  return `<div class="card usr-ed"><h3>${R.id ? 'Perfil: ' + escHtml(R.nome) : 'Novo perfil'}</h3>
+    <div class="usr-g2"><div class="field"><label>Nome</label><input type="text" data-perf-campo="nome" value="${escHtml(R.nome || '')}"></div>
+      <div class="field"><label>Produtores (padrão para novos usuários)</label><select data-perf-campo="escopo_padrao"><option value="selecionados" ${R.escopo_padrao !== 'todos' ? 'selected' : ''}>Só os escolhidos</option><option value="todos" ${R.escopo_padrao === 'todos' ? 'selected' : ''}>Todos os produtores</option></select></div></div>
+    <div class="field"><label>Descrição</label><input type="text" data-perf-campo="descricao" value="${escHtml(R.descricao || '')}"></div>
+    ${!R.id ? `<div class="field"><label>Começar a partir de</label><select id="perfBase"><option value="">— em branco —</option>${USR.dados.perfis.map(p => `<option value="${p.id}">${escHtml(p.nome)}</option>`).join('')}</select></div>` : ''}
+    <h4 class="usr-h">Permissões por módulo${n ? ` <small class="hint">— vale para ${n} usuário(s)</small>` : ''}</h4>
+    ${usrMatriz(R.permissoes || {}, null, 'p')}
+    <div class="tvs-acoes"><button class="btn" data-perf-salvar="1">${R.id ? 'Salvar perfil' : 'Criar perfil'}</button>${R.id && !R.sistema ? '<button class="btn ghost tr-dan" data-perf-excluir="1">Excluir</button>' : ''}<button class="btn ghost" data-perf-cancelar="1">Fechar</button><span class="hint" id="usrMsg">${escHtml(USR.msg)}</span></div></div>`;
+}
+function usrAbrir(id){
+  const D = USR.dados; USR.senha = null; USR.msg = '';
+  if (id === 'novo') { const p = D.perfis.find(x => x.sistema === 'tecnico') || D.perfis[0];
+    USR.sel = null; USR.rasc = { id: null, nome: '', email: '', perfil_id: p ? p.id : '', permissoes: {}, escopo: p ? p.escopo_padrao : 'selecionados', produtores: [], ativo: true, observacao: '' }; }
+  else { const u = D.usuarios.find(x => x.id === id); USR.sel = id; USR.rasc = JSON.parse(JSON.stringify({ ...u, produtores: u.produtores || [] })); }
+  usrRender();
+}
+function usrLigar(root){
+  const D = USR.dados;
+  root.onclick = async e => {
+    const t = e.target.closest('button, tr'); if (!t) return; const d = t.dataset;
+    if (d.usrAba) { USR.aba = d.usrAba; USR.msg = ''; return usrRender(); }
+    if (d.usrNovo) return usrAbrir('novo');
+    if (d.usrSel) return usrAbrir(d.usrSel);
+    if (d.usrCancelar) { USR.rasc = null; USR.sel = null; return usrRender(); }
+    if (d.usrOk) { USR.senha = null; USR.rasc = null; return usrRender(); }
+    if (d.usrCopiar) { const s = USR.senha, txt = `Acesso ao TERRANEXO\nEndereço: ${location.origin + location.pathname}\nE-mail: ${s.email}\nSenha provisória: ${s.senha}\nNo primeiro acesso você vai criar a sua senha.`;
+      try { await navigator.clipboard.writeText(txt); acToast('Mensagem copiada.'); } catch (_) { prompt('Copie a mensagem:', txt); } return; }
+    if (d.usrEsc) { USR.rasc.escopo = d.usrEsc; return usrRender(); }
+    if (d.usrProds) { USR.rasc.produtores = d.usrProds === 'todos' ? D.produtores.map(p => p.id) : []; return usrRender(); }
+    if (d.usrVolta) { delete USR.rasc.permissoes[d.usrVolta]; return usrRender(); }
+    if (d.usrSalvar) return usrSalvar();
+    if (d.usrSenha) { if (!confirm(`Gerar uma nova senha provisória para ${USR.rasc.nome}? A senha atual deixa de funcionar.`)) return;
+      try { const r = await cadReq('POST', `/conta/usuarios/${USR.rasc.id}/senha`); USR.senha = { email: USR.rasc.email, senha: r.senha_provisoria }; await usrRecarregar(); } catch (err) { usrMsg(err.message); } return; }
+    if (d.usrExcluir) { if (!confirm(`Excluir o usuário ${USR.rasc.nome}? Ele perde o acesso; os dados da conta continuam.`)) return;
+      try { await cadReq('DELETE', `/conta/usuarios/${USR.rasc.id}`); USR.rasc = null; USR.sel = null; await usrRecarregar(); acToast('Usuário excluído.'); } catch (err) { usrMsg(err.message); } return; }
+    if (d.perfNovo) { USR.perfSel = null; USR.perfRasc = { id: null, nome: '', descricao: '', permissoes: Object.fromEntries(D.modulos.map(m => [m.chave, 'ver'])), escopo_padrao: 'selecionados' }; USR.msg = ''; return usrRender(); }
+    if (d.perfSel) { const p = D.perfis.find(x => x.id === d.perfSel); USR.perfSel = p.id; USR.perfRasc = JSON.parse(JSON.stringify(p)); USR.msg = ''; return usrRender(); }
+    if (d.perfCancelar) { USR.perfRasc = null; USR.perfSel = null; return usrRender(); }
+    if (d.perfSalvar) return usrSalvarPerfil();
+    if (d.perfExcluir) { if (!confirm(`Excluir o perfil ${USR.perfRasc.nome}?`)) return;
+      try { await cadReq('DELETE', `/conta/perfis/${USR.perfRasc.id}`); USR.perfRasc = null; USR.perfSel = null; await usrRecarregar(); acToast('Perfil excluído.'); } catch (err) { usrMsg(err.message); } return; }
+  };
+  root.onchange = e => {
+    const d = e.target.dataset;
+    if (d.usrCampo) { const k = d.usrCampo; USR.rasc[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+      if (k === 'perfil_id') { const p = usrPerfil(e.target.value); USR.rasc.permissoes = {}; if (p && !USR.rasc.id) USR.rasc.escopo = p.escopo_padrao; usrRender(); } return; }
+    if (d.usrProd) { const s = new Set(USR.rasc.produtores || []); e.target.checked ? s.add(d.usrProd) : s.delete(d.usrProd); USR.rasc.produtores = [...s]; const h = root.querySelector('.usr-prods .hint'); if (h) h.textContent = `${s.size} de ${D.produtores.length} marcado(s)`; return; }
+    if (d.usrPerm) {
+      if (USR.aba === 'perfis') { USR.perfRasc.permissoes = { ...(USR.perfRasc.permissoes || {}), [d.usrPerm]: e.target.value }; return; }
+      const p = usrPerfil(USR.rasc.perfil_id), b = p ? ((p.permissoes || {})[d.usrPerm] || 'nenhum') : null;
+      if (b === e.target.value) delete USR.rasc.permissoes[d.usrPerm]; else USR.rasc.permissoes = { ...(USR.rasc.permissoes || {}), [d.usrPerm]: e.target.value };
+      return usrRender(); }
+    if (d.perfCampo) { USR.perfRasc[d.perfCampo] = e.target.value; return; }
+    if (e.target.id === 'perfBase' && e.target.value) { const p = usrPerfil(e.target.value); USR.perfRasc.permissoes = { ...(p.permissoes || {}) }; USR.perfRasc.escopo_padrao = p.escopo_padrao; return usrRender(); }
+  };
+  root.oninput = e => { if (e.target.id === 'usrBusca') { USR.busca = e.target.value; const pos = e.target.selectionStart; usrRender(); const i = document.getElementById('usrBusca'); i.focus(); i.setSelectionRange(pos, pos); } };
+}
+function usrMsg(t){ USR.msg = t; const m = document.getElementById('usrMsg'); if (m) m.textContent = t; }
+async function usrRecarregar(){ USR.dados = await cadReq('GET', '/conta'); if (USR.rasc && USR.rasc.id) { const u = USR.dados.usuarios.find(x => x.id === USR.rasc.id); if (u && !USR.senha) USR.rasc = JSON.parse(JSON.stringify({ ...u, produtores: u.produtores || [] })); } usrRender(); }
+async function usrSalvar(){
+  const R = USR.rasc;
+  if (!String(R.nome || '').trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(R.email || '').trim())) return usrMsg('Informe o nome e um e-mail válido.');
+  if (!R.dono && R.escopo !== 'todos' && !(R.produtores || []).length && !confirm('Nenhum produtor marcado: o usuário não verá nenhum produtor até você liberar. Continuar?')) return;
+  usrMsg('Salvando…');
+  const body = R.dono ? { nome: R.nome, observacao: R.observacao } : { nome: R.nome, email: R.email, perfil_id: R.perfil_id || null, permissoes: R.permissoes || {}, escopo: R.escopo, produtores: R.produtores || [], observacao: R.observacao || '', ...(R.id ? { ativo: R.ativo !== false } : {}) };
+  try {
+    if (R.id) { await cadReq('PUT', `/conta/usuarios/${R.id}`, body); USR.msg = 'Alterações salvas.'; await usrRecarregar(); }
+    else { const r = await cadReq('POST', '/conta/usuarios', body); USR.senha = { email: r.usuario.email, senha: r.senha_provisoria }; USR.sel = r.usuario.id; USR.rasc = null; await usrRecarregar(); }
+  } catch (e) { usrMsg('Erro: ' + e.message); }
+}
+async function usrSalvarPerfil(){
+  const R = USR.perfRasc; if (!String(R.nome || '').trim()) return usrMsg('Dê um nome ao perfil.');
+  usrMsg('Salvando…');
+  const body = { nome: R.nome, descricao: R.descricao || '', permissoes: R.permissoes || {}, escopo_padrao: R.escopo_padrao || 'selecionados' };
+  try { if (R.id) await cadReq('PUT', `/conta/perfis/${R.id}`, body); else { const p = await cadReq('POST', '/conta/perfis', body); USR.perfSel = p.id; R.id = p.id; }
+    USR.msg = 'Perfil salvo.'; await usrRecarregar(); const p = USR.dados.perfis.find(x => x.id === USR.perfSel); if (p) USR.perfRasc = JSON.parse(JSON.stringify(p)); usrRender();
+  } catch (e) { usrMsg('Erro: ' + e.message); }
+}
+const ACESSO_PANELS = { usuarios: { render: panelUsuarios, after: afterUsuarios } };
+
 /* ================= HELPERS ================= */
 function fmt(n, d=1){ return (n===null||n===undefined||isNaN(n)) ? '—' : n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}); }
 function sampleClass(s, elem){ return s.values[elem] ? s.values[elem].classe : null; }
@@ -9364,6 +9691,7 @@ const PANEL_FN = {
   ...SOLO_PANELS,
   ...MO_PANELS,
   ...TVS_PANELS,
+  ...ACESSO_PANELS,
   dashboard: {render:panelDashboard, after:afterDashboard},
   mapa: {render:panelMapaFV, after:afterMapaFV},
   relevo: {render:panelRelevoLf, after:afterRelevoLf},

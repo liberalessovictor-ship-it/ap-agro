@@ -122,7 +122,249 @@ def get_usuario_atual(authorization: str | None = Header(default=None)) -> str:
         raise HTTPException(401, "Sessão expirada — faça login de novo.")
     except jwt.InvalidTokenError:
         raise HTTPException(401, "Token inválido — faça login de novo.")
-    return payload["sub"]
+    ctx = _ctx_usuario(payload["sub"])
+    if ctx is None:
+        raise HTTPException(401, "Usuário não encontrado — faça login de novo.")
+    if not ctx.ativo:
+        raise HTTPException(401, "Este usuário foi desativado pelo administrador da conta.")
+    return ctx
+
+
+# ============================================================
+# Hierarquia de usuários — contas, perfis de acesso e alcance por produtor (migracoes/013)
+# O dono da conta (quem se registrou) vê e edita tudo. Os membros que ele cadastra trabalham nos dados
+# do dono: get_usuario_atual devolve o id do DONO (as consultas existentes continuam iguais), com o
+# contexto do usuário logado pendurado no próprio texto (UsuarioCtx). A guarda HTTP (guarda_acesso, abaixo)
+# confere em toda requisição a permissão do módulo (nenhum / ver / editar) e o alcance por produtor.
+# ============================================================
+import secrets as _secrets, time as _time_ctx
+
+MODULOS_ACESSO = [
+    # (chave, nome, grupo, o que cobre)
+    ("dashboard", "Dashboard", "Geral", "Mapa geral dos talhões e culturas"),
+    ("cadastro", "Produtores, propriedades e talhões", "Geral", "Criar, renomear, desenhar e excluir na lista lateral"),
+    ("amostras", "Safras e amostras (laudos)", "Geral", "Safras do talhão, upload de laudos e planilhas, valores das amostras"),
+    ("fertilidade", "Fertilidade (mapas e resumo)", "Agricultura de Precisão", "Resumo e Mapa de Fertilidade"),
+    ("recomendacoes", "Calagem, diagnóstico e conversão", "Agricultura de Precisão", "Calagem, Diagnóstico (P, K, S, B) e Conversão p/ fertilizante"),
+    ("prescricao", "Prescrições e taxa variável", "Agricultura de Precisão", "Prescrição, taxa variável de sementes, simulação econômica e exportação"),
+    ("relevo", "Relevo", "Agricultura de Precisão", "Modelo de elevação, declividade e importação de MDT"),
+    ("fisica", "Física do solo", "Solo", "Compactação, textura, densidade e água"),
+    ("biologia", "Biologia do solo", "Solo", "BioAS, biomassa, carbono e indicadores de campo"),
+    ("monitoramento", "Monitoramento", "Acompanhamento", "NDVI, mapas de colheita e análise foliar"),
+    ("manejo", "Manejo", "Acompanhamento", "Operações realizadas e planejamento"),
+    ("conservacao", "Conservação do solo", "Acompanhamento", "Terraceamento e semeadura em nível"),
+    ("comparar", "Comparar mapas", "Saídas", "Comparação lado a lado e swipe"),
+    ("relatorios", "Relatórios", "Saídas", "Montar e imprimir relatórios"),
+    ("cadastros_basicos", "Cadastros básicos", "Configuração", "Safras, culturas, cultivares e insumos da conta"),
+    ("configuracoes", "Equações de cálculo", "Configuração", "Equações de calagem, diagnóstico e pesos da taxa variável"),
+    ("usuarios", "Usuários e permissões", "Configuração", "Cadastrar usuários, perfis e acessos"),
+]
+NIVEIS_ACESSO = {"nenhum": 0, "ver": 1, "editar": 2}
+_TODOS_EDITAR = {m[0]: "editar" for m in MODULOS_ACESSO}
+_TODOS_VER = {m[0]: "ver" for m in MODULOS_ACESSO}
+PERFIS_PRONTOS = {
+    "admin": ("Administrador", "Acesso total, inclusive usuários e permissões.", dict(_TODOS_EDITAR), "todos"),
+    "tecnico": ("Técnico / agrônomo", "Trabalha em tudo dos produtores liberados; não mexe em usuários e só vê as equações.",
+                {**_TODOS_EDITAR, "usuarios": "nenhum", "configuracoes": "ver", "cadastros_basicos": "ver"}, "selecionados"),
+    "consultor": ("Consultor externo", "Só visualiza os produtores liberados; sem configurações nem usuários.",
+                  {**_TODOS_VER, "usuarios": "nenhum", "configuracoes": "nenhum", "cadastros_basicos": "nenhum"}, "selecionados"),
+    "produtor": ("Produtor (cliente)", "Visualiza mapas, recomendações e relatórios das próprias fazendas.",
+                 {**_TODOS_VER, "usuarios": "nenhum", "configuracoes": "nenhum", "cadastros_basicos": "nenhum", "amostras": "ver"}, "selecionados"),
+}
+
+
+class UsuarioCtx(str):
+    """Texto = id do dono dos dados (para as consultas). Atributos = quem está logado e o que pode."""
+    real_id: str = ""
+    nome: str = ""
+    email: str = ""
+    dono: bool = True             # dono da conta (administrador principal)
+    ativo: bool = True
+    trocar_senha: bool = False
+    perm: dict = {}
+    escopo: str = "todos"
+    produtores: list | None = None   # None = todos os produtores da conta
+    perfil_nome: str = ""
+
+
+_CTX_CACHE: dict = {}
+
+
+def _ctx_invalidar(uid=None):
+    if uid is None:
+        _CTX_CACHE.clear()
+    else:
+        _CTX_CACHE.pop(str(uid), None)
+
+
+def _ctx_usuario(uid: str):
+    """Contexto do usuário logado (cache de 20 s; invalidado quando o administrador muda algo)."""
+    agora = _time_ctx.time()
+    c = _CTX_CACHE.get(str(uid))
+    if c and c[0] > agora:
+        return c[1]
+    with get_cursor() as cur:
+        try:
+            cur.execute("""SELECT u.id, u.nome, u.email, u.conta_id, u.ativo, u.trocar_senha, u.permissoes, u.escopo,
+                                  pa.permissoes AS perfil_perm, pa.nome AS perfil_nome
+                           FROM usuarios u LEFT JOIN perfis_acesso pa ON pa.id = u.perfil_id WHERE u.id = %s;""", (uid,))
+            u = cur.fetchone()
+        except (psycopg2.errors.UndefinedColumn, psycopg2.errors.UndefinedTable):      # migração 013 ainda não rodada: todos são donos da própria conta
+            cur.connection.rollback()
+            cur.execute("SELECT id, nome, email FROM usuarios WHERE id = %s;", (uid,))
+            u = cur.fetchone()
+            if u:
+                u = {**u, "conta_id": None, "ativo": True, "trocar_senha": False, "permissoes": {}, "escopo": "todos", "perfil_perm": None, "perfil_nome": None}
+        if not u:
+            return None
+        dono = u["conta_id"] is None
+        ctx = UsuarioCtx(str(u["id"] if dono else u["conta_id"]))
+        ctx.real_id, ctx.nome, ctx.email, ctx.dono = str(u["id"]), u["nome"], u["email"], dono
+        ctx.ativo, ctx.trocar_senha = bool(u["ativo"]), bool(u["trocar_senha"])
+        if dono:
+            ctx.perm, ctx.escopo, ctx.produtores, ctx.perfil_nome = dict(_TODOS_EDITAR), "todos", None, "Dono da conta"
+        else:
+            perm = {m[0]: "nenhum" for m in MODULOS_ACESSO}
+            perm.update({k: v for k, v in (u["perfil_perm"] or {}).items() if v in NIVEIS_ACESSO})
+            perm.update({k: v for k, v in (u["permissoes"] or {}).items() if v in NIVEIS_ACESSO})
+            ctx.perm, ctx.escopo, ctx.perfil_nome = perm, u["escopo"] or "todos", u["perfil_nome"] or "Personalizado"
+            if ctx.escopo == "selecionados":
+                cur.execute("SELECT propriedade_id FROM usuario_produtores WHERE usuario_id = %s;", (u["id"],))
+                ctx.produtores = [str(r["propriedade_id"]) for r in cur.fetchall()]
+            else:
+                ctx.produtores = None
+    _CTX_CACHE[str(uid)] = (agora + 20, ctx)
+    return ctx
+
+
+def _escopo_sql(usuario_id, alias="p"):
+    """Trecho SQL + parâmetro para limitar consultas aos produtores liberados (vazio para quem vê todos)."""
+    prods = getattr(usuario_id, "produtores", None)
+    if prods is None:
+        return "", ()
+    return f" AND {alias}.id = ANY(%s::uuid[])", (prods,)
+
+
+def _pode(ctx, modulo: str, nivel: str) -> bool:
+    if ctx.dono:
+        return True
+    return NIVEIS_ACESSO.get(ctx.perm.get(modulo, "nenhum"), 0) >= NIVEIS_ACESSO[nivel]
+
+
+# rotas → módulo. Leituras (GET e alguns POST que só calculam) pedem 'ver'; o resto pede 'editar'.
+_UUID = r"[0-9a-fA-F-]{36}"
+_POST_LEITURA = [r"/recomendacao/calagem$", r"/coordenadas/converter$", r"^/utils/", r"/colheita/previa$", r"/foliar/ler$",
+                 r"/exportacao/shapefile$", r"/relevo/gerar$"]
+_ROTAS_MODULO = [  # (regex, módulo, só_escrita) — a primeira que casar vale
+    (r"^/conta(/|$)", "usuarios", False),
+    (r"^/config/equacoes", "configuracoes", True),
+    (r"^/cadastros", "cadastros_basicos", True),
+    (r"^/propriedades/" + _UUID + r"/prescricoes", "prescricao", False),
+    (r"^/(propriedades|fazendas)(/|$)", "cadastro", True),
+    (r"^/talhoes/" + _UUID + r"/(safras|amostras)", "amostras", True),
+    (r"^/talhoes/" + _UUID + r"/recomendacao", "recomendacoes", False),
+    (r"^/talhoes/" + _UUID + r"/(prescricoes|sementes|exportacao)", "prescricao", False),
+    (r"^/(prescricoes|sementes)/", "prescricao", False),
+    (r"^/talhoes/" + _UUID + r"/relevo", "relevo", False),
+    (r"^/talhoes/" + _UUID + r"/mdts", "conservacao", False),
+    (r"^/mdts/", "conservacao", False),
+    (r"^/talhoes/" + _UUID + r"/(terraceamento|semeadura-nivel)", "conservacao", False),
+    (r"^/(terraceamento|semeadura-nivel)/", "conservacao", False),
+    (r"^/talhoes/" + _UUID + r"/penetrometria", "fisica", False),
+    (r"^/penetrometria/", "fisica", False),
+    (r"^/talhoes/" + _UUID + r"/indicadores-campo", "biologia", False),
+    (r"^/indicadores-campo/", "biologia", False),
+    (r"^/talhoes/" + _UUID + r"/(ndvi|colheita|foliar)", "monitoramento", False),
+    (r"^/(ndvi|colheita|foliar)/", "monitoramento", False),
+    (r"^/talhoes/" + _UUID + r"/operacoes", "manejo", False),
+    (r"^/operacoes/", "manejo", False),
+    (r"^/talhoes/" + _UUID + r"$", "cadastro", True),
+]
+# quem pode ver relatórios, comparar mapas ou prescrever precisa ler os dados de outros módulos
+_MODULOS_LEITORES = ("relatorios", "comparar", "prescricao")
+
+
+def _modulo_rota(metodo: str, caminho: str):
+    leitura = metodo in ("GET", "HEAD") or (metodo == "POST" and any(re.search(x, caminho) for x in _POST_LEITURA))
+    if metodo == "POST" and re.search(r"/relevo/gerar$", caminho):
+        leitura = False
+    for rx, mod, so_escrita in _ROTAS_MODULO:
+        if re.search(rx, caminho):
+            if so_escrita and leitura:
+                return None, "ver"
+            return mod, "ver" if leitura else "editar"
+    return None, "ver"
+
+
+_TABELA_ROTA = {"terraceamento": "projetos_terraceamento", "semeadura-nivel": "projetos_semeadura_nivel", "sementes": "prescricoes_sementes",
+                "prescricoes": "prescricoes", "operacoes": "operacoes", "ndvi": "ndvi_imagens", "colheita": "colheita_mapas",
+                "foliar": "analises_foliares", "indicadores-campo": "indicadores_campo", "penetrometria": "penetrometria", "mdts": "mdts"}
+
+
+def _produtor_da_rota(caminho: str):
+    """Produtor (propriedades.id) do recurso da URL, ou None quando a rota não aponta para um."""
+    m = re.match(r"^/propriedades/(" + _UUID + r")", caminho)
+    if m:
+        return m.group(1).lower()
+    with get_cursor() as cur:
+        m = re.match(r"^/fazendas/(" + _UUID + r")", caminho)
+        if m:
+            cur.execute("SELECT propriedade_id FROM fazendas WHERE id = %s;", (m.group(1),))
+        else:
+            m = re.match(r"^/talhoes/(" + _UUID + r")", caminho)
+            if m:
+                cur.execute("SELECT f.propriedade_id FROM talhoes t JOIN fazendas f ON f.id = t.fazenda_id WHERE t.id = %s;", (m.group(1),))
+            else:
+                m = re.match(r"^/([a-z-]+)/(" + _UUID + r")", caminho)
+                if not m or m.group(1) not in _TABELA_ROTA:
+                    return None
+                cur.execute(f"""SELECT f.propriedade_id FROM {_TABELA_ROTA[m.group(1)]} x JOIN talhoes t ON t.id = x.talhao_id
+                                JOIN fazendas f ON f.id = t.fazenda_id WHERE x.id = %s;""", (m.group(2),))
+        r = cur.fetchone()
+        return str(r["propriedade_id"]).lower() if r else None
+
+
+from starlette.concurrency import run_in_threadpool as _rodar_thread
+from fastapi.responses import JSONResponse as _JSONResp
+
+
+def _negar(status: int, msg: str):
+    return _JSONResp({"detail": msg}, status_code=status, headers={"Access-Control-Allow-Origin": "*"})
+
+
+@app.middleware("http")
+async def guarda_acesso(request, call_next):
+    caminho, metodo = request.url.path, request.method
+    auth = request.headers.get("authorization") or ""
+    if metodo == "OPTIONS" or not auth.startswith("Bearer ") or caminho.startswith("/auth/") or caminho == "/":
+        return await call_next(request)
+    try:
+        uid = jwt.decode(auth.removeprefix("Bearer ").strip(), JWT_SECRET, algorithms=[JWT_ALGO])["sub"]
+    except Exception:
+        return await call_next(request)          # a rota responde 401
+    try:
+        ctx = await _rodar_thread(_ctx_usuario, uid)
+    except Exception:
+        return await call_next(request)
+    if ctx is None or not ctx.ativo:
+        return _negar(401, "Este usuário foi desativado pelo administrador da conta.")
+    if ctx.dono:
+        return await call_next(request)
+    if ctx.trocar_senha:
+        return _negar(403, "Troque a senha provisória antes de continuar.")
+    mod, nivel = _modulo_rota(metodo, caminho)
+    if mod and not _pode(ctx, mod, nivel):
+        if not (nivel == "ver" and mod != "usuarios" and any(_pode(ctx, m, "ver") for m in _MODULOS_LEITORES)):
+            nome = next((m[1] for m in MODULOS_ACESSO if m[0] == mod), mod)
+            return _negar(403, f"Seu usuário não tem permissão para {'alterar' if nivel == 'editar' else 'ver'}: {nome}.")
+    if ctx.produtores is not None:
+        try:
+            prod = await _rodar_thread(_produtor_da_rota, caminho)
+        except Exception:
+            prod = None
+        if prod is not None and prod not in {p.lower() for p in ctx.produtores}:
+            return _negar(403, "Seu usuário não tem acesso a este produtor.")
+    return await call_next(request)
 
 
 def _dono_propriedade(cur, propriedade_id: str, usuario_id: str) -> bool:
@@ -143,6 +385,260 @@ def _dono_talhao(cur, talhao_id: str, usuario_id: str) -> bool:
     return cur.fetchone() is not None
 
 
+# ---------- administração da conta: usuários e perfis ----------
+CONTA_DICA_SQL = "A hierarquia de usuários ainda não está no banco. Rode migracoes/013_usuarios_permissoes.sql no SQL Editor do Supabase."
+
+
+@contextmanager
+def _cursor_conta():
+    try:
+        with get_cursor() as cur:
+            yield cur
+    except (psycopg2.errors.UndefinedTable, psycopg2.errors.UndefinedColumn):
+        raise HTTPException(409, CONTA_DICA_SQL)
+
+
+def _exigir_admin(ctx, nivel="editar"):
+    if not _pode(ctx, "usuarios", nivel):
+        raise HTTPException(403, "Só o administrador da conta pode gerenciar usuários e permissões.")
+
+
+def _garantir_perfis(cur, conta_id):
+    for chave, (nome, desc, perm, esc) in PERFIS_PRONTOS.items():
+        cur.execute("SELECT 1 FROM perfis_acesso WHERE conta_id = %s AND sistema = %s;", (conta_id, chave))
+        if not cur.fetchone():
+            cur.execute("""INSERT INTO perfis_acesso (conta_id, nome, descricao, permissoes, escopo_padrao, sistema)
+                           VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (conta_id, nome) DO NOTHING;""", (conta_id, nome, desc, Json(perm), esc, chave))
+
+
+def _senha_provisoria():
+    alfa = "abcdefghjkmnpqrstuvwxyz23456789"
+    return "".join(_secrets.choice(alfa) for _ in range(4)) + "-" + "".join(_secrets.choice(alfa) for _ in range(4))
+
+
+def _limpa_perm(d):
+    return {k: v for k, v in (d or {}).items() if k in _TODOS_EDITAR and v in NIVEIS_ACESSO}
+
+
+class UsuarioContaBody(BaseModel):
+    nome: str | None = None
+    email: str | None = None
+    perfil_id: str | None = None
+    permissoes: dict | None = None
+    escopo: str | None = None
+    produtores: list[str] | None = None
+    ativo: bool | None = None
+    observacao: str | None = None
+    senha: str | None = None
+
+
+class PerfilBody(BaseModel):
+    nome: str | None = None
+    descricao: str | None = None
+    permissoes: dict | None = None
+    escopo_padrao: str | None = None
+
+
+@app.get("/conta")
+def conta_resumo(usuario_id: str = Depends(get_usuario_atual)):
+    """Tudo que a tela de Usuários e permissões precisa: módulos, perfis, usuários e produtores da conta."""
+    _exigir_admin(usuario_id, "ver")
+    conta = str(usuario_id)
+    with _cursor_conta() as cur:
+        _garantir_perfis(cur, conta)
+        cur.execute("SELECT id, nome, descricao, permissoes, escopo_padrao, sistema FROM perfis_acesso WHERE conta_id = %s ORDER BY sistema IS NULL, criado_em;", (conta,))
+        perfis = cur.fetchall()
+        cur.execute("""SELECT u.id, u.nome, u.email, u.conta_id IS NULL AS dono, u.perfil_id, u.permissoes, u.escopo, u.ativo, u.trocar_senha,
+                              u.ultimo_acesso, u.observacao,
+                              COALESCE((SELECT array_agg(up.propriedade_id::text) FROM usuario_produtores up WHERE up.usuario_id = u.id), '{}') AS produtores
+                       FROM usuarios u WHERE u.id = %s OR u.conta_id = %s ORDER BY u.conta_id IS NOT NULL, lower(u.nome);""", (conta, conta))
+        usuarios = cur.fetchall()
+        cur.execute("SELECT id, nome, municipio, estado FROM propriedades WHERE usuario_id = %s ORDER BY lower(nome);", (conta,))
+        produtores = cur.fetchall()
+    return {"modulos": [{"chave": m[0], "nome": m[1], "grupo": m[2], "descricao": m[3]} for m in MODULOS_ACESSO],
+            "perfis": perfis, "usuarios": usuarios, "produtores": produtores, "eu": usuario_id.real_id, "sou_dono": usuario_id.dono}
+
+
+def _salvar_produtores(cur, uid, produtores, conta):
+    cur.execute("DELETE FROM usuario_produtores WHERE usuario_id = %s;", (uid,))
+    if produtores:
+        cur.execute("SELECT id::text FROM propriedades WHERE usuario_id = %s AND id = ANY(%s::uuid[]);", (conta, produtores))
+        for r in cur.fetchall():
+            cur.execute("INSERT INTO usuario_produtores (usuario_id, propriedade_id) VALUES (%s,%s) ON CONFLICT DO NOTHING;", (uid, r["id"]))
+
+
+@app.post("/conta/usuarios")
+def conta_criar_usuario(body: UsuarioContaBody, usuario_id: str = Depends(get_usuario_atual)):
+    _exigir_admin(usuario_id)
+    conta = str(usuario_id)
+    nome, email = (body.nome or "").strip(), (body.email or "").strip().lower()
+    if not nome or not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+        raise HTTPException(400, "Informe o nome e um e-mail válido.")
+    escopo = body.escopo if body.escopo in ("todos", "selecionados") else "selecionados"
+    senha = (body.senha or "").strip() or _senha_provisoria()
+    if len(senha) < 6:
+        raise HTTPException(400, "A senha provisória precisa ter pelo menos 6 caracteres.")
+    with _cursor_conta() as cur:
+        cur.execute("SELECT 1 FROM usuarios WHERE lower(email) = %s;", (email,))
+        if cur.fetchone():
+            raise HTTPException(400, "Já existe um usuário com esse e-mail.")
+        if body.perfil_id:
+            cur.execute("SELECT 1 FROM perfis_acesso WHERE id = %s AND conta_id = %s;", (body.perfil_id, conta))
+            if not cur.fetchone():
+                raise HTTPException(400, "Perfil inválido.")
+        cur.execute("""INSERT INTO usuarios (nome, email, senha_hash, papel, conta_id, perfil_id, permissoes, escopo, ativo, trocar_senha, observacao)
+                       VALUES (%s,%s,%s,'membro',%s,%s,%s,%s,true,true,%s) RETURNING id, nome, email;""",
+                    (nome[:120], email, _hash_senha(senha), conta, body.perfil_id, Json(_limpa_perm(body.permissoes)), escopo, (body.observacao or "")[:300]))
+        novo = cur.fetchone()
+        if escopo == "selecionados":
+            _salvar_produtores(cur, novo["id"], body.produtores or [], conta)
+    return {"usuario": novo, "senha_provisoria": senha}
+
+
+def _membro_da_conta(cur, uid, conta):
+    cur.execute("SELECT id, conta_id FROM usuarios WHERE id = %s AND (id = %s OR conta_id = %s);", (uid, conta, conta))
+    r = cur.fetchone()
+    if not r:
+        raise HTTPException(404, "Usuário não encontrado nesta conta.")
+    return r
+
+
+@app.put("/conta/usuarios/{uid}")
+def conta_salvar_usuario(uid: str, body: UsuarioContaBody, usuario_id: str = Depends(get_usuario_atual)):
+    _exigir_admin(usuario_id)
+    conta = str(usuario_id)
+    d = body.model_dump(exclude_unset=True)
+    with _cursor_conta() as cur:
+        alvo = _membro_da_conta(cur, uid, conta)
+        if alvo["conta_id"] is None:   # o dono da conta: só nome/observação
+            d = {k: v for k, v in d.items() if k in ("nome", "observacao")}
+        if str(uid) == usuario_id.real_id and ("ativo" in d or "permissoes" in d or "perfil_id" in d):
+            raise HTTPException(400, "Você não pode alterar o seu próprio acesso.")
+        sets, vals = [], []
+        if "nome" in d:
+            if not (d["nome"] or "").strip():
+                raise HTTPException(400, "O nome não pode ficar vazio.")
+            sets.append("nome = %s"); vals.append(d["nome"].strip()[:120])
+        if "email" in d:
+            em = (d["email"] or "").strip().lower()
+            if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", em):
+                raise HTTPException(400, "E-mail inválido.")
+            cur.execute("SELECT 1 FROM usuarios WHERE lower(email) = %s AND id <> %s;", (em, uid))
+            if cur.fetchone():
+                raise HTTPException(400, "Já existe um usuário com esse e-mail.")
+            sets.append("email = %s"); vals.append(em)
+        if "perfil_id" in d:
+            if d["perfil_id"]:
+                cur.execute("SELECT 1 FROM perfis_acesso WHERE id = %s AND conta_id = %s;", (d["perfil_id"], conta))
+                if not cur.fetchone():
+                    raise HTTPException(400, "Perfil inválido.")
+            sets.append("perfil_id = %s"); vals.append(d["perfil_id"] or None)
+        if "permissoes" in d:
+            sets.append("permissoes = %s"); vals.append(Json(_limpa_perm(d["permissoes"])))
+        if "escopo" in d and d["escopo"] in ("todos", "selecionados"):
+            sets.append("escopo = %s"); vals.append(d["escopo"])
+        if "ativo" in d and d["ativo"] is not None:
+            sets.append("ativo = %s"); vals.append(bool(d["ativo"]))
+        if "observacao" in d:
+            sets.append("observacao = %s"); vals.append((d["observacao"] or "")[:300])
+        if sets:
+            cur.execute(f"UPDATE usuarios SET {', '.join(sets)} WHERE id = %s;", (*vals, uid))
+        if "produtores" in d and alvo["conta_id"] is not None:
+            _salvar_produtores(cur, uid, d["produtores"] or [], conta)
+    _ctx_invalidar(uid)
+    return {"ok": True}
+
+
+@app.post("/conta/usuarios/{uid}/senha")
+def conta_nova_senha(uid: str, usuario_id: str = Depends(get_usuario_atual)):
+    """Gera uma nova senha provisória (o usuário troca no próximo acesso)."""
+    _exigir_admin(usuario_id)
+    with _cursor_conta() as cur:
+        alvo = _membro_da_conta(cur, uid, str(usuario_id))
+        if alvo["conta_id"] is None:
+            raise HTTPException(400, "A senha do dono da conta só pode ser trocada por ele mesmo.")
+        senha = _senha_provisoria()
+        cur.execute("UPDATE usuarios SET senha_hash = %s, trocar_senha = true WHERE id = %s;", (_hash_senha(senha), uid))
+    _ctx_invalidar(uid)
+    return {"senha_provisoria": senha}
+
+
+@app.delete("/conta/usuarios/{uid}")
+def conta_excluir_usuario(uid: str, usuario_id: str = Depends(get_usuario_atual)):
+    _exigir_admin(usuario_id)
+    with _cursor_conta() as cur:
+        alvo = _membro_da_conta(cur, uid, str(usuario_id))
+        if alvo["conta_id"] is None or str(uid) == usuario_id.real_id:
+            raise HTTPException(400, "Não é possível excluir o dono da conta nem o próprio usuário.")
+        cur.execute("DELETE FROM usuarios WHERE id = %s RETURNING nome;", (uid,))
+        nome = cur.fetchone()["nome"]
+    _ctx_invalidar(uid)
+    return {"excluido": True, "nome": nome}
+
+
+@app.post("/conta/perfis")
+def conta_criar_perfil(body: PerfilBody, usuario_id: str = Depends(get_usuario_atual)):
+    _exigir_admin(usuario_id)
+    nome = (body.nome or "").strip()
+    if not nome:
+        raise HTTPException(400, "Dê um nome ao perfil.")
+    with _cursor_conta() as cur:
+        cur.execute("SELECT 1 FROM perfis_acesso WHERE conta_id = %s AND lower(nome) = lower(%s);", (str(usuario_id), nome))
+        if cur.fetchone():
+            raise HTTPException(400, "Já existe um perfil com esse nome.")
+        cur.execute("""INSERT INTO perfis_acesso (conta_id, nome, descricao, permissoes, escopo_padrao) VALUES (%s,%s,%s,%s,%s)
+                       RETURNING id, nome, descricao, permissoes, escopo_padrao, sistema;""",
+                    (str(usuario_id), nome[:80], (body.descricao or "")[:300], Json(_limpa_perm(body.permissoes)),
+                     body.escopo_padrao if body.escopo_padrao in ("todos", "selecionados") else "selecionados"))
+        return cur.fetchone()
+
+
+@app.put("/conta/perfis/{pid}")
+def conta_salvar_perfil(pid: str, body: PerfilBody, usuario_id: str = Depends(get_usuario_atual)):
+    _exigir_admin(usuario_id)
+    d = body.model_dump(exclude_unset=True)
+    with _cursor_conta() as cur:
+        cur.execute("SELECT sistema FROM perfis_acesso WHERE id = %s AND conta_id = %s;", (pid, str(usuario_id)))
+        pf = cur.fetchone()
+        if not pf:
+            raise HTTPException(404, "Perfil não encontrado.")
+        sets, vals = [], []
+        if "nome" in d:
+            if not (d["nome"] or "").strip():
+                raise HTTPException(400, "O nome não pode ficar vazio.")
+            sets.append("nome = %s"); vals.append(d["nome"].strip()[:80])
+        if "descricao" in d:
+            sets.append("descricao = %s"); vals.append((d["descricao"] or "")[:300])
+        if "permissoes" in d:
+            sets.append("permissoes = %s"); vals.append(Json(_limpa_perm(d["permissoes"])))
+        if "escopo_padrao" in d and d["escopo_padrao"] in ("todos", "selecionados"):
+            sets.append("escopo_padrao = %s"); vals.append(d["escopo_padrao"])
+        if sets:
+            try:
+                cur.execute(f"UPDATE perfis_acesso SET {', '.join(sets)} WHERE id = %s;", (*vals, pid))
+            except psycopg2.errors.UniqueViolation:
+                raise HTTPException(400, "Já existe um perfil com esse nome.")
+    _ctx_invalidar()
+    return {"ok": True}
+
+
+@app.delete("/conta/perfis/{pid}")
+def conta_excluir_perfil(pid: str, usuario_id: str = Depends(get_usuario_atual)):
+    _exigir_admin(usuario_id)
+    with _cursor_conta() as cur:
+        cur.execute("SELECT sistema, nome FROM perfis_acesso WHERE id = %s AND conta_id = %s;", (pid, str(usuario_id)))
+        pf = cur.fetchone()
+        if not pf:
+            raise HTTPException(404, "Perfil não encontrado.")
+        if pf["sistema"]:
+            raise HTTPException(400, "Os perfis prontos não podem ser excluídos (podem ser alterados).")
+        cur.execute("SELECT count(*) AS n FROM usuarios WHERE perfil_id = %s;", (pid,))
+        if cur.fetchone()["n"]:
+            raise HTTPException(400, "Há usuários com este perfil. Troque o perfil deles antes de excluir.")
+        cur.execute("DELETE FROM perfis_acesso WHERE id = %s;", (pid,))
+    return {"excluido": True, "nome": pf["nome"]}
+
+
 @app.post("/auth/registrar")
 def registrar(body: RegistrarBody):
     with get_cursor() as cur:
@@ -159,22 +655,58 @@ def registrar(body: RegistrarBody):
 @app.post("/auth/login")
 def login(body: LoginBody):
     with get_cursor() as cur:
-        cur.execute("SELECT id, nome, email, senha_hash FROM usuarios WHERE email = %s;", (body.email,))
+        cur.execute("SELECT id, nome, email, senha_hash FROM usuarios WHERE lower(email) = lower(%s);", (body.email.strip(),))
         usuario = cur.fetchone()
-    if not usuario or not _checar_senha(body.senha, usuario["senha_hash"]):
-        raise HTTPException(401, "E-mail ou senha incorretos.")
-    return {"access_token": _criar_token(usuario["id"]),
+        if not usuario or not _checar_senha(body.senha, usuario["senha_hash"]):
+            raise HTTPException(401, "E-mail ou senha incorretos.")
+        ctx = _ctx_usuario(str(usuario["id"]))
+        if ctx is not None and not ctx.ativo:
+            raise HTTPException(401, "Este usuário foi desativado pelo administrador da conta.")
+        try:
+            cur.execute("UPDATE usuarios SET ultimo_acesso = now() WHERE id = %s;", (usuario["id"],))
+        except psycopg2.Error:
+            cur.connection.rollback()
+    return {"access_token": _criar_token(usuario["id"]), "trocar_senha": bool(ctx and ctx.trocar_senha),
             "usuario": {"id": usuario["id"], "nome": usuario["nome"], "email": usuario["email"]}}
 
 
 @app.get("/auth/eu")
 def eu(usuario_id: str = Depends(get_usuario_atual)):
+    c = usuario_id
+    conta_nome = c.nome
+    if not c.dono:
+        with get_cursor() as cur:
+            cur.execute("SELECT nome FROM usuarios WHERE id = %s;", (str(c),))
+            r = cur.fetchone()
+            conta_nome = r["nome"] if r else ""
+    return {"id": c.real_id, "nome": c.nome, "email": c.email, "dono": c.dono, "conta_id": str(c), "conta_nome": conta_nome,
+            "perfil": c.perfil_nome, "permissoes": c.perm, "escopo": c.escopo, "produtores": c.produtores,
+            "trocar_senha": c.trocar_senha, "modulos": [{"chave": m[0], "nome": m[1], "grupo": m[2]} for m in MODULOS_ACESSO]}
+
+
+class TrocarSenhaBody(BaseModel):
+    senha_atual: str
+    nova: str
+
+
+@app.post("/auth/trocar-senha")
+def trocar_senha(body: TrocarSenhaBody, usuario_id: str = Depends(get_usuario_atual)):
+    if len(body.nova or "") < 6:
+        raise HTTPException(400, "A nova senha precisa ter pelo menos 6 caracteres.")
     with get_cursor() as cur:
-        cur.execute("SELECT id, nome, email FROM usuarios WHERE id = %s;", (usuario_id,))
-        usuario = cur.fetchone()
-        if not usuario:
-            raise HTTPException(401, "Usuário não encontrado.")
-        return usuario
+        cur.execute("SELECT senha_hash FROM usuarios WHERE id = %s;", (usuario_id.real_id,))
+        u = cur.fetchone()
+        if not u or not _checar_senha(body.senha_atual, u["senha_hash"]):
+            raise HTTPException(400, "A senha atual não confere.")
+        if body.nova == body.senha_atual:
+            raise HTTPException(400, "A nova senha precisa ser diferente da atual.")
+        try:
+            cur.execute("UPDATE usuarios SET senha_hash = %s, trocar_senha = false WHERE id = %s;", (_hash_senha(body.nova), usuario_id.real_id))
+        except psycopg2.errors.UndefinedColumn:
+            cur.connection.rollback()
+            cur.execute("UPDATE usuarios SET senha_hash = %s WHERE id = %s;", (_hash_senha(body.nova), usuario_id.real_id))
+    _ctx_invalidar(usuario_id.real_id)
+    return {"ok": True}
 
 
 @app.get("/")
@@ -191,10 +723,10 @@ def listar_propriedades(usuario_id: str = Depends(get_usuario_atual)):
             FROM propriedades p
             LEFT JOIN fazendas f ON f.propriedade_id = p.id
             LEFT JOIN talhoes t ON t.fazenda_id = f.id
-            WHERE p.usuario_id = %s
+            WHERE p.usuario_id = %s""" + _escopo_sql(usuario_id)[0] + """
             GROUP BY p.id
             ORDER BY p.nome;
-        """, (usuario_id,))
+        """, (usuario_id, *_escopo_sql(usuario_id)[1]))
         return cur.fetchall()
 
 
@@ -205,7 +737,11 @@ def criar_propriedade(nome: str = Form(...), produtor: str = Form(""), municipio
         cur.execute("""INSERT INTO propriedades (usuario_id, nome, produtor, municipio, estado)
                        VALUES (%s,%s,%s,%s,%s) RETURNING id, nome;""",
                     (usuario_id, nome, produtor, municipio, estado))
-        return cur.fetchone()
+        novo = cur.fetchone()
+        if getattr(usuario_id, "produtores", None) is not None:   # membro com alcance limitado: o produtor que ele cria fica liberado para ele
+            cur.execute("INSERT INTO usuario_produtores (usuario_id, propriedade_id) VALUES (%s,%s) ON CONFLICT DO NOTHING;", (usuario_id.real_id, novo["id"]))
+            _ctx_invalidar(usuario_id.real_id)
+        return novo
 
 
 @app.post("/propriedades/{propriedade_id}/fazendas")
@@ -266,9 +802,9 @@ def arvore(usuario_id: str = Depends(get_usuario_atual)):
             FROM propriedades p
             LEFT JOIN fazendas f ON f.propriedade_id = p.id
             LEFT JOIN talhoes t ON t.fazenda_id = f.id
-            WHERE p.usuario_id = %s
+            WHERE p.usuario_id = %s""" + _escopo_sql(usuario_id)[0] + """
             ORDER BY lower(p.nome), lower(f.nome), lower(t.nome);
-        """, (usuario_id,))
+        """, (usuario_id, *_escopo_sql(usuario_id)[1]))
         rows = cur.fetchall()
     produtores, idx_p, idx_f = [], {}, {}
     for r in rows:
@@ -440,9 +976,9 @@ def listar_talhoes(usuario_id: str = Depends(get_usuario_atual)):
             FROM talhoes t
             JOIN fazendas f ON f.id = t.fazenda_id
             JOIN propriedades p ON p.id = f.propriedade_id
-            WHERE p.usuario_id = %s
+            WHERE p.usuario_id = %s""" + _escopo_sql(usuario_id)[0] + """
             ORDER BY p.nome, f.nome, t.nome;
-        """, (usuario_id,))
+        """, (usuario_id, *_escopo_sql(usuario_id)[1]))
         return cur.fetchall()
 
 
@@ -853,9 +1389,9 @@ def get_primeiro_talhao(usuario_id: str = Depends(get_usuario_atual)):
             SELECT t.id, t.nome FROM talhoes t
             JOIN fazendas f ON f.id = t.fazenda_id
             JOIN propriedades p ON p.id = f.propriedade_id
-            WHERE p.usuario_id = %s
+            WHERE p.usuario_id = %s""" + _escopo_sql(usuario_id)[0] + """
             ORDER BY t.criado_em LIMIT 1;
-        """, (usuario_id,))
+        """, (usuario_id, *_escopo_sql(usuario_id)[1]))
         row = cur.fetchone()
         if not row:
             raise HTTPException(404, "Você ainda não tem nenhum talhão cadastrado.")
